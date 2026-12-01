@@ -30,6 +30,12 @@ object ShortDramaPlaybackResolver {
     private const val RESOLVE_PAGE_TIMEOUT_MS = 25_000L
     private val CID_REGEX = Regex("cid=(\\d+)")
 
+    /** B站直链拉流头：Referer 用 bilibili.com（伪协议塞进去会被 CDN 拒），UA 显式指定。 */
+    private val BILI_STREAM_HEADERS = mapOf(
+        "Referer" to "https://www.bilibili.com/",
+        "User-Agent" to "Mozilla/5.0 (Linux; Android 10) Legado/3.26",
+    )
+
     /** 线路名：优先取 flag，其次取 name 中「·」前缀（与主播放器 groupPyPlayLines 一致）。 */
     private fun routeOf(line: PlayLine): String =
         line.flag.takeIf { it.isNotBlank() }
@@ -150,7 +156,7 @@ object ShortDramaPlaybackResolver {
                     )?.let { url ->
                         return@withTimeoutOrNull DramaPlayable(
                             url = url,
-                            headers = mapOf("Referer" to "https://www.bilibili.com/"),
+                            headers = BILI_STREAM_HEADERS,
                             title = chapter.title.ifBlank { candidate.title },
                         )
                     }
@@ -158,11 +164,11 @@ object ShortDramaPlaybackResolver {
                 if (VideoUrlExtractor.isDirectVideoStreamUrl(chapter.url)) {
                     return@withTimeoutOrNull DramaPlayable(
                         url = chapter.url,
-                        headers = mapOf("Referer" to chapter.url),
+                        headers = BILI_STREAM_HEADERS,
                         title = chapter.title.ifBlank { candidate.title },
                     )
                 }
-                val referer = mapOf("Referer" to "https://www.bilibili.com/")
+                val referer = BILI_STREAM_HEADERS
                 val bodyResult = runCatching {
                     WebBook.getContentAwait(source, book, chapter, needSave = false)
                 }

@@ -59,8 +59,28 @@ object BiliDirectResolver {
         AppLog.put("BiliDirect: resolve aid=$aid cid=$realCid")
         return runCatching { fetchPlayUrl(aid, realCid, referer) }.getOrNull()
             ?.also {
+                probeHead(it, referer)
                 AppLog.put("BiliDirect: 命中直链 len=${it.length} 域名=${it.split('/').getOrNull(2)}")
             }
+    }
+
+    /** HEAD 探测直链可达性：403=CDN 拒绝（Referer/UA 不对或签名风控），206/200=头没问题（排查 mime/播放器配置）。 */
+    private suspend fun probeHead(url: String, referer: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Referer", referer)
+                    .header("User-Agent", USER_AGENT)
+                    .head()
+                    .build()
+                getProxyClient().newCall(request).execute().use { resp ->
+                    AppLog.put("BiliDirect: HEAD ${url.split('/').getOrNull(2)} -> ${resp.code}")
+                }
+            }.onFailure {
+                AppLog.put("BiliDirect: HEAD 失败 ${url.take(60)}: ${it.message}")
+            }
+        }
     }
 
     /** view 接口取 cid：优先单 P 的 cid，其次 pages[0].cid。 */

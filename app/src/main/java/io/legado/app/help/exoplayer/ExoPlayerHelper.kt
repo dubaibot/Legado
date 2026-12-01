@@ -109,6 +109,7 @@ internal fun mediaMimeTypeOfUrl(url: String): String? {
         lower.containsMediaTypeToken("m3u8") -> MimeTypes.APPLICATION_M3U8
         lower.containsMediaTypeToken("mpd") -> MimeTypes.APPLICATION_MPD
         lower.containsMediaTypeToken("ism") -> MimeTypes.APPLICATION_SS
+        lower.contains("bilivideo.com") -> MimeTypes.VIDEO_MP4   // B站 durl 无扩展名，按 MP4 处理
         else -> null
     }
 }

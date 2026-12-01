@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Button
@@ -194,6 +195,7 @@ fun ShortDramaScreen(
                 onSetCleanScreen = viewModel::setCleanScreen,
                 onSetAutoSlide = viewModel::setAutoSlide,
                 onSetAutoNext = viewModel::setAutoNext,
+                onRefreshBatch = { viewModel.refreshBatch() },
             )
         }
         if (!state.cleanScreen && !state.needsSource) {
@@ -311,14 +313,17 @@ private fun DramaFeed(
     onSetCleanScreen: (Boolean) -> Unit,
     onSetAutoSlide: (Boolean) -> Unit,
     onSetAutoNext: (Boolean) -> Unit,
+    onRefreshBatch: () -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { state.feed.size })
+    // 末尾多一页哨兵，滑到它才触发换一批
+    val pagerState = rememberPagerState(pageCount = { state.feed.size + 1 })
     val scope = rememberCoroutineScope()
     val bottomPaddingDp = with(LocalDensity.current) { bottomPaddingPx.toDp() }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }.collect { index ->
-            state.feed.getOrNull(index)?.let { onShown(it, index) }
+            if (index >= state.feed.size) onRefreshBatch()   // 哨兵页：滑到末尾再上滑才换一批
+            else state.feed.getOrNull(index)?.let { onShown(it, index) }
         }
     }
 
@@ -344,6 +349,15 @@ private fun DramaFeed(
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
         ) { page ->
+            // 末尾哨兵页：上滑到这里才换一批，必须先于 feed[page] 拦截防越界
+            if (page == state.feed.size) {
+                BatchSentinel(
+                    loading = state.loadingMore,
+                    ended = state.ended,
+                    onRefresh = { onRefreshBatch() },
+                )
+                return@VerticalPager
+            }
             val candidate = state.feed[page]
             DramaPage(
                 candidate = candidate,
@@ -1403,6 +1417,30 @@ private fun EmptySources(
                     contentColor = Color.White.copy(alpha = 0.85f)
                 ),
             ) { Text("重新加载") }
+        }
+    }
+}
+
+/** 末尾哨兵页：上滑到此处触发「换一批」，加载中显示转圈，加载完可点击手动换。 */
+@Composable
+private fun BatchSentinel(loading: Boolean, ended: Boolean, onRefresh: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (loading) {
+                CircularProgressIndicator(color = Color.White)
+                Spacer(Modifier.height(10.dp))
+                Text("正在换一批…", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            } else if (ended) {
+                Text("没有更多新内容", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+            } else {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Default.Refresh, contentDescription = "换一批", tint = Color.White)
+                }
+                Text("上滑或点击换一批", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            }
         }
     }
 }

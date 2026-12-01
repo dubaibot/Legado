@@ -319,6 +319,41 @@ class ShortDramaViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /**
+     * 触底换一批：重新请求推送流（page=1），按 seriesId 过滤已展示项，追加到 feed 末尾。
+     * 与 loadMore 的区别：不走 fresh_idx 递增翻页、不进候选池/rank、不循环复用；
+     * 只做「重新请求 + 本地去重」，贴合书源 bili_virtual=1「刷新目录换一批」语义。
+     * loadingMore 守卫保证重复调用安全。
+     */
+    fun refreshBatch() {
+        val current = _state.value
+        if (current.loading || current.loadingMore || current.searchQuery.isNotEmpty()) return
+        val pushSources = current.sources.filter { it.kind == DramaSourceKind.PUSH }
+        if (pushSources.isEmpty()) {
+            // 非 PUSH 源：走原有 loadMore（候选池/rank 逻辑）
+            loadMore()
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(loadingMore = true, ended = false) }
+            // 用 page=1 重新请求；rcmd 每次返回不同的一批，不依赖 fresh_idx 递增
+            val fresh = ShortDramaCandidateProvider.loadPush(pushSources, page = 1)
+            val seen = _state.value.feed.map { it.seriesId }.toSet()
+            val newOnes = fresh.filterNot { it.seriesId in seen }
+            AppLog.put(
+                "ShortDrama.refreshBatch: 返回=${fresh.size}, 去重后=${newOnes.size}, " +
+                    "feedAfter=${_state.value.feed.size + newOnes.size}"
+            )
+            _state.update {
+                it.copy(
+                    loadingMore = false,
+                    feed = it.feed + newOnes,          // 追加：接在后面继续往下滑
+                    ended = newOnes.isEmpty(),         // 一批全是看过的 → 标记到底
+                )
+            }
+        }
+    }
+
+    /**
      * 循环复用：从池中挑「最久未曝光」的一批重新推。
      * 第一级避开最近 [recycleGuardWindow] 条并做标题去重与完播冷却；
      * 填不满时第二级只避开最近几条与本批已选，保证即使池子比一批还小也能填满。
@@ -509,10 +544,14 @@ class ShortDramaViewModel(application: Application) : AndroidViewModel(applicati
         AppLog.put(
             "ShortDrama.onPageShown: index=$index, size=$size, hasPush=$hasPush"
         )
+        // 滑到哨兵页（index == size）→ 换一批；refreshBatch 内 loadingMore 守卫防重入
+        if (index >= size) {
+            refreshBatch()
+            return
+        }
         if (hasPush) {
-            // 推送模式：提前预取（距末尾 3 条即触发），不记曝光、不做本地去重。
+            // 推送模式：只在哨兵页换一批（见 refreshBatch），不预取、不记曝光、不去重。
             // 推送内容由后端算法决定，曝光窗口与去重会误杀新推送。
-            if (size > 0 && index >= size - 3) loadMore()
             return
         }
         // 翻页触发必须先于曝光去重早退：
