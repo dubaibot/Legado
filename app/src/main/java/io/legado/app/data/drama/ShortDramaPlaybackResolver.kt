@@ -142,14 +142,15 @@ object ShortDramaPlaybackResolver {
                     return@withTimeoutOrNull null
                 }
                 val chapter = chapters.first()
-                BiliDirectResolver.parsePseudoUrl(chapter.url)?.let { aid ->
+                BiliDirectResolver.parsePseudoUrl(chapter.url)?.let { pseudo ->
                     BiliDirectResolver.resolve(
-                        aid,
-                        cid = CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                        pseudo.aid,
+                        // 关键②：cid 优先用伪协议解出来的，pageUrl 的 rcmd 流里没有 cid
+                        cid = pseudo.cid ?: CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
                     )?.let { url ->
                         return@withTimeoutOrNull DramaPlayable(
                             url = url,
-                            headers = mapOf("Referer" to chapter.url),
+                            headers = mapOf("Referer" to "https://www.bilibili.com/"),
                             title = chapter.title.ifBlank { candidate.title },
                         )
                     }
@@ -161,7 +162,7 @@ object ShortDramaPlaybackResolver {
                         title = chapter.title.ifBlank { candidate.title },
                     )
                 }
-                val referer = mapOf("Referer" to chapter.url)
+                val referer = mapOf("Referer" to "https://www.bilibili.com/")
                 val bodyResult = runCatching {
                     WebBook.getContentAwait(source, book, chapter, needSave = false)
                 }
@@ -180,10 +181,10 @@ object ShortDramaPlaybackResolver {
                         title = chapter.title.ifBlank { candidate.title },
                     )
                 }
-                BiliDirectResolver.parsePseudoUrl(body)?.let { aid ->
+                BiliDirectResolver.parsePseudoUrl(body)?.let { pseudo ->
                     BiliDirectResolver.resolve(
-                        aid,
-                        cid = CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                        pseudo.aid,
+                        cid = pseudo.cid ?: CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
                     )?.let { url ->
                         return@withTimeoutOrNull DramaPlayable(
                             url = url,

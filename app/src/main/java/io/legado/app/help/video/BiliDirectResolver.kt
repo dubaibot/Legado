@@ -8,17 +8,15 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /**
- * 解析 B 站书源产出的 `data:bilibili;base64,<aid>` 伪协议，换出可直接播放的媒体地址。
+ * 解析 `data:bilibili;base64,<base64(aid&cid)>,{"type":"c"}` 伪协议，返回 BiliPseudo。
  *
- * 书源 ruleContent 常把 B 站视频 aid 编码成伪协议（如 `raw=data:bilibili;base64,MTE3NiU4N`，
- * base64 解码即 aid），短剧播放链路不认该协议，导致拿不到直链、选集为空、只能走抓包兜底后失败。
- * 本解析器：
- * 1. [parsePseudoUrl]：伪协议 → aid；
- * 2. [resolve]：aid → view 接口取 cid → playurl 接口取 durl[0].url 直链（免登录 480P）。
- *
- * 全程 [runCatching] 包裹，任何一步失败都返回 null，由调用方回落既有嗅探链路。
+ * 兼容：①尾部 JSON 尾缀（用 "," 截断，不是 "?"）；②解码内容是 aid&cid（不再要求纯数字）；
+ *      ③老格式纯 aid（cid 为 null）；④非视频项（如 base64("🎥标题")）解码后 aid 非数字 → 返回 null。
+ * 任何一步失败返回 null，由调用方回落嗅探链路。
  */
 object BiliDirectResolver {
+
+    data class BiliPseudo(val aid: String, val cid: String?)
 
     private const val VIEW_URL = "https://api.bilibili.com/x/web-interface/view"
     private const val PLAYURL_URL = "https://api.bilibili.com/x/player/playurl"
@@ -26,17 +24,23 @@ object BiliDirectResolver {
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 10) Legado/3.26"
 
     /**
-     * 解析 `data:bilibili;base64,<aid>` 伪协议，返回 aid；非该协议或解码非纯数字返回 null。
+     * 解析 `data:bilibili;base64,<base64(aid&cid)>,{"type":"c"}` 伪协议，返回 BiliPseudo；非该协议返回 null。
      */
-    fun parsePseudoUrl(url: String): String? {
+    fun parsePseudoUrl(url: String): BiliPseudo? {
         if (!url.contains("data:bilibili", ignoreCase = true)) return null
         val b64 = url.substringAfter("base64,", "")
-            .substringBefore("?").trim().trim(',', ';', '"')
-        return runCatching {
+            .substringBefore(",")          // 关键①：切掉 ,{"type":"c"} 尾缀
+            .substringBefore("?")
+            .trim().trim(';', '"', '\'')
+        if (b64.isBlank()) return null
+        val decoded = runCatching {
             String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
-                .trim()
-                .takeIf { it.all(Char::isDigit) }
-        }.getOrNull()
+        }.getOrNull()?.trim() ?: return null
+        val parts = decoded.split("&")
+        val aid = parts[0].takeIf { it.isNotBlank() && it.all(Char::isDigit) }
+            ?: return null                   // 非视频项在此被正确排除
+        val cid = parts.getOrNull(1)?.takeIf { it.all(Char::isDigit) }
+        return BiliPseudo(aid, cid)
     }
 
     /**
