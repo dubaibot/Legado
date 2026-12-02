@@ -114,6 +114,8 @@ import io.legado.app.data.drama.DramaCandidate
 import io.legado.app.data.drama.DramaEpisode
 import io.legado.app.data.drama.DramaPlayable
 import io.legado.app.data.drama.DramaSeriesPlaylist
+import io.legado.app.data.video.DanmakuOverlay
+import io.legado.app.data.video.DanmakuParser
 import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.help.exoplayer.mediaMimeTypeOfUrl
 import io.legado.app.help.http.videoStreamClient
@@ -745,6 +747,16 @@ private fun DramaVideoPlayer(
         ExoPlayer.Builder(context).build()
     }
 
+    val danmakuOverlay = remember(context) { DanmakuOverlay(context) }
+    val danmakuItems by remember(playable.danmaku) {
+        mutableStateOf(
+            if (playable.danmaku.isBlank()) emptyList()
+            else DanmakuParser.parse(playable.danmaku).items
+        )
+    }
+    // 切集重置弹幕游标，避免上一集弹幕串到下一集
+    LaunchedEffect(playable.url) { danmakuOverlay.setDanmaku(danmakuItems) }
+
     LaunchedEffect(playable.url, playable.headers) {
         val requestHeaders = HashMap(playable.headers)
         if (requestHeaders.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
@@ -804,6 +816,7 @@ private fun DramaVideoPlayer(
             if (duration != C.TIME_UNSET && duration > 0) {
                 val position = exoPlayer.currentPosition
                 currentOnTick(position, duration)
+                danmakuOverlay.updateTime(position)
                 tick++
                 // 每 10 个 tick（5 秒）落一次进度
                 if (tick % 10 == 0) currentOnProgress(position, duration)
@@ -813,18 +826,24 @@ private fun DramaVideoPlayer(
     LaunchedEffect(active) {
         if (active) {
             exoPlayer.playWhenReady = true
+            danmakuOverlay.resume()
         } else {
             // 必须清空 playWhenReady，否则回前台时播放器会自动续播
             exoPlayer.playWhenReady = false
             exoPlayer.pause()
+            danmakuOverlay.pause()
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         exoPlayer.playWhenReady = false
         exoPlayer.pause()
+        danmakuOverlay.pause()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (active) exoPlayer.playWhenReady = true
+        if (active) {
+            exoPlayer.playWhenReady = true
+            danmakuOverlay.resume()
+        }
     }
 
     val currentLongPressStart by rememberUpdatedState(onLongPressStart)
@@ -847,6 +866,13 @@ private fun DramaVideoPlayer(
             },
             modifier = Modifier.fillMaxSize(),
         )
+        if (danmakuItems.isNotEmpty()) {
+            AndroidView(
+                factory = { danmakuOverlay },
+                update = { it.show = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

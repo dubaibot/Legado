@@ -111,6 +111,44 @@ object BiliDirectResolver {
             ?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * 拉取 B站弹幕：请求 `https://comment.bilibili.com/{cid}.xml`，
+     * 带 Referer + 浏览器 UA，复用 `getProxyClient()` 与标准 OkHttpClient 双客户端兜底，
+     * 校验响应含 `<i`，失败返回 null。
+     */
+    suspend fun fetchDanmaku(cid: String?): String? {
+        val realCid = cid?.takeIf { it.isNotBlank() } ?: return null
+        AppLog.put("BiliDirect: 弹幕请求 cid=$realCid")
+        return withContext(Dispatchers.IO) {
+            val url = "https://comment.bilibili.com/$realCid.xml"
+            val request = Request.Builder()
+                .url(url)
+                .header("Referer", DEFAULT_REFERER)
+                .header("User-Agent", USER_AGENT)
+                .get()
+                .build()
+            val clients = listOf(getProxyClient(), okhttp3.OkHttpClient())
+            for (client in clients) {
+                val result = runCatching {
+                    client.newCall(request).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            AppLog.put("BiliDirect: 弹幕 HTTP ${resp.code} cid=$realCid")
+                            null
+                        } else {
+                            resp.body?.string()?.takeIf { it.contains("<i") }?.also {
+                                AppLog.put("BiliDirect: 弹幕命中 cid=$realCid len=${it.length}")
+                            }
+                        }
+                    }
+                }.onFailure {
+                    AppLog.put("BiliDirect: 弹幕 GET 失败 cid=$realCid: ${it.message}")
+                }.getOrNull()
+                if (result != null) return@withContext result
+            }
+            null
+        }
+    }
+
     /** GET 请求并解析 JSON；先走带代理的客户端，失败再用标准 OkHttpClient 直连兜底。 */
     private suspend fun getJson(url: String, referer: String): JSONObject? {
         return withContext(Dispatchers.IO) {

@@ -78,6 +78,8 @@ data class DramaPlayable(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val title: String = "",
+    /** 书源副文弹幕（B站标准 XML：<i><d p="...">内容</d></i>），空串表示无弹幕。 */
+    val danmaku: String = "",
 )
 
 /** 一批候选及其补充标记。 */

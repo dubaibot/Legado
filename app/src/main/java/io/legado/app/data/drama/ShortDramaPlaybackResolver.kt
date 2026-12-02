@@ -7,6 +7,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.video.PlayLine
 import io.legado.app.data.video.VideoSourceRegistry
+import io.legado.app.help.book.getDanmaku
 import io.legado.app.help.video.BiliDirectResolver
 import io.legado.app.help.video.VideoUrlExtractor
 import io.legado.app.model.analyzeRule.AnalyzeUrl
@@ -42,6 +43,10 @@ object ShortDramaPlaybackResolver {
             ?: line.name.substringBefore("·")
                 .takeIf { it.isNotBlank() && it != line.name }
             ?: "线路1"
+
+    /** 按 cid 拉取 B站弹幕原文，失败返回空串（弹幕缺失不影响播放）。 */
+    private suspend fun danmakuOf(cid: String?) =
+        runCatching { BiliDirectResolver.fetchDanmaku(cid).orEmpty() }.getOrDefault("")
 
     suspend fun resolve(candidate: DramaCandidate, route: String? = null): DramaPlayable? =
         withContext(Dispatchers.IO) {
@@ -148,6 +153,8 @@ object ShortDramaPlaybackResolver {
                     return@withTimeoutOrNull null
                 }
                 val chapter = chapters.first()
+                val subDanmaku = runCatching { chapter.getDanmaku() as? String }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
                 BiliDirectResolver.parsePseudoUrl(chapter.url)?.let { pseudo ->
                     BiliDirectResolver.resolve(
                         pseudo.aid,
@@ -158,6 +165,7 @@ object ShortDramaPlaybackResolver {
                             url = url,
                             headers = BILI_STREAM_HEADERS,
                             title = chapter.title.ifBlank { candidate.title },
+                            danmaku = subDanmaku ?: danmakuOf(pseudo.cid),
                         )
                     }
                 }
@@ -166,6 +174,9 @@ object ShortDramaPlaybackResolver {
                         url = chapter.url,
                         headers = BILI_STREAM_HEADERS,
                         title = chapter.title.ifBlank { candidate.title },
+                        danmaku = subDanmaku ?: danmakuOf(
+                            CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                        ),
                     )
                 }
                 val referer = BILI_STREAM_HEADERS
@@ -185,6 +196,9 @@ object ShortDramaPlaybackResolver {
                         url = fromContent,
                         headers = referer,
                         title = chapter.title.ifBlank { candidate.title },
+                        danmaku = subDanmaku ?: danmakuOf(
+                            CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                        ),
                     )
                 }
                 BiliDirectResolver.parsePseudoUrl(body)?.let { pseudo ->
@@ -196,6 +210,7 @@ object ShortDramaPlaybackResolver {
                             url = url,
                             headers = referer,
                             title = chapter.title.ifBlank { candidate.title },
+                            danmaku = subDanmaku ?: danmakuOf(pseudo.cid),
                         )
                     }
                 }
@@ -210,6 +225,9 @@ object ShortDramaPlaybackResolver {
                     url = mediaUrl,
                     headers = sniffed.headers.ifEmpty { referer },
                     title = chapter.title.ifBlank { candidate.title },
+                    danmaku = subDanmaku ?: danmakuOf(
+                        CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                    ),
                 )
             }
         }.onFailure {
@@ -338,6 +356,10 @@ object ShortDramaPlaybackResolver {
                 DramaPlayable(
                     url = episode.url,
                     title = episode.title.ifBlank { candidate.title },
+                    danmaku = danmakuOf(
+                        BiliDirectResolver.parsePseudoUrl(episode.url)?.cid
+                            ?: CID_REGEX.find(episode.url)?.groupValues?.get(1)
+                    ),
                 )
             }
         }
