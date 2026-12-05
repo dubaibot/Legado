@@ -49,15 +49,19 @@ object ShortDramaLauncher {
             putExtra("sourceType", SourceType.rss)
             putExtra("record", candidate.pageUrl)
             putExtra("videoTitle", candidate.title)
-            putExtra(PreferKey.layoutModeOverride, 1)
+            putExtra(PreferKey.layoutModeOverride, 0)
         }
     }
 
     /**
-     * 书源条目先落一条 searchBooks 缓存，再进详情页。
+     * 书源条目先落一条 searchBooks 缓存，再直达原生播放页。
      *
      * 短剧书不在书架、也不在搜索结果里，直接打开播放页会因拿不到书源上下文而提示“未找到源”。
-     * 详情页会按书源规则解析详情与目录，由用户从详情页进入播放。
+     * 落缓存后 VideoPlay.initSource 会经 searchBookDao 回退拿到书，再以 bookUrl 拉目录播放。
+     *
+     * 兜底：仅当书源在库中可达（bookSourceDao 能查到）才直达，否则回落详情页。
+     * initSource 用 bookSourceDao.getBookSource(book.origin) 解析源，虚拟推送 key 查不到会直接 finish，
+     * startActivity 成功不等于播放成功，兜底不能省。
      */
     private suspend fun openBook(activity: Activity, candidate: DramaCandidate) {
         val bookUrl = candidate.pageUrl
@@ -79,10 +83,29 @@ object ShortDramaLauncher {
                 }
             }
         }
-        activity.startActivity<BookInfoActivity> {
-            putExtra("bookUrl", bookUrl)
-            putExtra("name", candidate.title)
-            putExtra("author", candidate.author)
+        // 预检：书源在库中可达才直达播放页（与 initSource 同源查询，无副作用，避免虚拟 key 直达后白屏）
+        val sourceReachable = withContext(Dispatchers.IO) {
+            runCatching { appDb.bookSourceDao.getBookSource(candidate.source.key) != null }
+                .getOrDefault(false)
+        }
+        val opened = sourceReachable && runCatching {
+            // 方案A：跳过详情页直达原生播放页，沉浸竖滑布局
+            activity.startActivity<VideoPlayerActivity> {
+                putExtra("bookUrl", bookUrl)
+                putExtra("sourceKey", candidate.source.key)
+                putExtra("sourceType", SourceType.book)          // 0
+                putExtra("videoTitle", candidate.title)
+                putExtra("inBookshelf", false)                   // 临时书，由 initSource 纠正
+                putExtra(PreferKey.layoutModeOverride, 0)        // 0=沉浸 ViewPager；1=传统合并
+            }
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            activity.startActivity<BookInfoActivity> {
+                putExtra("bookUrl", bookUrl)
+                putExtra("name", candidate.title)
+                putExtra("author", candidate.author)
+            }
         }
     }
 
@@ -94,7 +117,7 @@ object ShortDramaLauncher {
                 activity.startActivity<VideoPlayerActivity> {
                     putExtra("videoUrl", playable.url)
                     putExtra("videoTitle", candidate.title)
-                    putExtra(PreferKey.layoutModeOverride, 1)
+                    putExtra(PreferKey.layoutModeOverride, 0)
                 }
                 return
             }
@@ -103,7 +126,7 @@ object ShortDramaLauncher {
             putExtra("pyPluginId", candidate.source.key)
             putExtra("pyVideoItemId", candidate.itemId.ifBlank { candidate.pageUrl })
             putExtra("videoTitle", candidate.title)
-            putExtra(PreferKey.layoutModeOverride, 1)
+            putExtra(PreferKey.layoutModeOverride, 0)
         }
     }
 }
