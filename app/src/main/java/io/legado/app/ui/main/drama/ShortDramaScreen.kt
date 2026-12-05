@@ -449,18 +449,12 @@ private fun DramaPage(
     fun episodeKey(episode: DramaEpisode) =
         "${candidate.seriesId}:${episode.index}:${episode.url}"
 
-    // 选集/续播统一出口：先把中间 id/time 解析成直链再交给播放器
+    // 选集/续播统一出口：V3 短剧 Tab 不内嵌播放，直链解析对 Tab 内播放已无意义，不触发自建解析
     suspend fun applyEpisode(episode: DramaEpisode) {
         val key = episodeKey(episode)
         if (resolvedEpisodeKey == key) return
         resolvedEpisodeKey = key
         firstFrameActive = false
-        val fallbackHeaders = mapOf("Referer" to episode.url)
-        val resolved = onResolveEpisodePlayable(episode)
-        playable = resolved?.copy(headers = resolved.headers.ifEmpty { fallbackHeaders })
-            ?: DramaPlayable(url = episode.url, headers = fallbackHeaders, title = episode.title)
-        playFailed = false
-        episodeEnded = false
     }
 
     val playlist = state.playlist?.takeIf { it.seriesId == candidate.seriesId }
@@ -498,25 +492,6 @@ private fun DramaPage(
         onLoadPlaylist()
     }
 
-    // 首帧按当前选中线路解析；线路切换后按新线路重解析首帧。
-    // 已由选集切集覆盖（firstFrameActive=false）时不受影响，避免误改用户所选集。
-    LaunchedEffect(active, candidate.seriesId, selectedRoute) {
-        if (!active || resolving) return@LaunchedEffect
-        val needResolve = playable == null ||
-            (firstFrameActive && firstFrameRoute != selectedRoute)
-        if (!needResolve) return@LaunchedEffect
-        resolving = true
-        val resolved = onResolve(candidate, selectedRoute)
-        resolving = false
-        if (resolved != null) {
-            playable = resolved
-            firstFrameActive = true
-            firstFrameRoute = selectedRoute
-        } else if (playable == null) {
-            playFailed = true
-        }
-    }
-
     LaunchedEffect(active, candidate.seriesId) {
         liked = onIsLiked(candidate.seriesId)
         inBookshelf = onIsInBookshelf()
@@ -541,7 +516,7 @@ private fun DramaPage(
     val currentCleanScreen by rememberUpdatedState(state.cleanScreen)
     val currentSetCleanScreen by rememberUpdatedState(onSetCleanScreen)
 
-    val playingInline = playable != null
+    val playingInline = false // V3：短剧 Tab 不内嵌播放，点封面进原生播放器
     Box(
         modifier = Modifier
             .fillMaxSize()
