@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jsoup.Jsoup
+import java.net.URI
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
@@ -602,7 +603,19 @@ object VideoUrlExtractor {
             lower.endsWith(".mkv") ||
             lower.endsWith(".webm") ||
             lower.contains("format=m3u8") ||
-            lower.contains("type=m3u8")
+            lower.contains("type=m3u8") ||
+            isDouyinTosVideoUrl(url)
+    }
+
+    private fun isDouyinTosVideoUrl(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        if (!uri.scheme.equals("http", ignoreCase = true) &&
+            !uri.scheme.equals("https", ignoreCase = true)) return false
+        if (host != "douyinvod.com" && !host.endsWith(".douyinvod.com")) return false
+        val path = uri.rawPath.orEmpty()
+        return path.contains("/video/tos/cn/tos-cn-v") ||
+            path.startsWith("/tos-cn-v-") || path.startsWith("/tos-cn-ve-")
     }
 
     /**

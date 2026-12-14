@@ -155,19 +155,17 @@ object ShortDramaPlaybackResolver {
                 val chapter = chapters.first()
                 val subDanmaku = runCatching { chapter.getDanmaku() as? String }
                     .getOrNull()?.takeIf { it.isNotBlank() }
-                BiliDirectResolver.parsePseudoUrl(chapter.url)?.let { pseudo ->
-                    BiliDirectResolver.resolve(
-                        pseudo.aid,
-                        // 关键②：cid 优先用伪协议解出来的，pageUrl 的 rcmd 流里没有 cid
-                        cid = pseudo.cid ?: CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
-                    )?.let { url ->
-                        return@withTimeoutOrNull DramaPlayable(
-                            url = url,
-                            headers = BILI_STREAM_HEADERS,
-                            title = chapter.title.ifBlank { candidate.title },
-                            danmaku = subDanmaku ?: danmakuOf(pseudo.cid),
-                        )
-                    }
+                val cidFromPage = CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                BiliDirectResolver.resolveMedia(
+                    source = chapter.url,
+                    cidHint = cidFromPage,
+                )?.let { media ->
+                    return@withTimeoutOrNull DramaPlayable(
+                        url = media.url,
+                        headers = media.headers,
+                        title = chapter.title.ifBlank { candidate.title },
+                        danmaku = subDanmaku ?: media.danmaku,
+                    )
                 }
                 if (VideoUrlExtractor.isDirectVideoStreamUrl(chapter.url)) {
                     return@withTimeoutOrNull DramaPlayable(
@@ -201,18 +199,16 @@ object ShortDramaPlaybackResolver {
                         ),
                     )
                 }
-                BiliDirectResolver.parsePseudoUrl(body)?.let { pseudo ->
-                    BiliDirectResolver.resolve(
-                        pseudo.aid,
-                        cid = pseudo.cid ?: CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
-                    )?.let { url ->
-                        return@withTimeoutOrNull DramaPlayable(
-                            url = url,
-                            headers = referer,
-                            title = chapter.title.ifBlank { candidate.title },
-                            danmaku = subDanmaku ?: danmakuOf(pseudo.cid),
-                        )
-                    }
+                BiliDirectResolver.resolveMedia(
+                    source = body,
+                    cidHint = cidFromPage,
+                )?.let { media ->
+                    return@withTimeoutOrNull DramaPlayable(
+                        url = media.url,
+                        headers = media.headers,
+                        title = chapter.title.ifBlank { candidate.title },
+                        danmaku = subDanmaku ?: media.danmaku,
+                    )
                 }
                 AppLog.put("ShortDrama[$sid] extractPrecise no media hit, fallback sniff")
                 val sniffed = VideoUrlExtractor.extractVideoUrlForEpisode(chapter.url, source, book)
@@ -318,7 +314,7 @@ object ShortDramaPlaybackResolver {
     /**
      * 把某集解析成可直接播放的直链。
      * PY/TVBOX 的选集 url 是中间 id（vid_qkey），经 source.play(url, flag) 换直链；
-     * 其它源（书源）选集已是直链，原样返回。
+     * 书源选集中的 B 站伪协议先解析，再返回媒体地址及拉流请求头。
      */
     suspend fun resolveEpisodePlayable(
         candidate: DramaCandidate,
@@ -353,14 +349,31 @@ object ShortDramaPlaybackResolver {
             else -> if (episode.url.isBlank()) {
                 null
             } else {
-                DramaPlayable(
-                    url = episode.url,
-                    title = episode.title.ifBlank { candidate.title },
-                    danmaku = danmakuOf(
-                        BiliDirectResolver.parsePseudoUrl(episode.url)?.cid
-                            ?: CID_REGEX.find(episode.url)?.groupValues?.get(1)
-                    ),
-                )
+                runCatching {
+                    withTimeoutOrNull(RESOLVE_PAGE_TIMEOUT_MS) {
+                        val cidFromPage = CID_REGEX.find(candidate.pageUrl)?.groupValues?.get(1)
+                        BiliDirectResolver.resolveMedia(episode.url, cidFromPage)?.let { media ->
+                            return@withTimeoutOrNull DramaPlayable(
+                                url = media.url,
+                                headers = media.headers,
+                                title = episode.title.ifBlank { candidate.title },
+                                danmaku = media.danmaku,
+                            )
+                        }
+                        val direct = episode.url.takeIf(VideoUrlExtractor::isDirectVideoStreamUrl)
+                            ?: return@withTimeoutOrNull null
+                        DramaPlayable(
+                            url = direct,
+                            headers = emptyMap(),
+                            title = episode.title.ifBlank { candidate.title },
+                            danmaku = danmakuOf(
+                                CID_REGEX.find(episode.url)?.groupValues?.get(1) ?: cidFromPage
+                            ),
+                        )
+                    }
+                }.onFailure {
+                    AppLog.put("ShortDramaPlaybackResolver.resolveEpisodePlayable failed", it)
+                }.getOrNull()
             }
         }
     }

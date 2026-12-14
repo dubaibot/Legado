@@ -13,6 +13,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.rss.read.ReadRss
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -114,8 +115,11 @@ object ShortDramaLauncher {
         if (candidate.itemId.isBlank()) {
             val playable = ShortDramaPlaybackResolver.resolve(candidate)
             if (playable != null && playable.url.isNotBlank()) {
+                // AnalyzeUrl restores these headers before setting up the player.
+                val videoUrl = if (playable.headers.isEmpty()) playable.url else
+                    playable.url + "," + GSON.toJson(mapOf("headers" to playable.headers))
                 activity.startActivity<VideoPlayerActivity> {
-                    putExtra("videoUrl", playable.url)
+                    putExtra("videoUrl", videoUrl)
                     putExtra("videoTitle", candidate.title)
                     putExtra(PreferKey.layoutModeOverride, 0)
                 }
