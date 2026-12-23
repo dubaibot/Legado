@@ -957,20 +957,48 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         private const val SELECT_JS =
             "(function(){" +
                 "window.__lycSelectMap=window.__lycSelectMap||{};" +
+                "function ensureMark(img){" +
+                "var m=img.__lycMark;" +
+                "if(!m){" +
+                "m=document.createElement('div');" +
+                "m.textContent='\u2713';" +
+                "m.style.cssText='position:fixed;z-index:2147483647;width:24px;height:24px;border-radius:50%;background:#FF5722;color:#fff;font-size:16px;line-height:24px;text-align:center;font-weight:bold;box-sizing:border-box;pointer-events:none;display:none;box-shadow:0 1px 4px rgba(0,0,0,0.4);';" +
+                "document.body.appendChild(m);" +
+                "img.__lycMark=m;" +
+                "}" +
+                "return m;" +
+                "}" +
+                "window.__lycRefreshMarks=function(){" +
+                "document.querySelectorAll('img').forEach(function(img){" +
+                "var sel=!!window.__lycSelectMap[img.src];" +
+                "img.style.outline=sel?'3px solid #FF5722':'';" +
+                "img.style.outlineOffset=sel?'-3px':'';" +
+                "var m=ensureMark(img);" +
+                "if(!sel){m.style.display='none';return;}" +
+                "var r=img.getBoundingClientRect();" +
+                "if(r.width<=0||r.height<=0||r.bottom<=0||r.top>=window.innerHeight){m.style.display='none';return;}" +
+                "m.style.display='block';" +
+                "m.style.left=(r.right-28)+'px';" +
+                "m.style.top=(r.top+4)+'px';" +
+                "});" +
+                "};" +
+                "window.__lycMarksScheduled=false;" +
+                "function scheduleMarks(){if(window.__lycMarksScheduled)return;window.__lycMarksScheduled=true;requestAnimationFrame(function(){window.__lycMarksScheduled=false;window.__lycRefreshMarks();});}" +
+                "if(!window.__lycMarksListeners){window.__lycMarksListeners=true;window.addEventListener('scroll',scheduleMarks,true);window.addEventListener('resize',scheduleMarks);}" +
                 "window.__lycSelectUpdate=function(){" +
                 "var arr=[];for(var k in window.__lycSelectMap){if(window.__lycSelectMap[k])arr.push(k);}" +
                 "window.lycImgSelect.onUpdate(JSON.stringify(arr));" +
+                "window.__lycRefreshMarks();" +
                 "};" +
                 "function bindOne(img){" +
                 "if(img.getAttribute('data-lyc-bound'))return;" +
                 "img.setAttribute('data-lyc-bound','1');" +
                 "img.style.cursor='pointer';" +
-                "if(window.__lycSelectMap[img.src]){img.style.boxShadow='inset 0 0 0 3px #FF5722';}" +
                 "img.addEventListener('click',function(e){" +
                 "e.preventDefault();e.stopPropagation();" +
                 "var u=img.src;" +
-                "if(window.__lycSelectMap[u]){window.__lycSelectMap[u]=false;img.style.boxShadow='none';}" +
-                "else{window.__lycSelectMap[u]=true;img.style.boxShadow='inset 0 0 0 3px #FF5722';}" +
+                "if(window.__lycSelectMap[u]){window.__lycSelectMap[u]=false;}" +
+                "else{window.__lycSelectMap[u]=true;}" +
                 "window.__lycSelectUpdate();" +
                 "});" +
                 "}" +
@@ -986,13 +1014,13 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 "});" +
                 "window.__lycSelectObserver.observe(document.body,{childList:true,subtree:true});" +
                 "}" +
+                "window.__lycRefreshMarks();" +
                 "})();"
 
         private const val SELECT_ALL_JS =
             "(function(){" +
                 "document.querySelectorAll('img').forEach(function(img){" +
                 "window.__lycSelectMap[img.src]=true;" +
-                "img.style.boxShadow='inset 0 0 0 3px #FF5722';" +
                 "});" +
                 "window.__lycSelectUpdate();" +
                 "})();"
@@ -1001,9 +1029,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             "(function(){" +
                 "document.querySelectorAll('img').forEach(function(img){" +
                 "delete window.__lycSelectMap[img.src];" +
-                "img.style.boxShadow='none';" +
+                "img.style.outline='';" +
+                "img.style.outlineOffset='';" +
+                "if(img.__lycMark)img.__lycMark.style.display='none';" +
                 "});" +
-                "window.__lycSelectUpdate();" +
+                "if(window.__lycRefreshMarks)window.__lycRefreshMarks();" +
                 "if(window.__lycSelectObserver){window.__lycSelectObserver.disconnect();window.__lycSelectObserver=null;}" +
                 "})();"
 
@@ -1011,8 +1041,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             "(function(){" +
                 "document.querySelectorAll('img').forEach(function(img){" +
                 "var u=img.src;" +
-                "if(window.__lycSelectMap[u]){window.__lycSelectMap[u]=false;img.style.boxShadow='none';}" +
-                "else{window.__lycSelectMap[u]=true;img.style.boxShadow='inset 0 0 0 3px #FF5722';}" +
+                "if(window.__lycSelectMap[u]){window.__lycSelectMap[u]=false;}" +
+                "else{window.__lycSelectMap[u]=true;}" +
                 "});" +
                 "window.__lycSelectUpdate();" +
                 "})();"

@@ -59,6 +59,7 @@ object PreferKey {
     const val enableReview = "enableReview"
     const val showRss = "showRss"
     const val discoverSelectedSource = "discoverSelectedSource"
+    const val discoverLayout = "discoverLayout"
     const val bookshelfLayout = "bookshelfLayout"
     const val bookshelfSort = "bookshelfSort"
     const val bookExportFileName = "bookExportFileName"
