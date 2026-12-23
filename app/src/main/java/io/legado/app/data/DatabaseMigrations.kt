@@ -21,6 +21,7 @@ object DatabaseMigrations {
             migration_35_36, migration_36_37, migration_37_38, migration_38_39,
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_94_95, migration_95_96, migration_96_97,
+            migration_99_100,
         )
     }
 
@@ -167,6 +168,13 @@ object DatabaseMigrations {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `ttsEngineRuntime` (`engineId` TEXT NOT NULL, `speed` INTEGER NOT NULL DEFAULT 50, `volume` INTEGER NOT NULL DEFAULT 50, `pitch` INTEGER NOT NULL DEFAULT 50, `voiceParamsJson` TEXT NOT NULL DEFAULT '{}', `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`engineId`))"
             )
+        }
+    }
+
+    // 99 -> 100: 移除短剧功能后清理遗留的 shortDramaInteractions 表
+    private val migration_99_100 = object : Migration(99, 100) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS `shortDramaInteractions`")
         }
     }
 
