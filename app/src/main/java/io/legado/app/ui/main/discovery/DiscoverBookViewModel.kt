@@ -119,6 +119,44 @@ class DiscoverBookViewModel : ViewModel() {
         }
     }
 
+
+    fun skipToPage(target: Int) {
+        if (target < 1 || sourceUrl.isBlank()) return
+        val category = selectedCategory ?: return
+        if (target == page && books.isNotEmpty()) return
+        books = emptyList()
+        error = null
+        page = 1
+        isLoadingMore = false
+        isLoading = true
+        val version = ++requestVersion
+        val url = sourceUrl
+        categoryJob?.cancel()
+        pageJob?.cancel()
+        categoryJob = viewModelScope.launch {
+            try {
+                val source = withContext(IO) { appDb.bookSourceDao.getBookSource(url) }
+                    ?: throw IllegalStateException("书源不存在")
+                val result = withContext(IO) {
+                    WebBook.exploreBookAwait(source, category.second.orEmpty(), target)
+                }
+                if (version != requestVersion) return@launch
+                withContext(IO) { appDb.searchBookDao.insert(*result.toTypedArray()) }
+                if (version != requestVersion) return@launch
+                books = result
+                page = target
+                isLoading = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (version == requestVersion) {
+                    error = e.stackTraceStr
+                    isLoading = false
+                }
+            }
+        }
+    }
+
     fun retry() {
         if (categories.isEmpty()) {
             selectSource(sourceUrl, force = true)

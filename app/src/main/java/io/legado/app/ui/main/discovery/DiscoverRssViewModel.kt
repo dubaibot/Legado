@@ -203,6 +203,74 @@ class DiscoverRssViewModel : ViewModel() {
         }
     }
 
+
+    fun skipToPage(target: Int) {
+        if (target < 1) return
+        if (target == 1) {
+            selectCategory(selectedCategory, force = true)
+            return
+        }
+        val currentSource = source ?: return
+        val sortName = selectedCategory?.first.orEmpty()
+        val sortUrl = selectedCategory?.second ?: currentSource.sourceUrl
+        articles = emptyList()
+        page = 1
+        nextPageUrl = null
+        isLoadingMore = false
+        order = System.currentTimeMillis()
+        error = null
+        isLoading = true
+        val version = ++requestVersion
+        articlesJob?.cancel()
+        articlesFlowJob?.cancel()
+        nextPageJob?.cancel()
+        articlesFlowJob = viewModelScope.launch {
+            appDb.rssArticleDao.flowListByOriginSort(currentSource.sourceUrl, sortName)
+                .collect { if (version == requestVersion) articles = it }
+        }
+        articlesJob = viewModelScope.launch {
+            try {
+                val all = ArrayList<RssArticle>()
+                var currentUrl: String? = sortUrl
+                var following: String? = null
+                var currentPageNo = 1
+                var lastLoaded = 0
+                while (currentUrl != null && currentPageNo <= target) {
+                    val (loadedArticles, followingUrl) = withContext(IO) {
+                        Rss.getArticlesAwait(sortName, currentUrl!!, currentSource, currentPageNo)
+                    }
+                    if (version != requestVersion) return@launch
+                    if (loadedArticles.isEmpty()) break
+                    all.addAll(loadedArticles)
+                    following = followingUrl
+                    lastLoaded = currentPageNo
+                    if (currentPageNo >= target) break
+                    currentUrl = followingUrl
+                    currentPageNo++
+                }
+                if (version != requestVersion) return@launch
+                all.forEach { it.order = order-- }
+                withContext(IO) {
+                    appDb.rssArticleDao.insert(*all.toTypedArray())
+                    if (!currentSource.ruleNextPage.isNullOrEmpty()) {
+                        appDb.rssArticleDao.clearOld(currentSource.sourceUrl, sortName, order)
+                    }
+                }
+                if (version != requestVersion) return@launch
+                page = lastLoaded.coerceAtLeast(1)
+                nextPageUrl = if (lastLoaded >= target) following else null
+                isLoading = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (version == requestVersion) {
+                    error = e.stackTraceStr
+                    isLoading = false
+                }
+            }
+        }
+    }
+
     fun retry() {
         if (source == null) selectSource(sourceUrl, force = true)
         else selectCategory(selectedCategory, force = true)

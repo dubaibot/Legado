@@ -116,6 +116,7 @@ import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.widget.components.AppBookCover
+import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.splitNotBlank
@@ -157,6 +158,13 @@ fun DiscoverScreen(
     val selected = currentSource
     var rssStarred by remember { mutableStateOf(false) }
     var listLayout by remember { mutableStateOf(appCtx.getPrefInt(PreferKey.discoverLayout, 0) == 1) }
+    val context = LocalContext.current
+    val pageInfo = when {
+        selected?.type == DiscoverSourceType.BOOK -> bookViewModel.page
+        selected?.type == DiscoverSourceType.RSS && selected.startHtml.isNullOrBlank() -> rssViewModel.page
+        selected?.type == DiscoverSourceType.HOME -> pyViewModel.currentPage
+        else -> 0
+    }
 
     LaunchedEffect(selected?.key) {
         val source = selected
@@ -202,9 +210,44 @@ fun DiscoverScreen(
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (pageInfo > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 10.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(topBarColors.contentColor.copy(alpha = 0.12f))
+                            .clickable {
+                                val current = pageInfo
+                                NumberPickerDialog(context)
+                                    .setTitle("选择页数")
+                                    .setMinValue(1)
+                                    .setMaxValue(999)
+                                    .setValue(current)
+                                    .show { target ->
+                                        if (target == current) return@show
+                                        when (selected?.type) {
+                                            DiscoverSourceType.BOOK -> bookViewModel.skipToPage(target)
+                                            DiscoverSourceType.RSS -> rssViewModel.skipToPage(target)
+                                            DiscoverSourceType.HOME -> if (pyViewModel.selectedCategoryId.isNotEmpty()) {
+                                                pyViewModel.loadCategory(pyViewModel.selectedSourceId, pyViewModel.selectedCategoryId, target)
+                                            }
+                                            else -> Unit
+                                        }
+                                    }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            "第${pageInfo}页",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = topBarColors.contentColor,
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.weight(1f).clickable { showSourceMenu = true }
-                        .padding(start = 12.dp, end = 4.dp),
+                        .padding(start = if (pageInfo > 0) 6.dp else 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                         Text(
