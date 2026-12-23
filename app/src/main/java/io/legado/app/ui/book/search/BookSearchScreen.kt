@@ -33,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.data.appDb
@@ -54,6 +56,7 @@ import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.constant.AppPattern
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.widget.components.AppBookCover
@@ -174,7 +177,7 @@ fun BookSearchScreen(
                                 keyboardActions = KeyboardActions(onSearch = { submit() }),
                                 decorationBox = { field ->
                                     Box {
-                                        if (query.isEmpty()) Text("搜索书名、作者（书名/作者）", style = MaterialTheme.typography.bodyMedium,
+                                        if (query.isEmpty()) Text("书名/作者", style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         field()
                                     }
@@ -284,7 +287,11 @@ fun BookSearchScreen(
                             history.take(20).forEach { entry ->
                                 Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp,
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.combinedClickable(onClick = { onHistory(entry.word) },
+                                    modifier = Modifier.combinedClickable(onClick = {
+                                        searchExpanded = false
+                                        focus.clearFocus()
+                                        onHistory(entry.word)
+                                    },
                                         onLongClickLabel = "删除搜索历史", onLongClick = { onDeleteHistory(entry) })) {
                                      Text(entry.word, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                          color = Color.Gray,
@@ -507,12 +514,19 @@ fun BookSearchScreen(
 }
 
 @Composable
-internal fun SearchPill(selected: Boolean, title: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp,
+internal fun SearchPill(
+    selected: Boolean,
+    title: String,
+    modifier: Modifier = Modifier,
+    centerText: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = if (selected) Color.White else Color.Black) {
         Text(title, Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            style = MaterialTheme.typography.labelLarge, maxLines = 1,
+            textAlign = if (centerText) TextAlign.Center else null)
     }
 }
 
@@ -554,7 +568,8 @@ internal fun HotExtraCardView(card: HotExtraCard, rank: Int, onClick: () -> Unit
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box {
                 Box(Modifier.fillMaxWidth().aspectRatio(.72f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)) {
+                    .clip(RoundedCornerShape(AppDimens.bookCoverCornerRadius))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                     if (card.coverUrl.isNotBlank()) {
                         GlideImage(
                             model = card.coverUrl,
@@ -642,6 +657,16 @@ private fun SearchScopeDialog(
         if (isBook) appDb.bookSourceDao.flowEnabled().collect { value = it }
     }
     val selectedGroups = if (scope.contains("::")) emptyList() else scope.split(',').filter(String::isNotBlank)
+    val multiGroup = isBook && preferences.multiGroup
+    val bookSourcesInGroup = remember(bookSources, selectedGroups) {
+        if (selectedGroups.isEmpty()) bookSources
+        else bookSources.filter { part ->
+            part.bookSourceGroup?.splitNotBlank(AppPattern.splitGroupRegex)
+                ?.any { it in selectedGroups } == true
+        }
+    }
+    val unifiedSourcesInGroup = if (unifiedModel.group.isEmpty()) unifiedSources
+        else unifiedSources.filter { unifiedModel.group in it.groups }
     AlertDialog(onDismissRequest = onDismiss, title = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("指定源", Modifier.weight(1f))
@@ -657,57 +682,78 @@ private fun SearchScopeDialog(
             }
         }
     }, text = {
-        Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth()) {
             Text("分组", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isBook) {
-                    SearchPill(scope.isEmpty(), "全部") { onScope(emptyList()) }
-                    orderedGroups.forEach { group ->
-                        val selected = !scope.contains("::") && group in scope.split(',')
-                        SearchPill(selected, group) {
-                            val current = scope.split(',').filter(String::isNotBlank)
-                            val next = if (preferences.multiGroup && !scope.contains("::")) {
-                                if (selected) current - group else current + group
-                            } else if (selected) emptyList() else listOf(group)
-                            onScope(next)
-                        }
-                    }
-                } else {
-                    SearchPill(unifiedModel.group.isEmpty() && unifiedModel.sourceKey.isEmpty(), "全部") {
-                        if (unifiedModel.sourceKey.isNotEmpty()) unifiedModel.selectSource("")
-                        if (unifiedModel.group.isNotEmpty()) unifiedModel.selectGroup("")
-                        if (query.isNotBlank()) onSearch()
-                    }
-                    unifiedGroups.forEach { group ->
-                        SearchPill(unifiedModel.group == group, group) {
-                            unifiedModel.selectGroup(group)
-                            if (query.isNotBlank()) onSearch()
+            if (multiGroup) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).padding(top = 6.dp)
+                    .verticalScroll(rememberScrollState())) {
+                    FlowRow(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SearchPill(scope.isEmpty(), "全部") { onScope(emptyList()) }
+                        orderedGroups.forEach { group ->
+                            val selected = !scope.contains("::") && group in scope.split(',')
+                            SearchPill(selected, group) {
+                                val current = scope.split(',').filter(String::isNotBlank)
+                                val next = if (selected) current - group else current + group
+                                onScope(next)
+                            }
                         }
                     }
                 }
-            }
-            Text("源", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 12.dp))
-            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isBook) {
-                    if (bookSources.isEmpty()) Text("暂无已启用书源", style = MaterialTheme.typography.bodySmall)
-                    val selectedSourceUrl = if (scope.contains("::")) scope.substringAfter("::") else null
-                    bookSources.forEach { source ->
-                        SearchPill(selectedSourceUrl == source.bookSourceUrl, source.bookSourceName) {
-                            onScopeSource(SearchScope(source).toString())
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (isBook) {
+                        SearchPill(scope.isEmpty(), "全部") { onScope(emptyList()) }
+                        orderedGroups.forEach { group ->
+                            val selected = !scope.contains("::") && group in scope.split(',')
+                            SearchPill(selected, group) {
+                                onScope(if (selected) emptyList() else listOf(group))
+                            }
+                        }
+                    } else {
+                        SearchPill(unifiedModel.group.isEmpty() && unifiedModel.sourceKey.isEmpty(), "全部") {
+                            if (unifiedModel.sourceKey.isNotEmpty()) unifiedModel.selectSource("")
+                            if (unifiedModel.group.isNotEmpty()) unifiedModel.selectGroup("")
+                            if (query.isNotBlank()) onSearch()
+                        }
+                        unifiedGroups.forEach { group ->
+                            SearchPill(unifiedModel.group == group, group) {
+                                unifiedModel.selectGroup(group)
+                                if (query.isNotBlank()) onSearch()
+                            }
                         }
                     }
-                } else {
-                    if (unifiedSources.isEmpty()) Text("暂无可用源", style = MaterialTheme.typography.bodySmall)
-                    unifiedSources.forEach { source ->
-                        SearchPill(unifiedModel.sourceKey == source.key, source.name) {
-                            if (unifiedModel.group.isNotEmpty()) unifiedModel.selectGroup("")
-                            unifiedModel.selectSource(source.key)
-                            if (query.isNotBlank()) onSearch()
+                }
+                Text("源", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 12.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(max = 300.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (isBook) {
+                        if (bookSourcesInGroup.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text("暂无可用书源", style = MaterialTheme.typography.bodySmall)
+                        }
+                        val selectedSourceUrl = if (scope.contains("::")) scope.substringAfter("::") else null
+                        items(bookSourcesInGroup, key = { it.bookSourceUrl }) { source ->
+                            SearchPill(selectedSourceUrl == source.bookSourceUrl, source.bookSourceName,
+                                modifier = Modifier.fillMaxWidth(), centerText = true) {
+                                onScopeSource(SearchScope(source).toString())
+                            }
+                        }
+                    } else {
+                        if (unifiedSourcesInGroup.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text("暂无可用源", style = MaterialTheme.typography.bodySmall)
+                        }
+                        items(unifiedSourcesInGroup, key = { it.key }) { source ->
+                            SearchPill(unifiedModel.sourceKey == source.key, source.name,
+                                modifier = Modifier.fillMaxWidth(), centerText = true) {
+                                if (unifiedModel.group.isNotEmpty()) unifiedModel.selectGroup("")
+                                unifiedModel.selectSource(source.key)
+                                if (query.isNotBlank()) onSearch()
+                            }
                         }
                     }
                 }

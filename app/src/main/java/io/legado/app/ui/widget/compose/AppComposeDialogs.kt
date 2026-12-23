@@ -128,11 +128,7 @@ fun rememberAppDialogStyle(): AppDialogStyle {
     val customSurface = themeUiPalette.cardColor.takeIf { themeUiPalette.hasCustomCardColor }
     val customFieldSurface = themeUiPalette.mutedColor.takeIf { themeUiPalette.hasCustomMutedColor }
     val surfaceBase = customSurface ?: context.bottomBackground
-    val fieldSurface = customFieldSurface ?: ColorUtils.blendColors(
-        surfaceBase,
-        accent,
-        if (night) 0.10f else 0.05f
-    )
+    val fieldSurface = customFieldSurface ?: surfaceBase
     val fieldAlpha = (layoutAlpha + if (night) 0.10f else 0.08f).coerceIn(0f, 1f)
     val stroke = UiCorner.panelBorderColor(context)
         ?: if (customSurface != null || customFieldSurface != null) {

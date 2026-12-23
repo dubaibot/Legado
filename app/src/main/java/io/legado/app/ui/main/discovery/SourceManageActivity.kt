@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +62,7 @@ import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.video.SourceType
 import io.legado.app.help.DefaultData
+import io.legado.app.help.python.PyLoader
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.lib.theme.view.ThemeSwitch
 import io.legado.app.ui.association.ImportBookSourceDialog
@@ -67,6 +71,7 @@ import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
+import io.legado.app.ui.main.homepage.HomepageImportDialog
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.compose.AppManagementAction
 import io.legado.app.ui.widget.compose.AppManagementMenuAction
@@ -92,6 +97,9 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private const val ALL_TAB = "ALL"
+private const val FILTER_ENABLED = "#enabled"
+private const val FILTER_DISABLED = "#disabled"
+private const val FILTER_LOGIN = "#login"
 
 class SourceManageActivity : BaseComposeActivity() {
 
@@ -107,6 +115,7 @@ class SourceManageActivity : BaseComposeActivity() {
         val detail: String,
         val groups: List<String>,
         val enabled: Boolean,
+        val hasLogin: Boolean = false,
         val updatedTime: Long = 0,
         val bookUrl: String? = null,
         val rssUrl: String? = null,
@@ -122,12 +131,48 @@ class SourceManageActivity : BaseComposeActivity() {
     private var homeGroups by mutableStateOf<Map<SourceTab, HomeSourceManagementStore.Groups>>(emptyMap())
     private var groupOperationBusy by mutableStateOf(false)
     private var groupOperationError by mutableStateOf<String?>(null)
-    private var pendingImportType = 0
-    private val qrResult = registerForActivityResult(QrCodeResult()) {
-        it?.takeIf(String::isNotBlank)?.let { text -> importSource(pendingImportType, text) }
+    private var showHomepageImport by mutableStateOf(false)
+    private var homepageImportInitialText by mutableStateOf("")
+    private val qrResult = registerForActivityResult(QrCodeResult()) { text ->
+        text?.takeIf(String::isNotBlank)?.let {
+            homepageImportInitialText = it
+            showHomepageImport = true
+        }
     }
-    private val importDoc = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri -> importSource(pendingImportType, uri.toString()) }
+    private val importDoc = registerForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let { uri ->
+            lifecycleScope.launch {
+                try {
+                    val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+                        ?.takeIf { it.isNotBlank() } ?: "imported"
+                    val content = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                    }
+                    if (isPySource(name, content)) {
+                        val ok = withContext(Dispatchers.IO) { PyLoader.installFromUri(uri, name) }
+                        Toast.makeText(
+                            this@SourceManageActivity,
+                            if (ok) "py 源导入成功" else "py 源导入失败",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        refreshHomeSources()
+                    } else if (content.isNotBlank()) {
+                        homepageImportInitialText = content
+                        showHomepageImport = true
+                    } else {
+                        Toast.makeText(this@SourceManageActivity, "无法识别导入内容", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@SourceManageActivity,
+                        e.localizedMessage ?: "导入失败，请重试",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {
         if (it.uri != null) {
@@ -542,6 +587,8 @@ class SourceManageActivity : BaseComposeActivity() {
         var rssSelectedGroup by rememberSaveable { mutableStateOf("全部") }
         var pySelectedGroup by rememberSaveable { mutableStateOf("全部") }
         BackHandler(enabled = groupOperationBusy) { }
+        var showGroupManage by remember { mutableStateOf(false) }
+        var manageNewGroup by remember { mutableStateOf("") }
         var groupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
         var addGroupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
         var removeGroupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
@@ -581,15 +628,21 @@ class SourceManageActivity : BaseComposeActivity() {
                 ).distinct()
         }
         val groups = listOf("全部", "未分组") + availableGroups.filterNot { it == "未分组" }
-        val visibleSelectedGroup = selectedGroup.takeIf { it in groups } ?: "全部"
+        val specialFilters = setOf(FILTER_ENABLED, FILTER_DISABLED, FILTER_LOGIN)
+        val visibleSelectedGroup = selectedGroup.takeIf { it in groups || it in specialFilters } ?: "全部"
         val allRows = sourceRows(selectedTab)
         val selectedRows = allRows.filter { it.key in selected }
         val selectedKeys = selectedRows.map { it.key }.toSet()
         val baseRows = allRows.filter { row ->
-            (visibleSelectedGroup == "全部" ||
-                (visibleSelectedGroup == "未分组" && (row.groups.isEmpty() || "未分组" in row.groups)) ||
-                visibleSelectedGroup in row.groups) &&
-                (query.isBlank() || row.name.contains(query.trim(), true))
+            val groupMatch = when (visibleSelectedGroup) {
+                "全部" -> true
+                FILTER_ENABLED -> row.enabled
+                FILTER_DISABLED -> !row.enabled
+                FILTER_LOGIN -> row.hasLogin
+                "未分组" -> row.groups.isEmpty() || "未分组" in row.groups
+                else -> visibleSelectedGroup in row.groups
+            }
+            groupMatch && (query.isBlank() || row.name.contains(query.trim(), true))
         }
         val rows = when (sortMode) {
             "name" -> baseRows.sortedBy { it.name.lowercase() }
@@ -653,36 +706,32 @@ class SourceManageActivity : BaseComposeActivity() {
                     menuActions = {
                         buildList {
                             add(AppManagementMenuAction(
-                                text = "新增分组",
+                                text = "分组管理",
                                 enabled = !groupOperationBusy,
-                            ) {
-                                when {
-                                    selectedRows.isNotEmpty() -> {
-                                        newGroup = ""
-                                        groupTargets = selectedRows
-                                    }
-                                    selectedTab == SourceTab.PY -> {
-                                        newGroup = ""
-                                        groupTargets = emptyList()
-                                    }
-                                    else -> groupOperationError = "请先选择要分组的源"
-                                }
-                            })
+                                iconRes = R.drawable.ic_groups,
+                            ) { showGroupManage = true })
+                            add(AppManagementMenuAction(
+                                text = "已启用",
+                                checked = visibleSelectedGroup == FILTER_ENABLED,
+                                iconRes = R.drawable.ic_check,
+                            ) { updateSelectedGroup(FILTER_ENABLED) })
+                            add(AppManagementMenuAction(
+                                text = "已禁用",
+                                checked = visibleSelectedGroup == FILTER_DISABLED,
+                            ) { updateSelectedGroup(FILTER_DISABLED) })
+                            add(AppManagementMenuAction(
+                                text = "需要登录",
+                                checked = visibleSelectedGroup == FILTER_LOGIN,
+                            ) { updateSelectedGroup(FILTER_LOGIN) })
+                            add(AppManagementMenuAction(
+                                text = "未分组",
+                                checked = visibleSelectedGroup == "未分组",
+                            ) { updateSelectedGroup("未分组") })
                             availableGroups.forEach { group ->
                                 add(AppManagementMenuAction(
-                                    text = "重命名「$group」",
-                                    enabled = !groupOperationBusy,
-                                ) {
-                                    renamingGroup = group
-                                    newGroup = group
-                                })
-                                add(AppManagementMenuAction(
-                                    text = "删除「$group」",
-                                    enabled = !groupOperationBusy,
-                                    danger = true,
-                                ) {
-                                    deletingGroup = group
-                                })
+                                    text = group,
+                                    checked = visibleSelectedGroup == group,
+                                ) { updateSelectedGroup(group) })
                             }
                         }
                     },
@@ -690,51 +739,46 @@ class SourceManageActivity : BaseComposeActivity() {
                 AppManagementAction(
                     text = stringResource(R.string.more_menu),
                     menuActions = {
-                        val kinds = when (selectedTab) {
-                            SourceTab.BOOK -> listOf(0 to "书源")
-                            SourceTab.RSS -> listOf(1 to "订阅源")
-                            SourceTab.PY -> emptyList()
-                            null -> listOf(0 to "书源", 1 to "订阅源")
-                        }
                         buildList {
-                            kinds.forEach { (type, label) ->
-                                add(AppManagementMenuAction(
-                                    text = "新建$label",
-                                    iconRes = R.drawable.ic_add,
-                                    enabled = !groupOperationBusy,
-                                ) {
-                                    if (type == 0) startActivity<BookSourceEditActivity>()
-                                    else startActivity<RssSourceEditActivity>()
-                                })
-                                add(AppManagementMenuAction(
-                                    text = "本地导入$label",
-                                    iconRes = R.drawable.ic_import,
-                                    enabled = !groupOperationBusy,
-                                ) {
-                                    pendingImportType = type
-                                    importDoc.launch {
-                                        mode = HandleFileContract.FILE
-                                        allowExtensions = arrayOf("txt", "json")
-                                    }
-                                })
-                                add(AppManagementMenuAction(
-                                    text = "网络导入$label",
-                                    iconRes = R.drawable.ic_import,
-                                    enabled = !groupOperationBusy,
-                                ) {
-                                    pendingImportType = type
-                                    onlineImportUrl = ""
-                                    onlineImportType = type
-                                })
-                                add(AppManagementMenuAction(
-                                    text = "二维码导入$label",
-                                    iconRes = R.drawable.ic_import,
-                                    enabled = !groupOperationBusy,
-                                ) {
-                                    pendingImportType = type
-                                    qrResult.launch(Unit)
-                                })
-                            }
+                            add(AppManagementMenuAction(
+                                text = "新建书源",
+                                iconRes = R.drawable.ic_add,
+                                enabled = !groupOperationBusy,
+                            ) { startActivity<BookSourceEditActivity>() })
+                            add(AppManagementMenuAction(
+                                text = "新建订阅源",
+                                iconRes = R.drawable.ic_add,
+                                enabled = !groupOperationBusy,
+                            ) { startActivity<RssSourceEditActivity>() })
+                            add(AppManagementMenuAction(
+                                text = "网络导入",
+                                iconRes = R.drawable.ic_import,
+                                enabled = !groupOperationBusy,
+                            ) {
+                                onlineImportUrl = ""
+                                onlineImportType = when (selectedTab) {
+                                    SourceTab.RSS -> 1
+                                    else -> 0
+                                }
+                            })
+                            add(AppManagementMenuAction(
+                                text = "二维码导入",
+                                iconRes = R.drawable.ic_import,
+                                enabled = !groupOperationBusy,
+                            ) {
+                                homepageImportInitialText = ""
+                                qrResult.launch(Unit)
+                            })
+                            add(AppManagementMenuAction(
+                                text = "本地导入",
+                                iconRes = R.drawable.ic_import,
+                                enabled = !groupOperationBusy,
+                            ) {
+                                importDoc.launch {
+                                    mode = HandleFileContract.FILE
+                                    allowExtensions = arrayOf("txt", "json", "py")
+                                }
+                            })
                             if (selectedTab == null || selectedTab == SourceTab.RSS) {
                                 add(AppManagementMenuAction(
                                     text = "导入默认规则",
@@ -818,7 +862,7 @@ class SourceManageActivity : BaseComposeActivity() {
                     val listState = rememberLazyListState()
                     var dragRows by remember(rows) { mutableStateOf(rows) }
                     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-                        if (selectedTab != null && sortMode == "manual") {
+                        if (selectedTab != null) {
                             dragRows = dragRows.toMutableList().apply {
                                 val fromIndex = from.index.coerceIn(indices)
                                 val toIndex = to.index.coerceIn(indices)
@@ -827,7 +871,7 @@ class SourceManageActivity : BaseComposeActivity() {
                         }
                     }
                     LaunchedEffect(reorderState.isAnyItemDragging) {
-                        if (selectedTab != null && sortMode == "manual" && !reorderState.isAnyItemDragging &&
+                        if (selectedTab != null && !reorderState.isAnyItemDragging &&
                             dragRows.map { it.key } != rows.map { it.key }
                         ) {
                             persistOrder(selectedTab, dragRows)
@@ -839,7 +883,13 @@ class SourceManageActivity : BaseComposeActivity() {
                                 var menuExpanded by remember(row.key) { mutableStateOf(false) }
                                 Row(
                                     Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
-                                        .then(if (selectedTab != null && sortMode == "manual") Modifier.longPressDraggableHandle() else Modifier)
+                                        .then(
+                                            if (selectedTab != null) {
+                                                Modifier.longPressDraggableHandle(
+                                                    onDragStarted = { sortMode = "manual" },
+                                                )
+                                            } else Modifier
+                                        )
                                         .padding(horizontal = 16.dp, vertical = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1128,6 +1178,91 @@ class SourceManageActivity : BaseComposeActivity() {
                 confirmButton = { TextButton(onClick = { groupOperationError = null }) { Text("关闭") } },
             )
         }
+        if (showGroupManage) {
+            AlertDialog(
+                onDismissRequest = { showGroupManage = false },
+                title = { Text("分组管理") },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 400.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            availableGroups.forEach { group ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = group,
+                                        modifier = Modifier.weight(1f),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    TextButton(
+                                        enabled = !groupOperationBusy,
+                                        onClick = {
+                                            newGroup = group
+                                            renamingGroup = group
+                                        },
+                                    ) { Text("重命名") }
+                                    TextButton(
+                                        enabled = !groupOperationBusy,
+                                        onClick = { deletingGroup = group },
+                                    ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = manageNewGroup,
+                                onValueChange = { manageNewGroup = it },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("新分组") },
+                                singleLine = true,
+                            )
+                            TextButton(
+                                enabled = manageNewGroup.isNotBlank() && !groupOperationBusy,
+                                onClick = {
+                                    createGroup(selectedTab, manageNewGroup)
+                                    manageNewGroup = ""
+                                },
+                            ) { Text("添加") }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showGroupManage = false }) { Text("完成") }
+                },
+            )
+        }
+        if (showHomepageImport) {
+            val context = LocalContext.current
+            HomepageImportDialog(
+                onDismiss = {
+                    showHomepageImport = false
+                    homepageImportInitialText = ""
+                },
+                onImported = { _, _, name, count ->
+                    showHomepageImport = false
+                    homepageImportInitialText = ""
+                    Toast.makeText(
+                        context,
+                        if (count > 0) "已导入「$name」（$count 项）" else "已导入「$name」",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                },
+                initialText = homepageImportInitialText,
+            )
+        }
     }
 
     private fun sourceRows(tab: SourceTab?): List<SourceRow> = when (tab) {
@@ -1138,6 +1273,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 detail = source.bookSourceUrl,
                 groups = source.bookSourceGroup.groups(),
                 enabled = source.enabled,
+                hasLogin = source.hasLoginUrl,
                 updatedTime = source.lastUpdateTime,
                 bookUrl = source.bookSourceUrl,
             )
@@ -1149,6 +1285,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 detail = source.sourceUrl,
                 groups = source.sourceGroup.groups(),
                 enabled = source.enabled,
+                hasLogin = !source.loginUrl.isNullOrBlank(),
                 updatedTime = source.lastUpdateTime,
                 rssUrl = source.sourceUrl,
             )
@@ -1170,6 +1307,13 @@ class SourceManageActivity : BaseComposeActivity() {
 
     private fun String?.groups(): List<String> =
         this?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty().toList()
+
+    private fun isPySource(fileName: String, content: String): Boolean {
+        if (fileName.endsWith(".py", ignoreCase = true)) return true
+        if (content.isBlank()) return false
+        return content.contains("def ") || content.contains("import ") || content.contains("class ") ||
+            content.contains("@app") || content.contains("#!/usr/bin/env python") || content.startsWith("#!")
+    }
 }
 
 @Composable
@@ -1187,7 +1331,13 @@ private fun ChoiceBar(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        width = 1.dp,
+                        color = if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        else MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(50),
+                    )
                     .clickable { onSelected(key) }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
@@ -1195,7 +1345,7 @@ private fun ChoiceBar(
                     label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

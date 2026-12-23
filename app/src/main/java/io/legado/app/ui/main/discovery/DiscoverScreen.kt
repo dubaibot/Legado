@@ -10,7 +10,9 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +77,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,8 +93,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import io.legado.app.R
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
+import io.legado.app.data.entities.RssStar
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.constant.AppPattern
 import io.legado.app.help.WebCacheManager
@@ -142,6 +149,13 @@ fun DiscoverScreen(
     val loginVisible by viewModel.loginVisible.collectAsStateWithLifecycle()
     val homeSources by pyViewModel.sources.collectAsStateWithLifecycle()
     val selected = currentSource
+    var rssStarred by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selected?.key) {
+        val source = selected
+        rssStarred = source?.type == DiscoverSourceType.RSS &&
+            appDb.rssStarDao.get(source.url, source.url) != null
+    }
 
     LaunchedEffect(homeSources) {
         viewModel.refresh()
@@ -215,6 +229,34 @@ fun DiscoverScreen(
                     }
                 }
                 IconButton(onClick = onSearchRequested) { Icon(Icons.Default.Search, "搜索", tint = topBarColors.contentColor) }
+                if (selected?.type == DiscoverSourceType.RSS) {
+                    val source = selected
+                    IconButton(onClick = {
+                        if (rssStarred) {
+                            appDb.rssStarDao.delete(source.url, source.url)
+                            rssStarred = false
+                        } else {
+                            appDb.rssStarDao.insert(
+                                RssStar(
+                                    origin = source.url,
+                                    sort = "",
+                                    title = source.name,
+                                    starTime = System.currentTimeMillis(),
+                                    link = source.url,
+                                    group = source.group?.takeIf { it.isNotBlank() } ?: "默认分组",
+                                    type = 0,
+                                ),
+                            )
+                            rssStarred = true
+                        }
+                    }) {
+                        Icon(
+                            painter = painterResource(if (rssStarred) R.drawable.ic_star else R.drawable.ic_star_border),
+                            contentDescription = stringResource(if (rssStarred) R.string.in_favorites else R.string.out_favorites),
+                            tint = topBarColors.contentColor,
+                        )
+                    }
+                }
                 Box {
                     IconButton(onClick = { showSettingsMenu = true }) {
                         Icon(Icons.Default.Settings, "设置", tint = topBarColors.contentColor)
@@ -281,7 +323,7 @@ fun DiscoverScreen(
                             if (rssViewModel.error != null) {
                                 EmptyBox("加载失败，请重试") { rssViewModel.selectStartHtml(selected.url) }
                             } else {
-                                LoadingBox("订阅源首页加载中…")
+                                PageLoadingIndicator()
                             }
                         } else {
                             RssStartHtmlContent(
@@ -440,7 +482,7 @@ private fun SourcePickerDialog(
                 .eInkGrayscale(),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
         ) {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
                 OutlinedTextField(
@@ -455,7 +497,7 @@ private fun SourcePickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     kinds.forEach { (kind, label) ->
-                        CategoryChip(label, selectedKind == kind) {
+                        PickerChip(label, selectedKind == kind) {
                             selectedKind = kind
                         }
                     }
@@ -465,7 +507,7 @@ private fun SourcePickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     groups.forEach { group ->
-                        CategoryChip(group, visibleGroup == group) { selectedGroups[selectedKind] = group }
+                        PickerChip(group, visibleGroup == group) { selectedGroups[selectedKind] = group }
                     }
                 }
                 if (filteredSources.isEmpty()) {
@@ -481,11 +523,16 @@ private fun SourcePickerDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(filteredSources, key = { it.key }) { source ->
+                            val selected = source.key == currentSource?.key
                             Surface(
                                 modifier = Modifier.fillMaxWidth().clickable { onSelected(source) },
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (source.key == currentSource?.key) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                ),
                             ) {
                                 Text(
                                     source.name,
@@ -493,6 +540,8 @@ private fun SourcePickerDialog(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -588,7 +637,7 @@ private fun BookContent(
             modifier = Modifier.weight(1f),
         ) {
         when {
-            viewModel.isLoading && viewModel.books.isEmpty() -> LoadingBox("书目加载中…")
+            viewModel.isLoading && viewModel.books.isEmpty() -> Box(Modifier.fillMaxSize())
             viewModel.error != null && viewModel.books.isEmpty() -> EmptyBox("加载失败，请重试", viewModel::retry)
             viewModel.books.isEmpty() -> EmptyBox("该分类暂无内容")
             else -> {
@@ -643,9 +692,7 @@ private fun BookContent(
                         }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        if (viewModel.isLoadingMore) {
-                            PageLoadingIndicator()
-                        } else if (viewModel.error != null) {
+                        if (viewModel.error != null) {
                             RetryMessage("加载失败，请重试", viewModel::loadNextPage)
                         }
                     }
@@ -718,7 +765,7 @@ private fun RssContent(
             modifier = Modifier.weight(1f),
         ) {
         when {
-            viewModel.isLoading && articles.isEmpty() -> LoadingBox("订阅内容加载中…")
+            viewModel.isLoading && articles.isEmpty() -> Box(Modifier.fillMaxSize())
             viewModel.error != null && articles.isEmpty() -> EmptyBox("加载失败，请重试", viewModel::retry)
             articles.isEmpty() -> EmptyBox("该订阅源暂无内容")
             else -> {
@@ -769,9 +816,7 @@ private fun RssContent(
                         }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        if (viewModel.isLoading || viewModel.isLoadingMore) {
-                            PageLoadingIndicator()
-                        } else if (viewModel.error != null) {
+                        if (viewModel.error != null) {
                             RetryMessage("加载失败，请重试") {
                                 if (viewModel.nextPageUrl.isNullOrBlank()) viewModel.retry()
                                 else viewModel.loadNextPage()
@@ -840,13 +885,14 @@ private fun HomeContent(
     Column(Modifier.fillMaxSize()) {
         if (categories.isNotEmpty()) CategoryBar(categories, selected) { viewModel.selectCategory(it?.second.orEmpty()) }
         PullToRefreshBox(
-            isRefreshing = viewModel.isRefreshing,
+            isRefreshing = viewModel.isRefreshing ||
+                (homeData == null && videos.isEmpty() && viewModel.homeError == null),
             onRefresh = { viewModel.refreshCurrent() },
             modifier = Modifier.weight(1f),
         ) {
         when {
             videos.isEmpty() && viewModel.homeError != null -> EmptyBox("加载失败，请重试", retry)
-            homeData == null && videos.isEmpty() -> LoadingBox("首页加载中…")
+            homeData == null && videos.isEmpty() -> Box(Modifier.fillMaxSize())
             videos.isEmpty() -> EmptyBox("该源暂无内容")
             else -> {
                 val bottomPadding = with(LocalDensity.current) { bottomPaddingPx.toDp() }
@@ -877,7 +923,6 @@ private fun HomeContent(
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         when {
-                            viewModel.isLoadingMore -> PageLoadingIndicator()
                             paginationError != null -> RetryMessage(paginationError.orEmpty()) {
                                 paginationError = null
                                 retryRequest++
@@ -902,9 +947,35 @@ private fun CategoryBar(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        CategoryChip("全部", selected == null) { onSelected(null) }
         categories.forEach { category ->
             CategoryChip(category.first, category == selected) { onSelected(category) }
         }
+    }
+}
+
+@Composable
+private fun PickerChip(name: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
+        Text(
+            name.ifBlank { "全部" },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else pageSecondaryTextColor(),
+        )
     }
 }
 

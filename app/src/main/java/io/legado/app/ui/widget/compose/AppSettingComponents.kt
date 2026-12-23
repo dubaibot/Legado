@@ -153,12 +153,16 @@ fun rememberAppSettingPalette(): AppSettingPalette {
     val row = UiCorner.surfaceColor(rowBaseColor)
     val rowPressed = UiCorner.surfaceColor(rowBaseColor, pressed = true)
     val divider = Color(themeUiPalette.dividerColor)
-    val bottomBarBase = if (themeUiPalette.hasCustomCardColor || themeUiPalette.hasCustomMutedColor) {
-        themeUiPalette.mutedColor
+    val bottomBarBase = if (AppConfig.isNightTheme) {
+        android.graphics.Color.rgb(30, 30, 30)
     } else {
-        context.bottomBackground
+        android.graphics.Color.WHITE
     }
-    val bottomBarText = Color(customUiText ?: context.primaryTextColor)
+    val bottomBarText = customUiText?.let { Color(it) } ?: if (AppConfig.isNightTheme) {
+        Color.White
+    } else {
+        Color(android.graphics.Color.rgb(31, 31, 31))
+    }
     val border = UiCorner.panelBorderColor(context)
     val primaryText = Color(customTitleText ?: customUiText ?: context.titleTextColor)
     val accentArgb = context.accentColor
@@ -585,7 +589,10 @@ fun AppManagementMoreActionButton(
     modifier: Modifier = Modifier,
     iconRes: Int = R.drawable.ic_more_vert,
     contentDescription: String? = null,
-    tint: Color = palette.settings.primaryText
+    tint: Color = palette.settings.primaryText,
+    containerSizeDp: Float? = null,
+    iconSizeDp: Float? = null,
+    menuSurfaceColor: Color? = null
 ) {
     var popupHandle by remember { mutableStateOf<ModernActionPopup.Handle?>(null) }
     DisposableEffect(Unit) {
@@ -597,8 +604,8 @@ fun AppManagementMoreActionButton(
     // bugfix-0908f 尺寸单源：容器走 TopBarConfig 唯一口径（与主 Tab 同源）；
     // padding = (容器 − 图标)/2，使图标视觉尺寸 = actionIconSize（与 IconButton+Icon 同口径）
     val context = LocalContext.current
-    val container = TopBarConfig.actionContainerSize(context)
-    val iconSize = TopBarConfig.actionIconSize(context)
+    val container = containerSizeDp ?: TopBarConfig.actionContainerSize(context)
+    val iconSize = iconSizeDp ?: TopBarConfig.actionIconSize(context)
     AndroidView(
         factory = { ctx ->
             ImageButton(ctx).apply {
@@ -629,7 +636,12 @@ fun AppManagementMoreActionButton(
                             invoke = action.onClick
                         )
                     },
-                    previousPopup = popupHandle
+                    previousPopup = popupHandle,
+                    surfaceColor = menuSurfaceColor ?: if (AppConfig.isNightTheme) {
+                        Color(0xFF1E1E1E)
+                    } else {
+                        Color.White
+                    }
                 )
             }
         },
@@ -643,13 +655,15 @@ fun AppManagementIconAction(
     contentDescription: String?,
     tint: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerSizeDp: Float? = null,
+    iconSizeDp: Float? = null
 ) {
     // bugfix-0908f 尺寸单源：容器/图标经 TopBarConfig 唯一口径（与主 Tab MainTopBarView 同源），
     // regular 顶栏包 36/20、default 34/18，×fontScale，禁止写死第二套基准
     val context = LocalContext.current
-    val container = TopBarConfig.actionContainerSize(context)
-    val iconSize = TopBarConfig.actionIconSize(context)
+    val container = containerSizeDp ?: TopBarConfig.actionContainerSize(context)
+    val iconSize = iconSizeDp ?: TopBarConfig.actionIconSize(context)
     IconButton(
         onClick = onClick,
         modifier = modifier.size(container.dp)

@@ -296,6 +296,7 @@ fun HomepageSearchScreen(
                 type = type,
                 onType = selectType,
                 types = listOf(
+                    SearchContentType.ALL,
                     SearchContentType.BOOK,
                     SearchContentType.PY,
                     SearchContentType.RSS,

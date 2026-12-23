@@ -635,7 +635,7 @@ fun LegadoMiuixChoiceRow(
             .defaultMinSize(minHeight = minHeight)
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(actionRadius),
-        color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.surfaceVariant,
+        color = palette.surface,
         contentColor = effectiveColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp

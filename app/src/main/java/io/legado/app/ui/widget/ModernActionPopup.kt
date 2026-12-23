@@ -38,6 +38,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -127,7 +128,8 @@ object ModernActionPopup {
         actions: List<Action>,
         previousPopup: Handle? = null,
         maxHeightRatio: Float = 0.62f,
-        bottomGapDp: Int = 8
+        bottomGapDp: Int = 8,
+        surfaceColor: Color? = null
     ): Handle? {
         if (actions.isEmpty()) return previousPopup
         val host = anchor.rootView as? ViewGroup
@@ -186,7 +188,8 @@ object ModernActionPopup {
                 snapshot = snapshot,
                 actions = actions,
                 visible = visibleState.value,
-                onDismiss = handle::dismiss
+                onDismiss = handle::dismiss,
+                surfaceColor = surfaceColor
             )
         }
         host.addView(
@@ -251,7 +254,8 @@ object ModernActionPopup {
         actions: List<Action>,
         previousPopup: Handle? = null,
         maxHeightRatio: Float = 0.62f,
-        bottomGapDp: Int = 8
+        bottomGapDp: Int = 8,
+        surfaceColor: Color? = null
     ): Handle? {
         if (actions.isEmpty()) return previousPopup
         val host = (context as? android.app.Activity)
@@ -311,7 +315,8 @@ object ModernActionPopup {
                 snapshot = snapshot,
                 actions = actions,
                 visible = visibleState.value,
-                onDismiss = handle::dismiss
+                onDismiss = handle::dismiss,
+                surfaceColor = surfaceColor
             )
         }
         host.addView(
@@ -419,9 +424,15 @@ object ModernActionPopup {
         snapshot: AnchorSnapshot,
         actions: List<Action>,
         visible: Boolean,
-        onDismiss: () -> Unit
+        onDismiss: () -> Unit,
+        surfaceColor: Color? = null
     ) {
-        val style = rememberAppDialogStyle()
+        val baseStyle = rememberAppDialogStyle()
+        val style = if (surfaceColor != null) {
+            baseStyle.copy(surface = surfaceColor, fieldSurface = surfaceColor)
+        } else {
+            baseStyle
+        }
         val palette = style.toMiuixPalette()
         val panelShape = RoundedCornerShape(style.panelRadius)
         val context = LocalContext.current

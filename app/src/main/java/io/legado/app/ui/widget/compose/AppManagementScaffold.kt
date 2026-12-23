@@ -42,6 +42,9 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.titleTextColor
 
+private const val TOP_ACTION_CONTAINER_DP = 48f
+private const val TOP_ACTION_ICON_DP = 24f
+
 data class AppManagementAction(
     val text: String,
     @param:DrawableRes val iconRes: Int? = null,
@@ -182,14 +185,18 @@ private fun AppManagementTopAction(
             palette = palette,
             iconRes = iconRes,
             contentDescription = action.text,
-            tint = if (action.danger) palette.settings.danger else contentColor
+            tint = if (action.danger) palette.settings.danger else contentColor,
+            containerSizeDp = TOP_ACTION_CONTAINER_DP,
+            iconSizeDp = TOP_ACTION_ICON_DP
         )
     } else {
         AppManagementIconAction(
             iconRes = iconRes,
             contentDescription = action.text,
             tint = if (action.danger) palette.settings.danger else contentColor,
-            onClick = action.onClick
+            onClick = action.onClick,
+            containerSizeDp = TOP_ACTION_CONTAINER_DP,
+            iconSizeDp = TOP_ACTION_ICON_DP
         )
     }
 }
