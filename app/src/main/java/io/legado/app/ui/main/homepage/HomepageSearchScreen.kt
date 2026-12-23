@@ -140,6 +140,7 @@ fun HomepageSearchScreen(
             searchViewModel.searchScope.stateLiveData.removeObserver(scopeObserver)
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             searchViewModel.stop()
+            searchViewModel.searchBookLiveData.postValue(emptyList())
         }
     }
 
@@ -206,6 +207,11 @@ fun HomepageSearchScreen(
         hotViewModel = hotViewModel,
         onSearch = { submit(query) },
         onScope = { selected ->
+            searchViewModel.searchScope.update(selected)
+            if (query.isNotBlank()) submit(query)
+        },
+        onScopeSource = { selected ->
+            scope = selected
             searchViewModel.searchScope.update(selected)
             if (query.isNotBlank()) submit(query)
         },
@@ -292,13 +298,13 @@ fun HomepageSearchScreen(
                 types = listOf(
                     SearchContentType.BOOK,
                     SearchContentType.PY,
-                    SearchContentType.TVBOX,
                     SearchContentType.RSS,
                 ),
             )
         },
         bottomPaddingPx = bottomPaddingPx,
         requestFocusOnStart = requestFocusOnStart,
+        onBack = onBack,
         leadingContent = leadingContent,
         onHotBook = { card ->
             val sourceGroups = hotViewModel.sourceGroups(card.book)

@@ -2,7 +2,7 @@ package io.legado.app.ui.book.search
 
 /**
  * 搜索关键字拆分为书名与可选作者。
- * 仅在存在显式分隔符（`书名|作者` 或 `作者：`）时才提取作者，
+ * 仅在存在显式分隔符（`书名/作者`、`书名|作者` 或 `作者：`）时才提取作者，
  * 否则整串作为书名，避免把英文书名中的空格误判为作者分隔。
  */
 data class BookSearchQuery(val title: String, val author: String = "") {
@@ -17,6 +17,16 @@ data class BookSearchQuery(val title: String, val author: String = "") {
         fun parse(raw: String): BookSearchQuery {
             val text = raw.trim()
             if (text.isEmpty()) return BookSearchQuery(text)
+
+            // 显式分隔符：书名/作者
+            val slashIndex = text.indexOf('/')
+            if (slashIndex > 0) {
+                val title = text.substring(0, slashIndex).trim()
+                val author = text.substring(slashIndex + 1).trim()
+                if (title.isNotEmpty() && author.isNotEmpty()) {
+                    return BookSearchQuery(title, author)
+                }
+            }
 
             // 显式分隔符：书名|作者
             val pipeIndex = text.indexOf('|')

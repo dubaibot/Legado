@@ -8,10 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.constant.PreferKey
-import io.legado.app.data.video.SourceType
 import io.legado.app.data.video.VideoSource
 import io.legado.app.data.video.VideoSourceRegistry
-import io.legado.app.help.exoplayer.PngStripDataSourceFactory
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.python.PyLoader
 import io.legado.app.ui.video.VideoPlayerActivity
@@ -32,10 +30,10 @@ import splitties.init.appCtx
  * 影视首页 ViewModel。
  *
  * 职责：
- * - 统一管理首页源（py 插件源 + HTML 自定义页面 + JSON API 源 + TXT 列表源）
- * - 顶栏搜索（py/json/txt 源）
+ * - 统一管理首页源（py 插件源）
+ * - 顶栏搜索（py 源）
  * - 搜索历史 / 收藏（SharedPreferences JSON 持久化）
- * - 导入 py/html/json/txt 源（SAF 回调后在此执行文件 IO）
+ * - 导入 py 源（SAF 回调后在此执行文件 IO）
  * - 分类浏览滚动翻页
  */
 class PyHomepageViewModel : ViewModel() {
@@ -77,12 +75,12 @@ class PyHomepageViewModel : ViewModel() {
         val videos: List<VideoItem>,
     )
 
-    /** 首页源（py 插件 / HTML 页面 / JSON API / TXT 列表统一模型） */
+    /** 首页源（py 插件） */
     data class HomeSource(
         val id: String,
         val name: String,
-        val type: String,     // "py" | "html" | "json" | "txt"
-        val loaded: Boolean,  // py 源加载状态；html/json/txt 恒为 true
+        val type: String,     // "py"
+        val loaded: Boolean,  // py 源加载状态
     )
 
     private val _sources = MutableStateFlow<List<HomeSource>>(emptyList())
@@ -108,10 +106,6 @@ class PyHomepageViewModel : ViewModel() {
         private set
 
     var favorites by mutableStateOf<List<PyFavorite>>(emptyList())
-        private set
-
-    /** 当前选中 HTML 页面的内容（WebView 渲染用） */
-    var htmlContent by mutableStateOf<String?>(null)
         private set
 
     /** 首页数据（分类 + 推荐视频） */
@@ -187,13 +181,6 @@ class PyHomepageViewModel : ViewModel() {
     /** 弹幕 API 输入弹窗 */
     var showDanmakuApiDialog by mutableStateOf(false)
 
-    /** TVbox 订阅 URL 输入弹窗 */
-    var showTvboxDialog by mutableStateOf(false)
-
-    /** TVbox 订阅 URL 输入值 */
-    var tvboxUrlInput by mutableStateOf("")
-        private set
-
     init {
         // 恢复上次选中的首页源（避免每次进入都回到第一个源）
         selectedSourceId = AppConfig.pyHomePluginId
@@ -220,7 +207,7 @@ class PyHomepageViewModel : ViewModel() {
         }
     }
 
-    /** 当前选中源类型（"py" | "html" | "json" | "txt" | null） */
+    /** 当前选中源类型（"py" | null） */
     fun currentSourceType(): String? {
         return _sources.value.find { it.id == selectedSourceId }?.type
     }
@@ -230,8 +217,8 @@ class PyHomepageViewModel : ViewModel() {
         return _sources.value.find { it.id == selectedSourceId }?.name
     }
 
-    /** 当前源类型是否支持列表式浏览（py/json/txt/html 走统一数据模型） */
-    fun isListSource(type: String?): Boolean = type == "py" || type == "json" || type == "txt" || type == "html"
+    /** 当前源类型是否支持列表式浏览 */
+    fun isListSource(type: String?): Boolean = type == "py"
 
     /** 获取指定 py 源的加载错误信息 */
     fun loadErrorFor(id: String): String? {
@@ -248,50 +235,16 @@ class PyHomepageViewModel : ViewModel() {
             }.map {
                 HomeSource(it.meta.id, it.meta.name, "py", it.loaded)
             }
-            // WebView HTML 页面（type=web）
-            val webList = HomeSourceStore.listHtml().filter {
-                HomeSourceManagementStore.isEnabled("WEB:${it.id}")
-            }.map {
-                HomeSource(it.id, it.name, "web", true)
-            }
-            // JSON/TXT/HTML 配置源（统一 VideoSource 接口，FongMi Config 按站点展开）
-            val videoSources = try {
-                VideoSourceRegistry.listSources()
-                    .filter {
-                        // PY 有两类来源：用户导入插件（由 PyLoader 列出）与 TVBox 展开的 py 站点
-                        (it.type != SourceType.PY || it.parentId.isNotEmpty()) &&
-                            HomeSourceManagementStore.isEnabled("${it.type.name}:${it.id}")
-                    }
-                    .map {
-                        HomeSource(
-                            id = it.id,
-                            name = it.name,
-                            type = when (it.type) {
-                                SourceType.PY -> "py"
-                                SourceType.TXT -> "txt"
-                                SourceType.HTML -> "html"
-                                else -> "json"  // JSON / JAR 均按列表源处理
-                            },
-                            loaded = if (it.type == SourceType.PY) {
-                                PyLoader.isLoaded(it.pluginId.ifBlank { it.id })
-                            } else true
-                        )
-                    }
-            } catch (e: Exception) {
-                emptyList()
-            }
             withContext(Dispatchers.Main) {
-                _sources.value = pyList + videoSources + webList
+                _sources.value = pyList
                 if (_sources.value.none { it.id == selectedSourceId }) {
                     selectedSourceId = _sources.value.firstOrNull()?.id ?: ""
                     if (selectedSourceId.isNotEmpty()) {
                         AppConfig.pyHomePluginId = selectedSourceId
                     }
                 }
-                // 选中源时加载对应内容
-                when (currentSourceType()) {
-                    "py", "json", "txt", "html" -> loadHome(selectedSourceId)
-                    "web" -> loadHtmlContent(selectedSourceId)
+                if (currentSourceType() == "py") {
+                    loadHome(selectedSourceId)
                 }
             }
             // 后台预加载所有列表源的首页数据
@@ -345,7 +298,6 @@ class PyHomepageViewModel : ViewModel() {
         selectedSourceId = sourceId
         AppConfig.pyHomePluginId = sourceId
         searchResults = ""
-        htmlContent = null
         homeData = null
         categoryData = null
         selectedCategoryId = ""
@@ -354,8 +306,7 @@ class PyHomepageViewModel : ViewModel() {
         totalPages = 1
         isLoadingMore = false
         when (currentSourceType()) {
-            "py", "json", "txt", "html" -> loadHome(sourceId)
-            "web" -> loadHtmlContent(sourceId)
+            "py" -> loadHome(sourceId)
         }
     }
 
@@ -411,10 +362,6 @@ class PyHomepageViewModel : ViewModel() {
             val result = source?.play(initialUrl)
             val resolvedUrl = result?.url ?: initialUrl
             if (resolvedUrl.isNotEmpty()) {
-                // PngStripDataSourceFactory 全局门控：仅 jar 源会话开启剥离
-                // py/json/txt/html 保持透传，避免误伤非 PNG 伪装的 HLS 流
-                PngStripDataSourceFactory.PngStripDataSource.enabled =
-                    (source?.sourceType == SourceType.JAR)
                 // 构建集数列表 JSON（传完整列表给播放器，支持集数切换）
                 val episodesJson = JSONArray().apply {
                     playUrls.forEach { (name, url) ->
@@ -651,31 +598,22 @@ class PyHomepageViewModel : ViewModel() {
             var failCount = 0
             uris.forEach { (uri, defaultName) ->
                 val displayName = defaultName.ifBlank { "imported_${System.currentTimeMillis()}" }
-                val pluginId = displayName.substringBeforeLast('.')
                 val content = appCtx.contentResolver.openInputStream(uri)?.use {
                     it.readBytes().toString(Charsets.UTF_8)
                 } ?: ""
-                val fileName = defaultName.lowercase()
-                val detect = detectSourceType(fileName, content)
-                val ok = when (detect) {
-                    "py" -> PyLoader.installFromUri(uri, displayName)
-                    "json" -> HomeSourceStore.importVideoSource(uri, displayName, "json")
-                    "txt" -> HomeSourceStore.importVideoSource(uri, displayName, "txt")
-                    "html" -> HomeSourceStore.importVideoSource(uri, displayName, "html")
-                    else -> HomeSourceStore.importHtml(uri, displayName)
-                }
-                if (ok) {
-                    successCount++
+                val ok = if (isPySource(defaultName.lowercase(), content)) {
+                    PyLoader.installFromUri(uri, displayName)
                 } else {
-                    failCount++
+                    false
                 }
+                if (ok) successCount++ else failCount++
             }
             val msg = if (successCount > 0 && failCount == 0) {
                 "成功导入 $successCount 个源"
             } else if (successCount > 0 && failCount > 0) {
-                "成功 $successCount 个，失败 $failCount 个"
+                "成功 $successCount 个，失败 $failCount 个（仅支持 Python 源）"
             } else {
-                "导入失败"
+                "导入失败（仅支持 Python 源）"
             }
             withContext(Dispatchers.Main) {
                 Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show()
@@ -684,7 +622,7 @@ class PyHomepageViewModel : ViewModel() {
         }
     }
 
-    /** 命名确认后执行导入（py/html/json/txt 按扩展名 + 内容检测） */
+    /** 命名确认后执行导入（仅支持 py 源） */
     fun confirmImportName(name: String) {
         val uri = importUri
         if (uri == null) return
@@ -694,26 +632,15 @@ class PyHomepageViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             // 读取文件内容以检测类型（SAF content:// URI 的 lastPathSegment 不可靠）
             val content = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-            val fileName = importDefaultName.lowercase()
-            val detect = detectSourceType(fileName, content)
-            val ok = when (detect) {
-                "py" -> PyLoader.installFromUri(uri, displayName)
-                "json" -> HomeSourceStore.importVideoSource(uri, displayName, "json")
-                "txt" -> HomeSourceStore.importVideoSource(uri, displayName, "txt")
-                "html" -> HomeSourceStore.importVideoSource(uri, displayName, "html")
-                else -> HomeSourceStore.importHtml(uri, displayName)
-            }
-            val msg = if (!ok) {
+            val isPy = isPySource(importDefaultName.lowercase(), content)
+            val ok = if (isPy) PyLoader.installFromUri(uri, displayName) else false
+            val msg = if (!isPy) {
+                "仅支持导入 Python 源"
+            } else if (!ok) {
                 "导入失败"
-            } else when (detect) {
-                "py" -> PyLoader.getLoadError(pluginId)?.let {
-                    "py 源已导入，但未能加载：$it"
-                } ?: "py 源导入成功"
-                "json" -> "JSON 源导入成功"
-                "txt" -> "TXT 源导入成功"
-                "html" -> "HTML 源导入成功"
-                else -> "HTML 页面导入成功"
-            }
+            } else PyLoader.getLoadError(pluginId)?.let {
+                "py 源已导入，但未能加载：$it"
+            } ?: "py 源导入成功"
             withContext(Dispatchers.Main) {
                 Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show()
                 importUri = null
@@ -722,148 +649,18 @@ class PyHomepageViewModel : ViewModel() {
         }
     }
 
-    /**
-     * 检测源文件类型：扩展名优先，内容特征兜底。
-     * 返回 "py" | "json" | "txt" | "html" | "web"。
-     * "html" = HTML 配置源（JSON 含 rules，走 VideoSource 接口）
-     * "web" = WebView HTML 页面（直接渲染）
-     */
-    private fun detectSourceType(fileName: String, content: String): String {
-        val trimmed = content.trimStart()
-        return when {
-            fileName.endsWith(".py") -> "py"
-            fileName.endsWith(".html") || fileName.endsWith(".htm") -> "web"
-            fileName.endsWith(".txt") -> "txt"
-            fileName.endsWith(".json") -> {
-                if (isHtmlConfig(content)) "html" else "json"
-            }
-            trimmed.startsWith("{") || trimmed.startsWith("[") -> {
-                if (isHtmlConfig(content)) "html" else "json"
-            }
-            else -> if (content.isPythonSource()) "py" else "web"
-        }
-    }
-
-    /** 判断是否为 HTML 配置源（JSON 含 "type":"html" 或 "rules" 字段） */
-    private fun isHtmlConfig(content: String): Boolean {
-        return content.contains("\"type\":\"html\"") || content.contains("\"type\": \"html\"") ||
-            content.contains("\"rules\"")
-    }
-
-    /** 判断文件内容是否为 Python 源码 */
-    private fun String.isPythonSource(): Boolean {
-        if (isBlank()) return false
-        // Python 文件通常包含 def/import/class/@ 等关键字
-        // HTML 文件包含 <html>/<!DOCTYPE/<body 等标签
-        val hasPython = contains("def ") || contains("import ") || contains("class ") ||
-            contains("@app") || contains("#!/usr/bin/env python") || startsWith("#!")
-        val hasHtml = contains("<html") || contains("<!DOCTYPE") || contains("<body") ||
-            contains("<head") || contains("<!doctype")
-        // 如果同时包含（如 HTML 中嵌入 Python），优先判断 Python
-        if (hasPython) return true
-        // 纯 HTML 特征 → 不是 Python
-        if (hasHtml) return false
-        // 既不像 Python 也不像 HTML，保守判断为非 Python（HTML 兜底）
-        return false
+    /** 判断是否为 Python 源文件 */
+    private fun isPySource(fileName: String, content: String): Boolean {
+        if (fileName.endsWith(".py")) return true
+        if (content.isBlank()) return false
+        return content.contains("def ") || content.contains("import ") || content.contains("class ") ||
+            content.contains("@app") || content.contains("#!/usr/bin/env python") || content.startsWith("#!")
     }
 
     fun cancelImport() {
         importUri = null
         importDefaultName = ""
         showImportDialog = false
-    }
-
-    // ---- TVbox 订阅导入 ----
-
-    /** 从 TVbox 订阅 URL 导入：保留原始 Config，由 VideoSourceRegistry 按站点形态展开。 */
-    fun importTvboxSource(url: String) {
-        val trimmedUrl = url.trim()
-        if (trimmedUrl.isBlank()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                // 使用 VideoHttpClient 获取订阅内容
-                val content = io.legado.app.data.video.VideoHttpClient.get(trimmedUrl, forceRefresh = true)
-                    ?: ""
-                if (content.isBlank()) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(appCtx, "订阅接口获取失败", Toast.LENGTH_LONG).show()
-                    }
-                    return@launch
-                }
-                val sites = io.legado.app.data.video.FongMiConfigParser.parse(content)
-                if (sites.isEmpty()) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(appCtx, "订阅内容为空或格式错误", Toast.LENGTH_LONG).show()
-                    }
-                    return@launch
-                }
-                val sourceId = "tvbox_${trimmedUrl.hashCode().toUInt().toString(16)}"
-                val rootName = try {
-                    org.json.JSONObject(content).optString("name", "TVBox订阅")
-                } catch (_: Exception) {
-                    "TVBox订阅"
-                }
-                val saved = HomeSourceStore.saveVideoSourceFromContent(
-                        sourceId,
-                        rootName,
-                        "json",
-                        content,
-                    )
-                if (!saved) throw IllegalStateException("订阅配置保存失败")
-                val supportedCount = sites.count {
-                    when (it.siteKind) {
-                        io.legado.app.data.video.FongMiConfigParser.SiteKind.CMS,
-                        io.legado.app.data.video.FongMiConfigParser.SiteKind.JAR_SPIDER,
-                        io.legado.app.data.video.FongMiConfigParser.SiteKind.PY_SPIDER,
-                        -> true
-                        else -> false
-                    }
-                }
-                val jsCount = sites.count {
-                    it.siteKind == io.legado.app.data.video.FongMiConfigParser.SiteKind.JS_SPIDER
-                }
-                // 保存订阅 URL 到偏好
-                val subs = loadTvboxSubscriptions()
-                if (!subs.contains(trimmedUrl)) {
-                    saveTvboxSubscriptions(subs + trimmedUrl)
-                }
-                withContext(Dispatchers.Main) {
-                    val msg = buildString {
-                        if (supportedCount > 0) append("成功导入 $supportedCount 个 TVbox 源")
-                        else append("订阅内容无可用站点")
-                        if (jsCount > 0) append("；另有 $jsCount 个 JS 爬虫站点暂不支持")
-                    }
-                    Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show()
-                    refreshSources()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(appCtx, "TVbox 导入失败: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    private fun loadTvboxSubscriptions(): List<String> {
-        return try {
-            val json = appCtx.getPrefString(io.legado.app.constant.PreferKey.pyTvboxSubscriptions, "") ?: ""
-            if (json.isBlank()) emptyList()
-            else org.json.JSONArray(json).let { arr ->
-                (0 until arr.length()).map { arr.getString(it) }
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun saveTvboxSubscriptions(list: List<String>) {
-        try {
-            val arr = org.json.JSONArray()
-            list.forEach { arr.put(it) }
-            appCtx.putPrefString(io.legado.app.constant.PreferKey.pyTvboxSubscriptions, arr.toString())
-        } catch (e: Exception) {
-            // ignore
-        }
     }
 
     // ---- 自定义弹幕 API ----
@@ -885,37 +682,13 @@ class PyHomepageViewModel : ViewModel() {
         showManageDialog = false
     }
 
-    /** 删除源（py 卸载 / html 配置删除 / json-txt 删除 / web 页面删除） */
+    /** 删除源（卸载 Python 插件） */
     fun deleteSource(source: HomeSource) {
         viewModelScope.launch(Dispatchers.IO) {
-            when (source.type) {
-                "py" -> {
-                    // TVBox 展开的 py 站点只隐藏站点，不卸载插件本体
-                    val info = runCatching { VideoSourceRegistry.getSourceInfo(source.id) }.getOrNull()
-                    if (info != null && info.parentId.isNotEmpty()) {
-                        VideoSourceRegistry.deleteSource(info)
-                    } else {
-                        PyLoader.uninstall(source.id)
-                    }
-                }
-                "json", "txt", "html" -> {
-                    // 展开源（parentId 非空）删除父文件，未命中时回退直接删文件
-                    if (!VideoSourceRegistry.deleteSource(source.id)) {
-                        HomeSourceStore.deleteVideoSource(source.id)
-                    }
-                }
-                else -> HomeSourceStore.deleteHtml(source.id)
-            }
+            runCatching { PyLoader.uninstall(source.id) }
             withContext(Dispatchers.Main) {
                 refreshSources()
             }
-        }
-    }
-
-    /** 加载选中 HTML 页面内容 */
-    fun loadHtmlContent(sourceId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            htmlContent = HomeSourceStore.readHtml(sourceId)
         }
     }
 
@@ -1096,7 +869,7 @@ class PyHomepageViewModel : ViewModel() {
         }
     }
 
-    /** 创建统一源实例（py/json/txt/html，利用 VideoSourceRegistry 实例缓存） */
+    /** 创建统一源实例（py，利用 VideoSourceRegistry 实例缓存） */
     private suspend fun sourceFor(sourceId: String): VideoSource? {
         return withContext(Dispatchers.IO) {
             val info = VideoSourceRegistry.getSourceInfo(sourceId) ?: return@withContext null

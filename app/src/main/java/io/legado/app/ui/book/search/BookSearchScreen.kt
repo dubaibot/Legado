@@ -46,9 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.legado.app.data.appDb
+import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
-import io.legado.app.data.video.SourceType
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.constant.AppPattern
 import io.legado.app.utils.splitNotBlank
@@ -58,6 +59,7 @@ import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.widget.components.AppBookCover
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -68,6 +70,7 @@ fun BookSearchScreen(
     searching: Boolean, hasMore: Boolean, submitted: Boolean,
     preferences: SearchPreferences, hotViewModel: SearchHotViewModel,
     onSearch: () -> Unit, onScope: (List<String>) -> Unit,
+    onScopeSource: (String) -> Unit = {},
     onPreferences: (SearchPreferences) -> Unit, onHistory: (String) -> Unit,
     onDeleteHistory: (SearchKeyword) -> Unit, onClearHistory: () -> Unit,
     onBook: (SearchBook) -> Unit, isInBookshelf: (SearchBook) -> Boolean,
@@ -120,7 +123,11 @@ fun BookSearchScreen(
     val toggleMulti = {
         val multi = !preferences.multiGroup
         onPreferences(preferences.copy(multiGroup = multi))
-        if (!multi && selectedGroups.size > 1) onScope(selectedGroups.take(1))
+        if (multi) {
+            dialog = "groupList"
+        } else if (selectedGroups.size > 1) {
+            onScope(selectedGroups.take(1))
+        }
     }
     val submit = { focus.clearFocus(); searchExpanded = false; onSearch() }
     val visibleBooks = books.filter(preferences::accepts)
@@ -167,7 +174,7 @@ fun BookSearchScreen(
                                 keyboardActions = KeyboardActions(onSearch = { submit() }),
                                 decorationBox = { field ->
                                     Box {
-                                        if (query.isEmpty()) Text("搜索书名、作者", style = MaterialTheme.typography.bodyMedium,
+                                        if (query.isEmpty()) Text("搜索书名、作者（书名/作者）", style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         field()
                                     }
@@ -181,29 +188,27 @@ fun BookSearchScreen(
                             }
                         }
                     }
-                    if (isBook) {
-                        IconButton(onClick = { dialog = "groupList" }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.GridView, "分组列表")
+                    IconButton(onClick = { dialog = "groupList" }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.GridView, "指定源")
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.MoreVert, "更多选项")
                         }
-                        Box {
-                            IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.MoreVert, "更多选项")
-                            }
-                            DropdownMenu(menu, { menu = false }) {
-                                listOf("书源管理", "推荐设置", "视图设置", "搜索日志")
-                                    .forEachIndexed { index, title ->
-                                        DropdownMenuItem(text = { Text(title) },
-                                            onClick = {
-                                                menu = false
-                                                when (index) {
-                                                    0 -> onManageSources()
-                                                    1 -> dialog = "hot"
-                                                    2 -> dialog = "cards"
-                                                    3 -> onLog()
-                                                }
-                                            })
-                                    }
-                            }
+                        DropdownMenu(menu, { menu = false }) {
+                            listOf("书源管理", "推荐设置", "视图设置", "搜索日志")
+                                .forEachIndexed { index, title ->
+                                    DropdownMenuItem(text = { Text(title) },
+                                        onClick = {
+                                            menu = false
+                                            when (index) {
+                                                0 -> onManageSources()
+                                                1 -> dialog = "hot"
+                                                2 -> dialog = "cards"
+                                                3 -> onLog()
+                                            }
+                                        })
+                                }
                         }
                     }
                 }
@@ -394,7 +399,7 @@ fun BookSearchScreen(
                         }
                     }
                 }
-                if (isBook && !showRecommendations) {
+                if (isBook && submitted && !showRecommendations) {
                 items(visibleBooks.size, key = { "result:$it:${visibleBooks[it].primaryStr()}" },
                     span = { GridItemSpan(lanes / columns) }) { index ->
                     val book = visibleBooks[index]
@@ -421,38 +426,40 @@ fun BookSearchScreen(
                             LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
                     }
-                    item(key = "unifiedTitle", span = { GridItemSpan(maxLineSpan) }) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${unifiedModel.results.size} 个结果", Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall)
-                            if (unifiedModel.loading) {
-                                Text("${unifiedModel.completed}/${unifiedModel.total}",
-                                    style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = unifiedModel::stop) { Text("停止") }
+                    if (unifiedModel.submitted) {
+                        item(key = "unifiedTitle", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${unifiedModel.results.size} 个结果", Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall)
+                                if (unifiedModel.loading) {
+                                    Text("${unifiedModel.completed}/${unifiedModel.total}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = unifiedModel::stop) { Text("停止") }
+                                }
                             }
                         }
-                    }
-                    items(unifiedModel.errors.entries.toList(), key = { "unifiedError:${it.key}" },
-                        span = { GridItemSpan(maxLineSpan) }) { entry ->
-                        Text(entry.value, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    items(unifiedModel.results,
-                        key = { "unifiedResult:${it.source.key.length}:${it.source.key}:${it.identity}" },
-                        span = { GridItemSpan(maxLineSpan) }) { result ->
-                        Row(Modifier.fillMaxWidth().clickable { onUnifiedResult(result) },
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AppBookCover(Modifier.width(64.dp).height(88.dp), name = result.title, author = null,
-                                coverPath = result.cover, galleryIdentity = result.source.key + result.identity,
-                                contentDescription = result.title, sourceOrigin = result.article?.origin)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(result.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis)
-                                Text(result.source.name, style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary)
-                                if (result.description.isNotBlank()) Text(result.description,
-                                    style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis)
+                        items(unifiedModel.errors.entries.toList(), key = { "unifiedError:${it.key}" },
+                            span = { GridItemSpan(maxLineSpan) }) { entry ->
+                            Text(entry.value, color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        items(unifiedModel.results,
+                            key = { "unifiedResult:${it.source.key.length}:${it.source.key}:${it.identity}" },
+                            span = { GridItemSpan(maxLineSpan) }) { result ->
+                            Row(Modifier.fillMaxWidth().clickable { onUnifiedResult(result) },
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AppBookCover(Modifier.width(64.dp).height(88.dp), name = result.title, author = null,
+                                    coverPath = result.cover, galleryIdentity = result.source.key + result.identity,
+                                    contentDescription = result.title, sourceOrigin = result.article?.origin)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(result.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis)
+                                    Text(result.source.name, style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    if (result.description.isNotBlank()) Text(result.description,
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -470,34 +477,20 @@ fun BookSearchScreen(
         }
     }
     when (dialog) {
-        "groupList" -> AlertDialog(onDismissRequest = { dialog = "" }, title = {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("选择分组", Modifier.weight(1f))
-                Row(Modifier.clickable { toggleMulti() }, verticalAlignment = Alignment.CenterVertically) {
-                Text("多选", style = MaterialTheme.typography.labelLarge)
-                    Checkbox(preferences.multiGroup, null, Modifier.size(32.dp))
-                }
-            }
-        },
-            text = {
-                LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { SearchPill(scope.isEmpty(), "全部") { onScope(emptyList()) } }
-                    if (scope.contains("::")) item {
-                        SearchPill(true, scope.substringBefore("::")) { onScope(emptyList()) }
-                    }
-                    items(orderedGroups.size) { index ->
-                        val group = orderedGroups[index]
-                        val selected = !scope.contains("::") && group in scope.split(',')
-                        SearchPill(selected, group) {
-                            val current = scope.split(',').filter(String::isNotBlank)
-                            onScope(if (preferences.multiGroup && !scope.contains("::")) {
-                                if (selected) current - group else current + group
-                            } else if (selected) emptyList() else listOf(group))
-                        }
-                    }
-                }
-            }, confirmButton = { TextButton(onClick = { dialog = "" }) { Text("完成") } })
+        "groupList" -> SearchScopeDialog(
+            type = type,
+            isBook = isBook,
+            orderedGroups = orderedGroups,
+            scope = scope,
+            preferences = preferences,
+            onPreferences = onPreferences,
+            onScope = onScope,
+            onScopeSource = onScopeSource,
+            unifiedModel = unifiedModel,
+            query = query,
+            onSearch = onSearch,
+            onDismiss = { dialog = "" },
+        )
         "hot" -> HotSourcesDialog(hotViewModel) { dialog = "" }
         "clear" -> AlertDialog(onDismissRequest = { dialog = "" }, title = { Text("清空搜索历史") },
             text = { Text("确定清空全部搜索历史？") },
@@ -505,9 +498,10 @@ fun BookSearchScreen(
             dismissButton = { TextButton(onClick = { dialog = "" }) { Text("取消") } })
         "cards", "groups", "filters" -> SearchSettingsDialog(dialog, preferences,
             onSave = { updated ->
+                val multiEnabled = updated.multiGroup && !preferences.multiGroup
                 onPreferences(updated)
                 if (!updated.multiGroup && !scope.contains("::") && scope.split(',').size > 1) onScope(scope.split(',').take(1))
-                dialog = ""
+                dialog = if (multiEnabled) "groupList" else ""
             }, onDismiss = { dialog = "" })
     }
 }
@@ -627,6 +621,103 @@ private fun BookCover(book: SearchBook, modifier: Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun SearchScopeDialog(
+    type: SearchContentType,
+    isBook: Boolean,
+    orderedGroups: List<String>,
+    scope: String,
+    preferences: SearchPreferences,
+    onPreferences: (SearchPreferences) -> Unit,
+    onScope: (List<String>) -> Unit,
+    onScopeSource: (String) -> Unit,
+    unifiedModel: UnifiedSearchViewModel,
+    query: String,
+    onSearch: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val unifiedGroups = if (isBook) emptyList() else
+        unifiedModel.searchableSources(type).flatMap { it.groups }.distinct().sorted()
+    val unifiedSources = if (isBook) emptyList() else unifiedModel.searchableSources(type)
+    val bookSources by produceState(initialValue = emptyList<BookSourcePart>(), isBook) {
+        if (isBook) appDb.bookSourceDao.flowEnabled().collect { value = it }
+    }
+    val selectedGroups = if (scope.contains("::")) emptyList() else scope.split(',').filter(String::isNotBlank)
+    AlertDialog(onDismissRequest = onDismiss, title = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("指定源", Modifier.weight(1f))
+            if (isBook) {
+                Row(Modifier.clickable {
+                    val multi = !preferences.multiGroup
+                    onPreferences(preferences.copy(multiGroup = multi))
+                    if (!multi && selectedGroups.size > 1) onScope(selectedGroups.take(1))
+                }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("多选", style = MaterialTheme.typography.labelLarge)
+                    Checkbox(preferences.multiGroup, null, Modifier.size(32.dp))
+                }
+            }
+        }
+    }, text = {
+        Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+            Text("分组", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isBook) {
+                    SearchPill(scope.isEmpty(), "全部") { onScope(emptyList()) }
+                    orderedGroups.forEach { group ->
+                        val selected = !scope.contains("::") && group in scope.split(',')
+                        SearchPill(selected, group) {
+                            val current = scope.split(',').filter(String::isNotBlank)
+                            val next = if (preferences.multiGroup && !scope.contains("::")) {
+                                if (selected) current - group else current + group
+                            } else if (selected) emptyList() else listOf(group)
+                            onScope(next)
+                        }
+                    }
+                } else {
+                    SearchPill(unifiedModel.group.isEmpty() && unifiedModel.sourceKey.isEmpty(), "全部") {
+                        if (unifiedModel.sourceKey.isNotEmpty()) unifiedModel.selectSource("")
+                        if (unifiedModel.group.isNotEmpty()) unifiedModel.selectGroup("")
+                        if (query.isNotBlank()) onSearch()
+                    }
+                    unifiedGroups.forEach { group ->
+                        SearchPill(unifiedModel.group == group, group) {
+                            unifiedModel.selectGroup(group)
+                            if (query.isNotBlank()) onSearch()
+                        }
+                    }
+                }
+            }
+            Text("源", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp))
+            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isBook) {
+                    if (bookSources.isEmpty()) Text("暂无已启用书源", style = MaterialTheme.typography.bodySmall)
+                    val selectedSourceUrl = if (scope.contains("::")) scope.substringAfter("::") else null
+                    bookSources.forEach { source ->
+                        SearchPill(selectedSourceUrl == source.bookSourceUrl, source.bookSourceName) {
+                            onScopeSource(SearchScope(source).toString())
+                        }
+                    }
+                } else {
+                    if (unifiedSources.isEmpty()) Text("暂无可用源", style = MaterialTheme.typography.bodySmall)
+                    unifiedSources.forEach { source ->
+                        SearchPill(unifiedModel.sourceKey == source.key, source.name) {
+                            if (unifiedModel.group.isNotEmpty()) unifiedModel.selectGroup("")
+                            unifiedModel.selectSource(source.key)
+                            if (query.isNotBlank()) onSearch()
+                        }
+                    }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun SearchSettingsDialog(kind: String, preferences: SearchPreferences,
     onSave: (SearchPreferences) -> Unit, onDismiss: () -> Unit) {
     var draft by remember(kind) { mutableStateOf(preferences) }
@@ -685,14 +776,11 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
     val pyAssignments = remember(viewModel.videoSources) {
         HomeSourceManagementStore.groups("PY").assignments
     }
-    val tvboxAssignments = remember(viewModel.videoSources) {
-        HomeSourceManagementStore.groups("TVBOX").assignments
-    }
     fun groupsOf(raw: String?): List<String> =
         raw?.splitNotBlank(AppPattern.splitGroupRegex)?.toList().orEmpty()
             .ifEmpty { listOf("未分组") }
     val allOptions = remember(viewModel.sources, viewModel.rssSources, viewModel.videoSources,
-        pyAssignments, tvboxAssignments) {
+        pyAssignments) {
         buildList {
             viewModel.sources.forEach {
                 add(HotSourceOption("BOOK", it.bookSourceUrl, it.bookSourceName,
@@ -703,11 +791,8 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                     groupsOf(it.sourceGroup)))
             }
             viewModel.videoSources.forEach { info ->
-                val prefix = if (info.type == SourceType.PY) "py" else "tvbox"
-                val assignment = if (prefix == "py") pyAssignments["PY:${info.id}"]
-                else tvboxAssignments["${info.type.name}:${info.id}"]
-                add(HotSourceOption(prefix.uppercase(), "$prefix:${info.id}", info.name,
-                    groupsOf(assignment)))
+                add(HotSourceOption("PY", "py:${info.id}", info.name,
+                    groupsOf(pyAssignments["PY:${info.id}"])))
             }
         }
     }
@@ -734,7 +819,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                     "RSS" -> viewModel.rssKinds[option.key.removePrefix("rss:")].orEmpty().map {
                         HotSelection(option.key, it.first.ifBlank { option.name }, it.second)
                     }
-                    "PY", "TVBOX" -> viewModel.videoKinds[option.key].orEmpty().map {
+                    "PY" -> viewModel.videoKinds[option.key].orEmpty().map {
                         HotSelection(option.key, it.second.ifBlank { it.first }, it.first)
                     }
                     else -> emptyList()
@@ -764,8 +849,8 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                     }, shape = RoundedCornerShape(16.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源",
-                        "TVBOX" to "TVbox源").forEach { (kind, label) ->
+                    listOf("BOOK" to "书源", "RSS" to "订阅源",
+                        "PY" to "py源").forEach { (kind, label) ->
                         SearchPill(selectedKind == kind, label) {
                             selectedKind = kind
                             expanded = null
@@ -793,13 +878,13 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                             val loaded = when (option.kind) {
                                 "BOOK" -> viewModel.kinds.containsKey(option.key)
                                 "RSS" -> viewModel.rssKinds.containsKey(option.key.removePrefix("rss:"))
-                                "PY", "TVBOX" -> viewModel.videoKinds.containsKey(option.key)
+                                "PY" -> viewModel.videoKinds.containsKey(option.key)
                                 else -> true
                             }
                             val empty = when (option.kind) {
                                 "BOOK" -> viewModel.kinds[option.key]?.isEmpty() == true
                                 "RSS" -> viewModel.rssKinds[option.key.removePrefix("rss:")]?.isEmpty() == true
-                                "PY", "TVBOX" -> viewModel.videoKinds[option.key]?.isEmpty() == true
+                                "PY" -> viewModel.videoKinds[option.key]?.isEmpty() == true
                                 else -> false
                             }
                             when {
@@ -860,7 +945,6 @@ private fun loadCategories(viewModel: SearchHotViewModel, option: HotSourceOptio
         "BOOK" -> viewModel.loadKinds(option.key)
         "RSS" -> viewModel.loadRssKinds(option.key.removePrefix("rss:"))
         "PY" -> viewModel.loadVideoKinds("py", option.key.removePrefix("py:"))
-        "TVBOX" -> viewModel.loadVideoKinds("tvbox", option.key.removePrefix("tvbox:"))
     }
 }
 

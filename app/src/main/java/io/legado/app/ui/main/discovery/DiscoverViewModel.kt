@@ -33,7 +33,7 @@ data class DiscoverSourceItem(
     val hasExplore: Boolean,
     val startHtml: String? = null,
     val sortUrl: String? = null,
-    val pickerType: String = if (type == DiscoverSourceType.HOME) "TVBOX" else type.name,
+    val pickerType: String = if (type == DiscoverSourceType.HOME) "PY" else type.name,
     val key: String = "$type:$id",
 )
 
@@ -158,7 +158,7 @@ class DiscoverViewModel : ViewModel() {
                 group = groups[source.key],
                 hasLogin = false,
                 hasExplore = false,
-                pickerType = if (source.type == "PY") "PY" else "TVBOX",
+                pickerType = "PY",
                 key = source.key,
             )
         }

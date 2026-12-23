@@ -33,7 +33,6 @@ import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssEpisode
 import io.legado.app.data.entities.RssReadRecord
 import io.legado.app.data.entities.RssRoute
-import io.legado.app.data.video.SourceType as VideoSourceType
 import io.legado.app.data.video.VideoSourceRegistry
 import io.legado.app.data.entities.RssSource
 import io.legado.app.help.exoplayer.FirstFramePreloader
@@ -2579,19 +2578,6 @@ object VideoPlay : CoroutineScope by MainScope(){
             playPyEpisode(player, episode, pyPluginId)
             return
         }
-        // json/txt 源集数模式：source 为空，URL 可能是直链，直接 singleUrl 播放
-        if (source == null && pyPluginId == null && !rssEpisodes.isNullOrEmpty()) {
-            originalPlayUrl = episode.url
-            videoUrl = episode.url
-            videoTitle = episode.title
-            singleUrl = true
-            val stdPlayer = player as? StandardGSYVideoPlayer
-            if (stdPlayer != null) {
-                startPlay(stdPlayer)
-            }
-            postEvent(EventBus.UP_VIDEO_INFO, arrayListOf(1))
-            return
-        }
         // video-booksource-multiroute：视频书源分派——episode 来自卷章映射，按索引走章节播放链
         val bookSource = source as? BookSource
         if (bookSource.isVideoSource(book?.type)) {
@@ -2656,52 +2642,23 @@ object VideoPlay : CoroutineScope by MainScope(){
         currentSwitchToken = token
         AppLog.put("playPyEpisode: start, episode=${episode.title}, token=$token, pluginId=${pluginId.take(2)}")
         playEpisodeJob = Coroutine.async(loadScope, IO) {
-            // 非 py 源修正：playVideo 入口对 jar/json/txt/html 源都会传 pyPluginId，但这些源的 ID 并不是
-            // Python 模块，HomeBridge.play → PythonEnv.module(pluginId) 返回 null → 永远
-            // 「视频链接解析失败」永不起播。非 py 源直接经 VideoSource.play 解析（统一接口口径），
-            // py 源才继续走 HomeBridge Python 桥接。
             // PlayResult 完整透传：headers（源站实测 Referer/UA/Cookie）与 parse（0=直链）
-            // 此前只取 .url 导致头丢失（Exo 裸 UA 请求被 CDN 拒）+ 无扩展名直链被误嗅探
-            val nonPySource = runCatching {
-                VideoSourceRegistry.getSourceInfo(pluginId)
-                    ?.takeIf { it.type != VideoSourceType.PY }
-                    ?.let { VideoSourceRegistry.createSource(it) }
-                    ?.takeIf { it.sourceType != VideoSourceType.PY }
-            }.getOrNull()
-            var resolvedHeaders: Map<String, String> = emptyMap()
-            var resolvedParse = -1
-            val resolvedUrl = if (nonPySource != null) {
-                try {
-                    val playResult = nonPySource.play(episode.url, episode.flag)
-                    resolvedHeaders = playResult.headers
-                    resolvedParse = playResult.parse
-                    playResult.url
-                } catch (e: Exception) {
-                    AppLog.put(
-                        "playPyEpisode: non-py source resolve failed, pluginId=${pluginId.take(2)}, " +
-                            "err=${e.javaClass.simpleName}: ${e.message}"
-                    )
-                    episode.url
-                }
-            } else {
-                // TVBox 展开的 py 站点：sourceId ≠ Python 模块 ID，extend 来自 Config 的 ext
-                val pyInfo = runCatching { VideoSourceRegistry.getSourceInfo(pluginId) }.getOrNull()
-                val pyModule = pyInfo?.pluginId?.ifBlank { pluginId } ?: pluginId
-                val pyExtend = pyInfo?.extend.orEmpty()
-                val resolved = suspendCancellableCoroutine<String?> { cont ->
-                    HomeBridge.play(
-                        pyModule, episode.url, flag = episode.flag,
-                        onResult = { cont.resume(it) },
-                        extend = pyExtend,
-                    )
-                }
-                val playResult = io.legado.app.data.video.PyResultParser.parsePlay(
-                    resolved.orEmpty(), episode.url
+            val pyInfo = runCatching { VideoSourceRegistry.getSourceInfo(pluginId) }.getOrNull()
+            val pyModule = pyInfo?.pluginId?.ifBlank { pluginId } ?: pluginId
+            val pyExtend = pyInfo?.extend.orEmpty()
+            val resolved = suspendCancellableCoroutine<String?> { cont ->
+                HomeBridge.play(
+                    pyModule, episode.url, flag = episode.flag,
+                    onResult = { cont.resume(it) },
+                    extend = pyExtend,
                 )
-                resolvedHeaders = playResult.headers
-                resolvedParse = playResult.parse
-                playResult.url
             }
+            val playResult = io.legado.app.data.video.PyResultParser.parsePlay(
+                resolved.orEmpty(), episode.url
+            )
+            val resolvedHeaders = playResult.headers
+            val resolvedParse = playResult.parse
+            val resolvedUrl = playResult.url
             if (resolvedUrl.isNotEmpty()) {
                 withContext(Main) {
                     if (currentSwitchToken != token) {

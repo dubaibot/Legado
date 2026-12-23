@@ -87,8 +87,7 @@ import kotlinx.coroutines.delay
  *
  * 顶栏：搜索 / 历史 / 收藏 / 分组 / 设置（下拉菜单：导入、管理）。
  * 内容区：
- * - 选中 py/json/txt 源：分类标签 + 视频网格（统一数据模型，支持翻页）
- * - 选中 HTML 页面：WebView 渲染该页面
+ * - 选中 py 源：分类标签 + 视频网格（统一数据模型，支持翻页）
  * - 播放：启动 VideoPlayerActivity
  * - 无源：提示导入
  */
@@ -105,7 +104,6 @@ fun PyHomepageScreen(
     var showSettingsMenu by remember { mutableStateOf(false) }
     var showSourceMenu by remember { mutableStateOf(false) }
     var importName by remember(viewModel.importUri) { mutableStateOf("") }
-    var tvboxUrlInput by remember { mutableStateOf("") }
     var danmakuApiInput by remember { mutableStateOf("") }
 
     val sources by viewModel.sources.collectAsStateWithLifecycle()
@@ -230,14 +228,6 @@ fun PyHomepageScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("添加TVbox源") },
-                            onClick = {
-                                showSettingsMenu = false
-                                tvboxUrlInput = ""
-                                viewModel.showTvboxDialog = true
-                            },
-                        )
-                        DropdownMenuItem(
                             text = { Text("LogVar 弹幕服务器") },
                             onClick = {
                                 showSettingsMenu = false
@@ -270,16 +260,6 @@ fun PyHomepageScreen(
                     .fillMaxSize()
             ) {
                 when {
-                    // WebView HTML 页面：直接渲染
-                    currentType == "web" -> {
-                        val html = viewModel.htmlContent
-                        if (html != null) {
-                            HtmlWebView(html)
-                        } else {
-                            LoadingBox("页面加载中...")
-                        }
-                    }
-
                     viewModel.isSearching -> {
                         LoadingBox("搜索中...")
                     }
@@ -297,16 +277,14 @@ fun PyHomepageScreen(
                     }
 
                     sources.isEmpty() -> {
-                        EmptyBox("暂无首页源\n点击设置，导入 py/json/txt/html 源或 HTML 页面")
+                        EmptyBox("暂无首页源\n点击设置，导入 py 源")
                     }
 
-                    // py/json/txt/html 源首页内容（统一数据模型）
-                    (currentType == "py" || currentType == "json" || currentType == "txt" || currentType == "html") && homeData != null -> {
+                    currentType == "py" && homeData != null -> {
                         HomeContent(viewModel, homeData, bottomPaddingPx)
                     }
 
-                    // py/json/txt/html 源加载首页中
-                    (currentType == "py" || currentType == "json" || currentType == "txt" || currentType == "html") && homeData == null && !viewModel.isSearching -> {
+                    currentType == "py" && homeData == null && !viewModel.isSearching -> {
                         val homeError = viewModel.homeError
                         val loadError = viewModel.loadErrorFor(viewModel.selectedSourceId)
                         when {
@@ -353,44 +331,6 @@ fun PyHomepageScreen(
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.cancelImport() }) {
-                    Text("取消")
-                }
-            },
-        )
-    }
-
-    // ---- TVbox 订阅 URL 输入弹窗 ----
-    if (viewModel.showTvboxDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.showTvboxDialog = false },
-            title = { Text("添加 TVbox 源") },
-            text = {
-                Column {
-                    Text(
-                        text = "输入 TVbox 订阅接口地址",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = pageSecondaryTextColor(),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = tvboxUrlInput,
-                        onValueChange = { tvboxUrlInput = it },
-                        label = { Text("https://example.com/sub.json") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.importTvboxSource(tvboxUrlInput)
-                    viewModel.showTvboxDialog = false
-                }) {
-                    Text("导入")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.showTvboxDialog = false }) {
                     Text("取消")
                 }
             },
@@ -444,24 +384,6 @@ fun PyHomepageScreen(
     }
     if (showGroupDialog) {
         GroupDialog(viewModel, sources, onDismiss = { showGroupDialog = false })
-    }
-}
-
-/** HTML 页面 WebView 渲染 */
-@Composable
-private fun HtmlWebView(html: String) {
-    key(html) {
-        AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    webViewClient = WebViewClient()
-                    loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
     }
 }
 
@@ -978,11 +900,7 @@ private fun GroupDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = if (source.type == "web") {
-                                    Icons.Default.Code
-                                } else {
-                                    Icons.Default.OndemandVideo
-                                },
+                                imageVector = Icons.Default.OndemandVideo,
                                 contentDescription = null,
                                 tint = if (selected) MaterialTheme.colorScheme.primary
                                 else pageSecondaryTextColor(),
@@ -1118,14 +1036,7 @@ private fun ManageScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = when (source.type) {
-                                    "web" -> "HTML 页面"
-                                    "html" -> "HTML 源"
-                                    "json" -> "JSON 源"
-                                    "txt" -> "TXT 源"
-                                    "py" -> if (source.loaded) "py 源 · 已加载" else "py 源 · 未加载"
-                                    else -> source.type
-                                },
+                                text = if (source.loaded) "py 源 · 已加载" else "py 源 · 未加载",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = pageSecondaryTextColor(),
                                 maxLines = 1,

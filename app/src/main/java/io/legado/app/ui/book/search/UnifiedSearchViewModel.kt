@@ -30,7 +30,7 @@ import kotlinx.coroutines.withTimeout
 
 enum class SearchContentType(val title: String, val tabLabel: String = title) {
     ALL("ALL", "ALL"),
-    BOOK("书源", "BOOK"), RSS("RSS"), PY("PY"), TVBOX("TVBOX")
+    BOOK("书源", "BOOK"), RSS("RSS"), PY("PY")
 }
 
 data class UnifiedSearchSource(
@@ -196,15 +196,13 @@ class UnifiedSearchViewModel : ViewModel() {
                 }
                 provider("视频源列表") {
                     val pyGroups = HomeSourceManagementStore.groups("PY").assignments
-                    val tvboxGroups = HomeSourceManagementStore.groups("TVBOX").assignments
-                    HomeSourceManagementStore.sources().filter { it.enabled }.mapNotNull {
-                        val videoType = SourceType.entries.firstOrNull { type -> type.name == it.type }
-                            ?: return@mapNotNull null
-                        val group = if (videoType == SourceType.PY) pyGroups[it.key] else tvboxGroups[it.key]
-                        UnifiedSearchSource(it.key, it.name,
-                            if (videoType == SourceType.PY) SearchContentType.PY else SearchContentType.TVBOX,
-                            groups = listOfNotNull(group?.takeIf(String::isNotBlank)),
-                            video = VideoSourceRegistry.SourceInfo(it.id, it.name, videoType, it.parentId))
+                    HomeSourceManagementStore.sources().filter {
+                        it.enabled && it.type == SourceType.PY.name
+                    }.mapNotNull {
+                        val info = VideoSourceRegistry.getSourceInfo(it.id) ?: return@mapNotNull null
+                        UnifiedSearchSource(it.key, it.name, SearchContentType.PY,
+                            groups = listOfNotNull(pyGroups[it.key]?.takeIf(String::isNotBlank)),
+                            video = info)
                     }
                 }
                 ensureActive()

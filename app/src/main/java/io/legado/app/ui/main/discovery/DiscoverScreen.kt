@@ -167,7 +167,7 @@ fun DiscoverScreen(
         scrollPositionCache.clear()
     }
 
-    // 诊断只针对影视列表源（py / TVBox 配置源），WebView 页面与书源/订阅源不在范围内
+    // 诊断只针对影视列表源（py），书源/订阅源不在范围内
     val diagnosisAvailable = selected?.type == DiscoverSourceType.HOME &&
         homeSources.any { it.id == selected.id && it.type != "web" }
     val inlineStartHtmlSelected = selected?.type == DiscoverSourceType.RSS && !selected.startHtml.isNullOrBlank()
@@ -198,16 +198,20 @@ fun DiscoverScreen(
                 }
                 if (loginVisible) {
                     IconButton(onClick = { selected?.let(onLoginRequested) }) {
-                        AndroidView(
-                            factory = { context ->
-                                android.widget.ImageView(context).apply {
-                                    setImageResource(io.legado.app.R.drawable.ic_login_person_bold)
-                                    contentDescription = "登录"
-                                }
-                            },
-                            modifier = Modifier.size(20.dp),
-                            update = { it.setColorFilter(topBarColors.contentColor.toArgb()) },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(topBarColors.contentColor.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "D",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = topBarColors.contentColor,
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onSearchRequested) { Icon(Icons.Default.Search, "搜索", tint = topBarColors.contentColor) }
@@ -237,10 +241,6 @@ fun DiscoverScreen(
                             showSettingsMenu = false
                             networkImportUrl = ""
                             showNetworkImportDialog = true
-                        })
-                        DropdownMenuItem(text = { Text("TVbox 接口") }, onClick = {
-                            showSettingsMenu = false
-                            pyViewModel.showTvboxDialog = true
                         })
                         if (diagnosisAvailable) {
                             DropdownMenuItem(text = { Text("诊断当前源") }, onClick = {
@@ -293,14 +293,7 @@ fun DiscoverScreen(
                         RssContent(rssViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, onArticleTapped)
                     }
                 }
-                DiscoverSourceType.HOME -> {
-                    if (pyViewModel.currentSourceType() == "web") {
-                        val html = pyViewModel.htmlContent
-                        if (html == null) LoadingBox("页面加载中…") else HtmlWebView(html)
-                    } else {
-                        HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope)
-                    }
-                }
+                DiscoverSourceType.HOME -> HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope)
                 null -> EmptyBox("暂无可用源\n点击设置，导入书源、订阅源或首页源")
             }
         }
@@ -324,30 +317,6 @@ fun DiscoverScreen(
                 TextButton(onClick = { pyViewModel.confirmImportName(importName) }) { Text("导入") }
             },
             dismissButton = { TextButton(onClick = pyViewModel::cancelImport) { Text("取消") } },
-        )
-    }
-    if (pyViewModel.showTvboxDialog) {
-        var url by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { pyViewModel.showTvboxDialog = false },
-            title = { Text("添加 TVbox 源") },
-            text = {
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("TVbox 订阅接口地址") },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(enabled = url.isNotBlank(), onClick = {
-                    pyViewModel.importTvboxSource(url)
-                    pyViewModel.showTvboxDialog = false
-                }) { Text("导入") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pyViewModel.showTvboxDialog = false }) { Text("取消") }
-            },
         )
     }
     if (pyViewModel.showDanmakuApiDialog) {
@@ -443,7 +412,7 @@ private fun SourcePickerDialog(
     onDismiss: () -> Unit,
     onSelected: (DiscoverSourceItem) -> Unit,
 ) {
-    val kinds = listOf("BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源", "TVBOX" to "TVbox源")
+    val kinds = listOf("BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源")
     var selectedKind by remember { mutableStateOf(currentSource?.pickerType ?: "BOOK") }
     val selectedGroups = remember { mutableStateMapOf<String, String>() }
     val queries = remember { mutableStateMapOf<String, String>() }
@@ -949,25 +918,6 @@ private fun CategoryChip(name: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(name.ifBlank { "全部" }, style = MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.onPrimary else pageSecondaryTextColor())
-    }
-}
-
-@Composable
-private fun HtmlWebView(html: String) {
-    val context = LocalContext.current
-    key(html) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = {
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    webViewClient = WebViewClient()
-                    loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
-                }
-            },
-            onRelease = { it.releaseDiscoverWebView() },
-        )
     }
 }
 

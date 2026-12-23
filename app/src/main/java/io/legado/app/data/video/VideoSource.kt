@@ -1,7 +1,7 @@
 package io.legado.app.data.video
 
 /**
- * 统一视频源接口：支持 py / html / json / txt 四种源类型。
+ * 统一视频源接口：支持 py 源类型。
  *
  * 每种源实现 home/category/search/detail/play/danmaku 六个方法，
  * 返回统一数据模型，UI 层无需关心底层实现。
@@ -10,10 +10,6 @@ package io.legado.app.data.video
 /** 视频源类型 */
 enum class SourceType {
     PY,
-    HTML,
-    JSON,
-    TXT,
-    JAR,
 }
 
 /** 视频条目（首页/分类/搜索列表中的单个视频） */
@@ -102,17 +98,16 @@ data class PlayResult(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     /**
-     * FongMi Spider 协议 parse 字段（playerContent 返回的 "parse"）：
-     * 0 = url 已是可直接播放的流媒体直链（含无扩展名的签名直链，如抖音 TOS）；1 = url 是需嗅探的网页。
-     * -1 = 未声明（jar 未返回该字段），保持按 URL 形状判定的既有行为。
+     * 源返回的 parse 字段：
+     * 0 = url 已是可直接播放的流媒体直链；1 = url 是需嗅探的网页。
+     * -1 = 未声明，保持按 URL 形状判定的既有行为。
      */
     val parse: Int = -1,
 )
 
 /**
  * 视频源抽象接口。
- * 所有具体源（PySource, JsonSource, TxtSource）实现此接口。
- * HTML 源特殊处理，直接渲染 WebView，不实现完整接口。
+ * 具体源（PyVideoSource）实现此接口。
  */
 interface VideoSource {
     val sourceId: String

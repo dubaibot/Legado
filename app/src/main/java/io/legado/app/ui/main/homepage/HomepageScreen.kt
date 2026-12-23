@@ -2,7 +2,26 @@ package io.legado.app.ui.main.homepage
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import io.legado.app.constant.PreferKey
+import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.RssSource
+import io.legado.app.help.source.SourceHelp
+import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.utils.GSON
+import io.legado.app.utils.externalFiles
+import io.legado.app.utils.getPrefString
+import io.legado.app.utils.putPrefString
+import java.io.File
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -44,6 +63,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
@@ -81,11 +101,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,14 +128,11 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import io.legado.app.ui.association.ImportBookSourceDialog
-import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.book.search.HotExtraCardView
 import io.legado.app.ui.book.search.HotSourcesDialog
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
 import io.legado.app.ui.main.discovery.SourceManageActivity
-import io.legado.app.ui.main.homepage.HomeSourceStore
 import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
 import io.legado.app.ui.main.homepage.HomepageWidgetStore
 import io.legado.app.ui.main.MainActivity
@@ -344,10 +363,10 @@ fun HomepageScreen(
 /**
  * 首页组件化主内容
  *
- * 顶栏：我的图标 + 搜索框（点击进入独立搜索页）+ 三点菜单（导入/源管理/推荐设置/编辑首页组件/日志）。
+ * 顶栏：我的头像 + 搜索框（点击进入独立搜索页）+ 导入 + 三点菜单（源管理/推荐设置/编辑首页组件/日志）。
  * 组件区按 HomepageWidgetStore 配置的顺序渲染：书架、快捷入口（选中的源卡片）、推荐（热门榜单）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalGlideComposeApi::class)
 @Composable
 private fun HomepageHomeContent(
     viewModel: HomepageViewModel,
@@ -363,6 +382,22 @@ private fun HomepageHomeContent(
     onOpenQuickSource: (type: String, key: String) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var avatarPath by remember {
+        mutableStateOf(context.getPrefString(PreferKey.homepageMyAvatar).orEmpty())
+    }
+    val avatarPicker = rememberLauncherForActivityResult(HandleFileContract()) { result ->
+        val uri = result.uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val path = withContext(Dispatchers.IO) { saveAvatarFile(context, uri) }
+            if (path != null) {
+                context.putPrefString(PreferKey.homepageMyAvatar, path)
+                avatarPath = path
+            } else {
+                Toast.makeText(context, "头像设置失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var widgetConfigs by remember {
         mutableStateOf(HomepageWidgetStore.load(context))
     }
@@ -387,13 +422,36 @@ private fun HomepageHomeContent(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 我的入口
-                IconButton(onClick = { (context as? MainActivity)?.switchToMyTab() }) {
-                    Icon(
-                        imageVector = Icons.Default.AccountCircle,
-                        contentDescription = "我的",
-                        tint = topBarColors.contentColor,
-                    )
+                // 我的入口：默认 D，长按更换头像
+                Box(
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(topBarColors.contentColor.copy(alpha = 0.16f))
+                        .combinedClickable(
+                            onClick = { (context as? MainActivity)?.switchToMyTab() },
+                            onLongClick = {
+                                avatarPicker.launch { mode = HandleFileContract.IMAGE }
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (avatarPath.isNotBlank()) {
+                        GlideImage(
+                            model = avatarPath,
+                            contentDescription = "我的",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            text = "D",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = topBarColors.contentColor,
+                        )
+                    }
                 }
                 // 伪搜索框：点击进入独立搜索页
                 Row(
@@ -419,6 +477,13 @@ private fun HomepageHomeContent(
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
+                IconButton(onClick = { showImportDialog = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_import),
+                        contentDescription = "导入",
+                        tint = topBarColors.contentColor,
+                    )
+                }
                 Box {
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(
@@ -431,13 +496,6 @@ private fun HomepageHomeContent(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("导入") },
-                            onClick = {
-                                showMoreMenu = false
-                                showImportDialog = true
-                            },
-                        )
                         DropdownMenuItem(
                             text = { Text("源管理") },
                             onClick = {
@@ -1073,95 +1131,238 @@ private fun HomepageWidgetTemplateDialog(
 }
 
 /**
- * 首页导入弹窗：支持导入书源、订阅源、TVbox 接口、JS/JSON 脚本直链
+ * 首页导入弹窗：粘贴书源/订阅源内容或链接，自动识别类型并支持修改名称和分组
  */
 @Composable
 private fun HomepageImportDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val activity = context as? AppCompatActivity
-    val importTypes = listOf("书源" to 0, "订阅源" to 1, "TVbox 接口" to 2)
-    var selectedType by rememberSaveable { mutableStateOf(0) }
-    var url by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var input by remember { mutableStateOf("") }
+    var drafts by remember { mutableStateOf<List<ImportSourceDraft>>(emptyList()) }
+    var expandedGroupKey by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val bookGroups by appDb.bookSourceDao.flowEnabledGroups()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val rssGroups by appDb.rssSourceDao.flowGroups()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var nextKey = 0
 
-    fun import() {
-        if (loading) return
-        val target = url.trim()
-        if (target.isBlank()) {
-            message = "请填写链接"
-            return
+    fun parseContent(content: String): List<ImportSourceDraft> {
+        val text = content.trim().removePrefix("\uFEFF")
+        if (text.isBlank()) return emptyList()
+        val element = runCatching { JsonParser.parseString(text) }.getOrNull() ?: return emptyList()
+        val objects = when (element) {
+            is JsonArray -> element.filterIsInstance<JsonObject>()
+            is JsonObject -> listOf(element)
+            else -> emptyList()
         }
-        when (selectedType) {
-            0 -> {
-                activity?.showDialogFragment(ImportBookSourceDialog(target))
-                onDismiss()
-            }
+        return objects.mapNotNull { obj ->
+            when {
+                obj.has("bookSourceUrl") -> ImportSourceDraft(
+                    key = nextKey++,
+                    isBook = true,
+                    json = obj.deepCopy(),
+                    name = obj.stringField("bookSourceName"),
+                    group = obj.stringField("bookSourceGroup"),
+                )
 
-            1 -> {
-                activity?.showDialogFragment(ImportRssSourceDialog(target))
-                onDismiss()
-            }
+                obj.has("sourceUrl") -> ImportSourceDraft(
+                    key = nextKey++,
+                    isBook = false,
+                    json = obj.deepCopy(),
+                    name = obj.stringField("sourceName"),
+                    group = obj.stringField("sourceGroup"),
+                )
 
-            2 -> {
-                scope.launch {
-                    loading = true
-                    message = null
-                    try {
-                        val content = withContext(Dispatchers.IO) {
-                            fetchText(target)
-                        }
-                        val sites = io.legado.app.data.video.FongMiConfigParser.parse(content)
-                        if (sites.isEmpty()) error("TVbox 接口内容为空或格式错误")
-                        val sourceId = "tvbox_${target.hashCode().toUInt().toString(16)}"
-                        val rootName = runCatching {
-                            org.json.JSONObject(content).optString("name", "TVBox订阅")
-                        }.getOrDefault("TVBox订阅")
-                        val saved = HomeSourceStore.saveVideoSourceFromContent(
-                            sourceId, rootName, "json", content,
-                        )
-                        message = if (saved) "导入成功：$rootName（${sites.size} 个站点）" else "保存失败"
-                    } catch (e: Exception) {
-                        message = e.message ?: "导入失败"
-                    } finally {
-                        loading = false
-                    }
-                }
+                else -> null
             }
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!loading) onDismiss() },
-        title = { Text("导入") },
-        text = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    importTypes.forEach { (label, index) ->
-                        FilterChip(
-                            selected = selectedType == index,
-                            onClick = { selectedType = index },
-                            label = { Text(label) },
-                        )
+    fun parseInput() {
+        if (loading) return
+        val text = input.trim()
+        if (text.isBlank()) {
+            message = "请粘贴链接或源内容"
+            return
+        }
+        scope.launch {
+            loading = true
+            message = null
+            try {
+                val direct = if (text.startsWith("{") || text.startsWith("[")) {
+                    parseContent(text)
+                } else {
+                    emptyList()
+                }
+                val parsed = if (direct.isNotEmpty()) {
+                    direct
+                } else {
+                    val urls = URL_REGEX.findAll(text)
+                        .map { it.value.trimEnd(',', '，', ';', '；', '。', '.', ')', '）', ']', '】', '}', '》') }
+                        .filter { it.startsWith("http://") || it.startsWith("https://") }
+                        .distinct()
+                        .toList()
+                    if (urls.isEmpty()) {
+                        parseContent(text)
+                    } else {
+                        val contents = withContext(Dispatchers.IO) {
+                            urls.map { url ->
+                                runCatching { fetchText(url) }.getOrNull()
+                            }.filterNotNull()
+                        }
+                        if (contents.isEmpty()) error("链接内容获取失败")
+                        contents.flatMap { parseContent(it) }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(if (selectedType <= 1) "链接（可留空从文件选择）" else "直链地址") },
-                )
+                if (parsed.isEmpty()) {
+                    message = "未识别到书源或订阅源"
+                } else {
+                    drafts = parsed
+                    expandedGroupKey = null
+                }
+            } catch (e: Exception) {
+                message = e.message ?: "解析失败"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun confirmImport() {
+        if (drafts.isEmpty()) return
+        val books = ArrayList<BookSource>()
+        val rssSources = ArrayList<RssSource>()
+        drafts.forEach { draft ->
+            val obj = draft.json.deepCopy()
+            val name = draft.name.trim()
+            val group = draft.group.trim()
+            if (draft.isBook) {
+                obj.addProperty("bookSourceName", name)
+                if (group.isNotEmpty()) obj.addProperty("bookSourceGroup", group)
+                else obj.remove("bookSourceGroup")
+                runCatching { GSON.fromJson(obj, BookSource::class.java) }
+                    .getOrNull()?.let { books.add(it) }
+            } else {
+                obj.addProperty("sourceName", name)
+                if (group.isNotEmpty()) obj.addProperty("sourceGroup", group)
+                else obj.remove("sourceGroup")
+                runCatching { GSON.fromJson(obj, RssSource::class.java) }
+                    .getOrNull()?.let { rssSources.add(it) }
+            }
+        }
+        val total = books.size + rssSources.size
+        if (total == 0) {
+            message = "导入失败：内容格式不正确"
+            return
+        }
+        if (books.isNotEmpty()) SourceHelp.insertBookSource(*books.toTypedArray())
+        if (rssSources.isNotEmpty()) SourceHelp.insertRssSource(*rssSources.toTypedArray())
+        Toast.makeText(context, "已导入 $total 个源", Toast.LENGTH_SHORT).show()
+        onDismiss()
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text(if (drafts.isEmpty()) "导入" else "确认导入") },
+        text = {
+            Column(
+                modifier = if (drafts.isEmpty()) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                },
+            ) {
+                if (drafts.isEmpty()) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.fillMaxWidth().height(140.dp),
+                        label = { Text("粘贴链接或书源/订阅源内容") },
+                    )
+                } else {
+                    Text(
+                        text = "识别到 ${drafts.size} 个源，可修改名称和分组",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = pageSecondaryTextColor(),
+                    )
+                    drafts.forEachIndexed { index, draft ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (draft.isBook) "书源 ${index + 1}" else "订阅源 ${index + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                OutlinedTextField(
+                                    value = draft.name,
+                                    onValueChange = { value ->
+                                        drafts = drafts.map {
+                                            if (it.key == draft.key) it.copy(name = value) else it
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    singleLine = true,
+                                    label = { Text("名称") },
+                                )
+                                Box {
+                                    OutlinedTextField(
+                                        value = draft.group,
+                                        onValueChange = { value ->
+                                            drafts = drafts.map {
+                                                if (it.key == draft.key) it.copy(group = value) else it
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        singleLine = true,
+                                        label = { Text("分组") },
+                                        trailingIcon = {
+                                            IconButton(onClick = { expandedGroupKey = draft.key }) {
+                                                Icon(Icons.Default.ArrowDropDown, contentDescription = "选择分组")
+                                            }
+                                        },
+                                    )
+                                    DropdownMenu(
+                                        expanded = expandedGroupKey == draft.key,
+                                        onDismissRequest = { expandedGroupKey = null },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("未分组") },
+                                            onClick = {
+                                                drafts = drafts.map {
+                                                    if (it.key == draft.key) it.copy(group = "") else it
+                                                }
+                                                expandedGroupKey = null
+                                            },
+                                        )
+                                        val groups = if (draft.isBook) bookGroups else rssGroups
+                                        groups.forEach { group ->
+                                            DropdownMenuItem(
+                                                text = { Text(group) },
+                                                onClick = {
+                                                    drafts = drafts.map {
+                                                        if (it.key == draft.key) it.copy(group = group) else it
+                                                    }
+                                                    expandedGroupKey = null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (loading) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text("  导入中…", style = MaterialTheme.typography.bodySmall)
+                        Text("  解析中…", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 message?.let {
@@ -1171,12 +1372,68 @@ private fun HomepageImportDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { import() }, enabled = !loading) { Text("导入") }
+            if (drafts.isEmpty()) {
+                TextButton(onClick = { parseInput() }, enabled = !loading) { Text("解析") }
+            } else {
+                TextButton(onClick = { confirmImport() }, enabled = !loading) { Text("导入") }
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !loading) { Text("关闭") }
+            if (drafts.isEmpty()) {
+                TextButton(onClick = onDismiss, enabled = !loading) { Text("取消") }
+            } else {
+                TextButton(
+                    onClick = {
+                        drafts = emptyList()
+                        message = null
+                    },
+                    enabled = !loading,
+                ) { Text("返回") }
+            }
         },
     )
+}
+
+private data class ImportSourceDraft(
+    val key: Int,
+    val isBook: Boolean,
+    val json: JsonObject,
+    val name: String,
+    val group: String,
+)
+
+private val URL_REGEX = Regex("""https?://[^\s"'<>]+""")
+
+private fun JsonObject.stringField(name: String): String {
+    val value = get(name) ?: return ""
+    return if (value.isJsonPrimitive) value.asString else ""
+}
+
+private fun saveAvatarFile(context: android.content.Context, uri: Uri): String? {
+    return runCatching {
+        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it)
+        } ?: error("decode failed")
+        val maxSide = 512
+        val longest = maxOf(bitmap.width, bitmap.height)
+        val scaled = if (longest > maxSide) {
+            val ratio = maxSide.toFloat() / longest
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else {
+            bitmap
+        }
+        val dir = File(context.externalFiles, "avatar").apply { mkdirs() }
+        val file = File(dir, "avatar_${System.currentTimeMillis()}.jpg")
+        file.outputStream().use { out ->
+            scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        file.absolutePath
+    }.getOrNull()
 }
 
 private suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {

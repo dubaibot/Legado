@@ -95,7 +95,7 @@ class HomeSourceManageActivity : BaseComposeActivity() {
         var deletion by remember { mutableStateOf<List<HomeSourceManagementStore.Source>?>(null) }
         val visible = sources.filter { source ->
             (filter == null || groups.assignments[source.key].orEmpty() == filter) &&
-                (query.isBlank() || listOf(source.name, source.id, source.type, source.parentName,
+                (query.isBlank() || listOf(source.name, source.id, source.type,
                     groups.assignments[source.key].orEmpty()).any { it.contains(query.trim(), true) })
         }
         val selectedKeys = selected.toSet().intersect(sources.map { it.key }.toSet())
@@ -162,8 +162,7 @@ class HomeSourceManageActivity : BaseComposeActivity() {
                                 })
                                 Column(Modifier.weight(1f)) {
                                     Text(source.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(source.type + if (source.parentId.isNotEmpty()) " · 配置：${source.parentName}" else "",
-                                        style = MaterialTheme.typography.bodySmall)
+                                    Text(source.type, style = MaterialTheme.typography.bodySmall)
                                     TextButton(onClick = { newGroup = ""; groupTargets = arrayListOf(source.key) }) {
                                         Text("分组：${groups.assignments[source.key] ?: "未分组"}")
                                     }
@@ -221,7 +220,7 @@ class HomeSourceManageActivity : BaseComposeActivity() {
             AlertDialog(onDismissRequest = { deletion = null }, title = { Text("确认删除范围") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text("将删除以下 ${affected.size} 个所选源。TVbox 子站点将持久化隐藏，父配置与兄弟站点保留；Python 插件将卸载，独立源将删除其本地文件。")
+                        Text("将删除以下 ${affected.size} 个所选源，对应的 Python 插件将被卸载。")
                         affected.forEach { Text("${it.name}（${it.id}）", Modifier.padding(top = 8.dp)) }
                         Text("此操作无法撤销，收藏与历史记录保留。", Modifier.padding(top = 12.dp))
                     }

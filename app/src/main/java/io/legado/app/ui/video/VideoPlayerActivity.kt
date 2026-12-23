@@ -577,11 +577,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             }
             val sourceKey = intent.getStringExtra("sourceKey")
             val sourceType = intent.getIntExtra("sourceType", 0)
-            // PngStripDataSourceFactory 全局门控由调用方按源类型设置：
-            // - jar 源会话：PyHomepageViewModel.playVideo 置 true
-            // - 其它场景：保持默认 false（透传）
-            // 注意：此处 intent 的 sourceType 为 book/rss 类型（SourceType.book=0/rss=1），
-            // 不能直接与 SourceType.JAR.ordinal 比较避免误判
             val bookUrl = intent.getStringExtra("bookUrl")
             val record = intent.getStringExtra("record")
             // P0-7：真实书架身份改由 VideoPlay.initSource 按**库中 notShelf 位**解析
@@ -641,8 +636,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                                 val resolvedUrl = result.url.ifBlank { firstLine.url }
                                 VideoPlay.videoUrl = resolvedUrl
                                 VideoPlay.singleUrl = true
-                                PngStripDataSourceFactory.PngStripDataSource.enabled =
-                                    (source.sourceType == io.legado.app.data.video.SourceType.JAR)
                                 // 按 flag（线路名）归组，保留多清晰度线路结构；线路 Tab 依赖 rssRoutes
                                 val routes = groupPyPlayLines(playLines)
                                 VideoPlay.rssRoutes = routes
@@ -1639,8 +1632,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 val result = source.play(firstLine.url, firstLine.flag)
                 val resolvedUrl = result.url.ifBlank { firstLine.url }
                 if (resolvedUrl.isNotEmpty()) {
-                    PngStripDataSourceFactory.PngStripDataSource.enabled =
-                        (source.sourceType == io.legado.app.data.video.SourceType.JAR)
                     val episodesJson = org.json.JSONArray().apply {
                         detail.playLines.forEach { line ->
                             put(org.json.JSONObject().apply {
@@ -3065,7 +3056,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
 
     override fun onDestroy() {
         exitFullScreen()
-        // PngStripDataSourceFactory 门控复位：避免 jar 会话残留后影响下一情形播放
+        // PngStripDataSourceFactory 门控复位，保持默认透传
         PngStripDataSourceFactory.PngStripDataSource.enabled = false
         // app-stability-round2 P2-2: 先取消抓取协程（含嗅探 WebView），再释放播放器资源
         // 根因：原顺序 destroyWeb 先执行、stopLoading 后置，嗅探协程取消时序混乱，且 runCatching 误捕获 CancellationException

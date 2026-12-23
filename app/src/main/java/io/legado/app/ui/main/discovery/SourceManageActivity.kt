@@ -99,7 +99,6 @@ class SourceManageActivity : BaseComposeActivity() {
         BOOK(R.string.book_source),
         RSS(R.string.rss_source),
         PY(R.string.py_source),
-        TVBOX(R.string.tvbox_source),
     }
 
     private data class SourceRow(
@@ -170,7 +169,7 @@ class SourceManageActivity : BaseComposeActivity() {
 
     private suspend fun refreshHomeSources() {
         val snapshot = withContext(Dispatchers.IO) {
-            HomeSourceManagementStore.sources() to listOf(SourceTab.PY, SourceTab.TVBOX).associateWith {
+            HomeSourceManagementStore.sources() to listOf(SourceTab.PY).associateWith {
                 HomeSourceManagementStore.groups(it.name)
             }
         }
@@ -207,7 +206,7 @@ class SourceManageActivity : BaseComposeActivity() {
         targets.forEach { target ->
             val targetRows = rows.filter { it.tab() == target }
             if (targetRows.isNotEmpty() ||
-                ((target == SourceTab.PY || target == SourceTab.TVBOX) && group != null)
+                (target == SourceTab.PY && group != null)
             ) {
                 assignGroupFor(target, targetRows, group)
             }
@@ -218,7 +217,7 @@ class SourceManageActivity : BaseComposeActivity() {
         bookUrl != null -> SourceTab.BOOK
         rssUrl != null -> SourceTab.RSS
         homeSource?.type == SourceType.PY.name -> SourceTab.PY
-        else -> SourceTab.TVBOX
+        else -> SourceTab.PY
     }
 
     private fun assignGroupFor(tab: SourceTab, rows: List<SourceRow>, group: String?) {
@@ -235,7 +234,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 source.sourceGroup = group
                 appDb.rssSourceDao.update(source)
             }
-            SourceTab.PY, SourceTab.TVBOX -> {
+            SourceTab.PY -> {
                 val current = HomeSourceManagementStore.groups(tab.name)
                 val names = if (group.isNullOrBlank()) current.names else (current.names + group).distinct()
                 val keys = rows.map { it.key }.toSet()
@@ -285,7 +284,7 @@ class SourceManageActivity : BaseComposeActivity() {
                     appDb.rssSourceDao.update(source)
                 }
             }
-            SourceTab.PY, SourceTab.TVBOX -> HomeSourceManagementStore.saveOrder(tab.name, allRows.map { it.key })
+            SourceTab.PY -> HomeSourceManagementStore.saveOrder(tab.name, allRows.map { it.key })
         }
     }
 
@@ -328,7 +327,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 source.sourceGroup = (row.groups + groups).distinct().joinToString(",")
                 appDb.rssSourceDao.update(source)
             }
-            SourceTab.PY, SourceTab.TVBOX -> {
+            SourceTab.PY -> {
                 val current = HomeSourceManagementStore.groups(tab.name)
                 val names = (current.names + groups).distinct()
                 val keys = rows.map { it.key }.toSet()
@@ -366,7 +365,7 @@ class SourceManageActivity : BaseComposeActivity() {
                         appDb.rssSourceDao.update(source)
                     }
                 }
-                SourceTab.PY, SourceTab.TVBOX -> {
+                SourceTab.PY -> {
                     val current = HomeSourceManagementStore.groups(target.name)
                     val keys = targetRows.map { it.key }.toSet()
                     val assignments = current.assignments.filterNot { (key, value) ->
@@ -396,7 +395,7 @@ class SourceManageActivity : BaseComposeActivity() {
                         source.sourceGroup = group
                         appDb.rssSourceDao.update(source)
                     }
-                SourceTab.PY, SourceTab.TVBOX -> {
+                SourceTab.PY -> {
                     val current = HomeSourceManagementStore.groups(target.name)
                     HomeSourceManagementStore.saveGroups(
                         current.copy(names = (current.names + group).distinct()), target.name
@@ -422,7 +421,7 @@ class SourceManageActivity : BaseComposeActivity() {
                         .map { if (it == oldGroup) newGroup else it }.distinct().joinToString(",")
                     appDb.rssSourceDao.update(source)
                 }
-                SourceTab.PY, SourceTab.TVBOX -> {
+                SourceTab.PY -> {
                     val current = HomeSourceManagementStore.groups(target.name)
                     val names = current.names.map { if (it == oldGroup) newGroup else it }.distinct()
                     val assignments = current.assignments.mapValues { (_, value) ->
@@ -522,7 +521,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 source.sourceGroup = source.sourceGroup.groups().filterNot { it == group }.joinToString(",")
                 appDb.rssSourceDao.update(source)
             }
-            SourceTab.PY, SourceTab.TVBOX -> {
+            SourceTab.PY -> {
                 val current = HomeSourceManagementStore.groups(tab.name)
                 val keys = HomeSourceManagementStore.sources().filter {
                     (it.type == SourceType.PY.name) == (tab == SourceTab.PY)
@@ -542,7 +541,6 @@ class SourceManageActivity : BaseComposeActivity() {
         var bookSelectedGroup by rememberSaveable { mutableStateOf("全部") }
         var rssSelectedGroup by rememberSaveable { mutableStateOf("全部") }
         var pySelectedGroup by rememberSaveable { mutableStateOf("全部") }
-        var tvboxSelectedGroup by rememberSaveable { mutableStateOf("全部") }
         BackHandler(enabled = groupOperationBusy) { }
         var groupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
         var addGroupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
@@ -563,7 +561,6 @@ class SourceManageActivity : BaseComposeActivity() {
             SourceTab.BOOK -> bookSelectedGroup
             SourceTab.RSS -> rssSelectedGroup
             SourceTab.PY -> pySelectedGroup
-            SourceTab.TVBOX -> tvboxSelectedGroup
             null -> allSelectedGroup
         }
         fun updateSelectedGroup(value: String) {
@@ -571,7 +568,6 @@ class SourceManageActivity : BaseComposeActivity() {
                 SourceTab.BOOK -> bookSelectedGroup = value
                 SourceTab.RSS -> rssSelectedGroup = value
                 SourceTab.PY -> pySelectedGroup = value
-                SourceTab.TVBOX -> tvboxSelectedGroup = value
                 null -> allSelectedGroup = value
             }
         }
@@ -579,11 +575,9 @@ class SourceManageActivity : BaseComposeActivity() {
             SourceTab.BOOK -> bookGroups
             SourceTab.RSS -> rssGroups
             SourceTab.PY -> homeGroups[SourceTab.PY]?.names.orEmpty()
-            SourceTab.TVBOX -> homeGroups[SourceTab.TVBOX]?.names.orEmpty()
             null -> (
                 bookGroups + rssGroups +
-                    homeGroups[SourceTab.PY]?.names.orEmpty() +
-                    homeGroups[SourceTab.TVBOX]?.names.orEmpty()
+                    homeGroups[SourceTab.PY]?.names.orEmpty()
                 ).distinct()
         }
         val groups = listOf("全部", "未分组") + availableGroups.filterNot { it == "未分组" }
@@ -667,7 +661,7 @@ class SourceManageActivity : BaseComposeActivity() {
                                         newGroup = ""
                                         groupTargets = selectedRows
                                     }
-                                    selectedTab == SourceTab.PY || selectedTab == SourceTab.TVBOX -> {
+                                    selectedTab == SourceTab.PY -> {
                                         newGroup = ""
                                         groupTargets = emptyList()
                                     }
@@ -699,7 +693,7 @@ class SourceManageActivity : BaseComposeActivity() {
                         val kinds = when (selectedTab) {
                             SourceTab.BOOK -> listOf(0 to "书源")
                             SourceTab.RSS -> listOf(1 to "订阅源")
-                            SourceTab.PY, SourceTab.TVBOX -> emptyList()
+                            SourceTab.PY -> emptyList()
                             null -> listOf(0 to "书源", 1 to "订阅源")
                         }
                         buildList {
@@ -946,7 +940,7 @@ class SourceManageActivity : BaseComposeActivity() {
             AlertDialog(onDismissRequest = { deletion = null }, title = { Text("删除 ${targets.size} 个源？") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text("仅删除以下所选源；TVbox 子站点将持久化隐藏，父配置及兄弟站点保留。")
+                        Text("仅删除以下所选源；Python 插件将卸载，请先确认不再需要。")
                         targets.forEach { Text(it.name, Modifier.padding(top = 8.dp)) }
                     }
                 },
@@ -1159,14 +1153,13 @@ class SourceManageActivity : BaseComposeActivity() {
                 rssUrl = source.sourceUrl,
             )
         }
-        SourceTab.PY, SourceTab.TVBOX -> homeSources.filter { source ->
-            if (tab == SourceTab.PY) source.type == SourceType.PY.name
-            else source.type in setOf(SourceType.HTML.name, SourceType.JSON.name, SourceType.TXT.name, SourceType.JAR.name, "CONFIG", "WEB")
+        SourceTab.PY -> homeSources.filter { source ->
+            source.type == SourceType.PY.name
         }.map { source ->
             SourceRow(
                 key = source.key,
                 name = source.name,
-                detail = source.type + if (source.parentName.isNotBlank()) " · ${source.parentName}" else "",
+                detail = source.type,
                 groups = listOfNotNull(homeGroups[tab]?.assignments?.get(source.key)),
                 enabled = source.enabled,
                 homeSource = source,

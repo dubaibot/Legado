@@ -291,9 +291,6 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
             "py" -> videoSources.firstOrNull {
                 it.id == selection.sourceUrl.removePrefix("py:")
             }?.name ?: selection.title
-            "tvbox" -> videoSources.firstOrNull {
-                it.id == selection.sourceUrl.removePrefix("tvbox:")
-            }?.name ?: selection.title
             else -> sources.firstOrNull {
                 it.bookSourceUrl == selection.sourceUrl
             }?.bookSourceName ?: selection.title
@@ -303,9 +300,7 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val videos = withContext(Dispatchers.IO) {
                 runCatching {
-                    VideoSourceRegistry.listSources().filter {
-                        it.type == SourceType.PY || it.type == SourceType.JSON || it.type == SourceType.TXT
-                    }
+                    VideoSourceRegistry.listSources().filter { it.type == SourceType.PY }
                 }.getOrDefault(emptyList())
             }
             videoSources = videos
@@ -315,7 +310,6 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
     private fun extraPrefix(key: String): String? = when {
         key.startsWith("rss:") -> "rss"
         key.startsWith("py:") -> "py"
-        key.startsWith("tvbox:") -> "tvbox"
         else -> null
     }
 
@@ -341,8 +335,8 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                     }
                 }
-                "py", "tvbox" -> {
-                    val prefix = extraPrefix(key) ?: "py"
+                "py" -> {
+                    val prefix = "py"
                     val id = key.removePrefix("$prefix:")
                     val info = VideoSourceRegistry.getSourceInfo(id) ?: return@withContext emptyList()
                     val src = VideoSourceRegistry.createSource(info) ?: return@withContext emptyList()

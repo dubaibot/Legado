@@ -108,7 +108,7 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
                         onImportRequested = {
                             importDoc.launch {
                                 mode = HandleFileContract.FILE
-                                allowExtensions = arrayOf("py", "html", "htm", "json", "txt")
+                                allowExtensions = arrayOf("py")
                                 multiple = true
                             }
                         },
