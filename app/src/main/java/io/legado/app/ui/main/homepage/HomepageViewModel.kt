@@ -392,12 +392,22 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private fun shelfProgressText(book: Book): String? {
+        val progress = when {
+            book.durChapterIndex == 0 && book.durChapterPos == 0 -> return null
+            book.totalChapterNum <= 1 -> 1f
+            else -> (book.durChapterIndex.toFloat() / (book.totalChapterNum - 1)).coerceIn(0f, 1f)
+        }
+        return if (progress >= 1f) "已看完" else "已观看${(progress * 100).toInt()}%"
+    }
+
     private val shelfBooksFlow = appDb.bookDao.flowHomepageShelfPreview()
         .map { books ->
             books.map { book ->
                 HomepageBookItemUi(
                     book = book.toSearchBook().copy(coverUrl = book.getDisplayCover()),
                     shelfState = BookshelfMatcher.getState(book.name, book.author, book.bookUrl),
+                    progressText = shelfProgressText(book),
                 )
             }
         }

@@ -15,7 +15,7 @@ static def releaseTime() {
 }
 
 def name = "myreader"
-def appVersion = "3.26.110413"
+def appVersion = "3.26.120001"
 def gitCommits = 0
 try {
     def result = 'git rev-list HEAD --count'.execute().text.trim()
@@ -57,7 +57,7 @@ android {
             // Chaquopy Python 3.11 同时支持 32 位与 64 位 ABI，与 release 分包保持一致
             abiFilters "armeabi-v7a", "arm64-v8a"
         }
-        versionCode Math.max(10001, 10000 + gitCommits)
+        versionCode Math.max(10006, 10000 + gitCommits)
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         project.ext.set("archivesBaseName", name + "_" + appVersion)

@@ -22,11 +22,13 @@ import io.legado.app.domain.model.ModuleDef
  *
  * @property book 搜索书籍数据
  * @property shelfState 书架状态，默认不在书架中
+ * @property progressText 阅读进度文案（如"已观看12%"/"已看完"），null 表示未读
  */
 @Stable
 data class HomepageBookItemUi(
     val book: SearchBook,
     val shelfState: BookShelfState = BookShelfState.NOT_IN_SHELF,
+    val progressText: String? = null,
 )
 
 /**

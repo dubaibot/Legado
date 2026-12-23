@@ -37,9 +37,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.MoreVert
@@ -106,7 +108,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.association.ImportRssSourceDialog
-import io.legado.app.ui.book.search.HotBookCard
 import io.legado.app.ui.book.search.HotExtraCardView
 import io.legado.app.ui.book.search.HotSourcesDialog
 import io.legado.app.ui.main.discovery.DiscoverSourceType
@@ -152,6 +153,7 @@ import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
+import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
@@ -186,6 +188,7 @@ fun HomepageScreen(
     val hotViewModel: SearchHotViewModel = viewModel()
     val context = LocalContext.current
     var showManageSheet by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     // 搜索页显隐：默认显示首页组件内容，点击搜索框进入独立搜索页
     var showSearchPage by rememberSaveable { mutableStateOf(false) }
@@ -261,6 +264,16 @@ fun HomepageScreen(
             onOpenSearch = { showSearchPage = true },
             onShowManageSheet = { showManageSheet = true },
             onBookClick = { book -> viewModel.onBookClick(book) },
+            onShelfBookClick = { book ->
+                scope.launch {
+                    val entity = withContext(Dispatchers.IO) { appDb.bookDao.getBook(book.bookUrl) }
+                    if (entity != null) {
+                        context.startActivityForBook(entity)
+                    } else {
+                        viewModel.onBookClick(book)
+                    }
+                }
+            },
             onEnterShelf = { context.startActivity<BookshelfActivity>() },
             onOpenReadRecord = { context.startActivity<ReadRecordActivity>() },
             onOpenQuickSource = onOpenQuickSource,
@@ -344,6 +357,7 @@ private fun HomepageHomeContent(
     onOpenSearch: () -> Unit,
     onShowManageSheet: () -> Unit,
     onBookClick: (SearchBook) -> Unit,
+    onShelfBookClick: (SearchBook) -> Unit,
     onEnterShelf: () -> Unit,
     onOpenReadRecord: () -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit,
@@ -473,7 +487,7 @@ private fun HomepageHomeContent(
                     "shelf" -> HistoryAndShelfCard(
                         recentBooks = uiState.shelfBooks,
                         title = style.title ?: "我的书架",
-                        onBookClick = onBookClick,
+                        onBookClick = onShelfBookClick,
                         onShelfClick = onEnterShelf,
                         onHistoryClick = onOpenReadRecord,
                         modifier = Modifier.padding(top = 8.dp),
@@ -481,7 +495,7 @@ private fun HomepageHomeContent(
 
                     "quick" -> HomepageQuickEntries(
                         onOpenQuickSource = onOpenQuickSource,
-                        columns = style.columns ?: 3,
+                        columns = (style.columns ?: 5).coerceIn(1, 5),
                         title = style.title,
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
@@ -489,9 +503,9 @@ private fun HomepageHomeContent(
                     "recommend" -> HomepageHotRecommendSection(
                         hotViewModel = hotViewModel,
                         onBookClick = onBookClick,
-                        onRefresh = { hotViewModel.refresh() },
+                        onSettings = { showHotSettingsDialog = true },
                         title = style.title ?: "推荐",
-                        columns = style.columns ?: 3,
+                        columns = (style.columns ?: 2).coerceIn(1, 4),
                     )
                 }
             }
@@ -529,39 +543,50 @@ private fun HomepageHomeContent(
 private fun HomepageHotRecommendSection(
     hotViewModel: SearchHotViewModel,
     onBookClick: (SearchBook) -> Unit,
-    onRefresh: () -> Unit,
+    onSettings: () -> Unit,
     title: String,
     columns: Int,
 ) {
     val hotLoading = hotViewModel.loading
     if (hotViewModel.selections.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onRefresh, enabled = !hotLoading) {
-                if (hotLoading) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Refresh, "刷新热门榜单")
-                }
+            Row(
+                modifier = Modifier.clickable(onClick = onSettings).padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("设置", style = MaterialTheme.typography.bodyMedium, color = pageSecondaryTextColor())
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "推荐设置",
+                    tint = pageSecondaryTextColor(),
+                )
             }
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         ) {
-            hotViewModel.selections.forEach { selection ->
-                val sourceName = hotViewModel.selectionSourceName(selection)
-                val pillTitle = if (hotViewModel.isExtraSelection(selection) ||
-                    hotViewModel.selections.count { it.title == selection.title } > 1
-                ) {
-                    "$sourceName · ${selection.title}"
-                } else {
-                    selection.title
-                }
-                SearchPill(hotViewModel.activeSelection == selection, pillTitle) {
-                    hotViewModel.selectAddress(selection)
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                hotViewModel.selections.forEach { selection ->
+                    val sourceName = hotViewModel.selectionSourceName(selection)
+                    val pillTitle = if (hotViewModel.isExtraSelection(selection) ||
+                        hotViewModel.selections.count { it.title == selection.title } > 1
+                    ) {
+                        "$sourceName · ${selection.title}"
+                    } else {
+                        selection.title
+                    }
+                    SearchPill(hotViewModel.activeSelection == selection, pillTitle) {
+                        hotViewModel.selectAddress(selection)
+                    }
                 }
             }
         }
@@ -588,13 +613,13 @@ private fun HomepageHotRecommendSection(
                 }
             }
         } else {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                bookList.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                bookList.chunked(columns).forEachIndexed { rowIndex, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEachIndexed { colIndex, card ->
-                            val rank = bookList.indexOf(card) + 1
+                            val rank = rowIndex * columns + colIndex + 1
                             Box(Modifier.weight(1f)) {
-                                HotBookCard(card, rank, onClick = { onBookClick(card.book) })
+                                HomepageHotRankCard(card, rank, onClick = { onBookClick(card.book) })
                             }
                         }
                         repeat(columns - row.size) {
@@ -607,9 +632,82 @@ private fun HomepageHotRecommendSection(
     }
 }
 
+@Composable
+private fun HomepageHotRankCard(card: HotCard, rank: Int, onClick: () -> Unit) {
+    val book = card.book
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.width(78.dp)) {
+            HomepageBookCover(
+                name = book.name,
+                author = book.author,
+                coverUrl = book.coverUrl,
+                identity = book.bookUrl,
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
+            )
+            Surface(
+                color = when (rank) {
+                    1 -> Color(0xFFE53935)
+                    2 -> Color(0xFFFB8C00)
+                    3 -> Color(0xFFFBC02D)
+                    else -> Color(0xFF9E9E9E)
+                },
+                contentColor = Color.White,
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+            ) {
+                Text(
+                    "$rank",
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(16.dp),
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                book.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                book.kind?.takeIf { it.isNotBlank() },
+                card.categoryName.takeIf { it.isNotBlank() },
+            ).distinct().joinToString("·")
+            if (meta.isNotBlank()) {
+                Text(
+                    meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pageSecondaryTextColor(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                book.author.ifBlank { "佚名" },
+                style = MaterialTheme.typography.bodySmall,
+                color = pageSecondaryTextColor(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /**
  * 快捷入口组件：用户从书源/订阅源/py源中勾选的源，以卡片显示，点击直接打开该源
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomepageQuickEntries(
     onOpenQuickSource: (type: String, key: String) -> Unit,
@@ -622,37 +720,39 @@ private fun HomepageQuickEntries(
         mutableStateOf(HomepageQuickSourceStore.load(context))
     }
     var showSelectDialog by remember { mutableStateOf(false) }
+    val perRow = columns.coerceIn(1, 5)
 
     Column(modifier.fillMaxWidth()) {
-        Text(
-            text = title ?: "快捷入口",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
         if (quickSources.isEmpty()) {
             Text(
-                text = "还没有选择源，点击右侧按钮添加",
+                text = "还没有选择源，点击添加",
                 style = MaterialTheme.typography.bodySmall,
                 color = pageSecondaryTextColor(),
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .clickable { showSelectDialog = true },
             )
         } else {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                quickSources.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                quickSources.chunked(perRow).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
                         row.forEach { source ->
-                            Surface(
+                            Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onOpenQuickSource(source.type, source.key) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = pageCardElevatedContainerColor(),
+                                    .combinedClickable(
+                                        onClick = { onOpenQuickSource(source.type, source.key) },
+                                        onLongClick = { showSelectDialog = true },
+                                    )
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(pageAccentColor().copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = when (source.type) {
@@ -660,33 +760,26 @@ private fun HomepageQuickEntries(
                                             "py" -> Icons.Default.SwapHoriz
                                             else -> Icons.Default.ViewModule
                                         },
-                                        contentDescription = null,
+                                        contentDescription = source.name,
                                         tint = pageAccentColor(),
                                         modifier = Modifier.size(24.dp),
                                     )
-                                    Text(
-                                        text = source.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
+                                Text(
+                                    text = source.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
-                        repeat(columns - row.size) {
+                        repeat(perRow - row.size) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             }
-        }
-        TextButton(
-            onClick = { showSelectDialog = true },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("选择源")
         }
     }
 
