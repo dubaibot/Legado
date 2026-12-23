@@ -1,6 +1,7 @@
 package io.legado.app.ui.main.discovery
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,14 +58,24 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.video.SourceType
+import io.legado.app.help.DefaultData
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.lib.theme.view.ThemeSwitch
+import io.legado.app.ui.association.ImportBookSourceDialog
+import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
+import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.compose.AppManagementAction
 import io.legado.app.ui.widget.compose.AppManagementMenuAction
 import io.legado.app.ui.widget.compose.AppManagementScaffold
+import io.legado.app.utils.GSON
+import io.legado.app.utils.normalizeFileName
+import io.legado.app.utils.share
+import io.legado.app.utils.showHelp
+import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.CancellationException
@@ -73,6 +84,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -93,6 +108,7 @@ class SourceManageActivity : BaseComposeActivity() {
         val detail: String,
         val groups: List<String>,
         val enabled: Boolean,
+        val updatedTime: Long = 0,
         val bookUrl: String? = null,
         val rssUrl: String? = null,
         val homeSource: HomeSourceManagementStore.Source? = null,
@@ -107,6 +123,18 @@ class SourceManageActivity : BaseComposeActivity() {
     private var homeGroups by mutableStateOf<Map<SourceTab, HomeSourceManagementStore.Groups>>(emptyMap())
     private var groupOperationBusy by mutableStateOf(false)
     private var groupOperationError by mutableStateOf<String?>(null)
+    private var pendingImportType = 0
+    private val qrResult = registerForActivityResult(QrCodeResult()) {
+        it?.takeIf(String::isNotBlank)?.let { text -> importSource(pendingImportType, text) }
+    }
+    private val importDoc = registerForActivityResult(HandleFileContract()) {
+        it.uri?.let { uri -> importSource(pendingImportType, uri.toString()) }
+    }
+    private val exportResult = registerForActivityResult(HandleFileContract()) {
+        if (it.uri != null) {
+            Toast.makeText(this, getString(R.string.export_success), Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         lifecycleScope.launch {
@@ -178,7 +206,11 @@ class SourceManageActivity : BaseComposeActivity() {
         val targets = tab?.let { listOf(it) } ?: SourceTab.entries.toList()
         targets.forEach { target ->
             val targetRows = rows.filter { it.tab() == target }
-            if (targetRows.isNotEmpty()) assignGroupFor(target, targetRows, group)
+            if (targetRows.isNotEmpty() ||
+                ((target == SourceTab.PY || target == SourceTab.TVBOX) && group != null)
+            ) {
+                assignGroupFor(target, targetRows, group)
+            }
         }
     }
 
@@ -235,6 +267,10 @@ class SourceManageActivity : BaseComposeActivity() {
     }
 
     private fun persistOrder(tab: SourceTab, orderedRows: List<SourceRow>) = runOperation {
+        persistOrderFor(tab, orderedRows)
+    }
+
+    private fun persistOrderFor(tab: SourceTab, orderedRows: List<SourceRow>) {
         val allRows = sourceRows(tab).toMutableList()
         val visibleKeys = orderedRows.map { it.key }.toSet()
         val slots = allRows.indices.filter { allRows[it].key in visibleKeys }
@@ -250,6 +286,215 @@ class SourceManageActivity : BaseComposeActivity() {
                 }
             }
             SourceTab.PY, SourceTab.TVBOX -> HomeSourceManagementStore.saveOrder(tab.name, allRows.map { it.key })
+        }
+    }
+
+    private fun moveRowsToEdge(rows: List<SourceRow>, toTop: Boolean) = runOperation {
+        rows.groupBy { it.tab() }.forEach { (tab, tabRows) ->
+            val selectedKeys = tabRows.map { it.key }.toSet()
+            if (selectedKeys.isEmpty()) return@forEach
+            val all = sourceRows(tab)
+            val selected = all.filter { it.key in selectedKeys }
+            val remaining = all.filterNot { it.key in selectedKeys }
+            val reordered = if (toTop) selected + remaining else remaining + selected
+            persistOrderFor(tab, reordered)
+        }
+    }
+
+    private fun addGroups(tab: SourceTab?, rows: List<SourceRow>, rawGroups: String) = runOperation {
+        val groupNames = rawGroups.splitNotBlank(AppPattern.splitGroupRegex).toList()
+            .ifEmpty { listOf(rawGroups.trim()) }
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it !in listOf("全部", "未分组") }
+        if (groupNames.isEmpty()) return@runOperation
+        val targets = tab?.let { listOf(it) } ?: SourceTab.entries.toList()
+        targets.forEach { target ->
+            val targetRows = rows.filter { it.tab() == target }
+            addGroupsFor(target, targetRows, groupNames)
+        }
+    }
+
+    private fun addGroupsFor(tab: SourceTab, rows: List<SourceRow>, groups: List<String>) {
+        when (tab) {
+            SourceTab.BOOK -> rows.forEach { row ->
+                val source = appDb.bookSourceDao.getBookSource(row.bookUrl.orEmpty())
+                    ?: error("书源已不存在")
+                source.bookSourceGroup = (row.groups + groups).distinct().joinToString(",")
+                appDb.bookSourceDao.update(source)
+            }
+            SourceTab.RSS -> rows.forEach { row ->
+                val source = appDb.rssSourceDao.getByKey(row.rssUrl.orEmpty())
+                    ?: error("订阅源已不存在")
+                source.sourceGroup = (row.groups + groups).distinct().joinToString(",")
+                appDb.rssSourceDao.update(source)
+            }
+            SourceTab.PY, SourceTab.TVBOX -> {
+                val current = HomeSourceManagementStore.groups(tab.name)
+                val names = (current.names + groups).distinct()
+                val keys = rows.map { it.key }.toSet()
+                val assignments = if (keys.isEmpty()) {
+                    current.assignments
+                } else {
+                    val group = groups.first()
+                    (current.assignments - keys) + rows.associate { row ->
+                        row.key to (row.groups.firstOrNull() ?: group)
+                    }
+                }
+                HomeSourceManagementStore.saveGroups(current.copy(names = names, assignments = assignments), tab.name)
+            }
+        }
+    }
+
+    private fun removeGroups(tab: SourceTab?, rows: List<SourceRow>, groups: Set<String>) = runOperation {
+        if (groups.isEmpty() || rows.isEmpty()) return@runOperation
+        val targets = tab?.let { listOf(it) } ?: SourceTab.entries.toList()
+        targets.forEach { target ->
+            val targetRows = rows.filter { it.tab() == target }
+            if (targetRows.isEmpty()) return@forEach
+            when (target) {
+                SourceTab.BOOK -> targetRows.forEach { row ->
+                    val source = appDb.bookSourceDao.getBookSource(row.bookUrl.orEmpty())
+                    if (source != null) {
+                        source.bookSourceGroup = row.groups.filterNot { it in groups }.joinToString(",")
+                        appDb.bookSourceDao.update(source)
+                    }
+                }
+                SourceTab.RSS -> targetRows.forEach { row ->
+                    val source = appDb.rssSourceDao.getByKey(row.rssUrl.orEmpty())
+                    if (source != null) {
+                        source.sourceGroup = row.groups.filterNot { it in groups }.joinToString(",")
+                        appDb.rssSourceDao.update(source)
+                    }
+                }
+                SourceTab.PY, SourceTab.TVBOX -> {
+                    val current = HomeSourceManagementStore.groups(target.name)
+                    val keys = targetRows.map { it.key }.toSet()
+                    val assignments = current.assignments.filterNot { (key, value) ->
+                        key in keys && value in groups
+                    }
+                    HomeSourceManagementStore.saveGroups(current.copy(assignments = assignments), target.name)
+                }
+            }
+        }
+    }
+
+    private fun createGroup(tab: SourceTab?, rawGroup: String) = runOperation {
+        val group = rawGroup.trim()
+        if (group.isEmpty() || group in listOf("全部", "未分组")) return@runOperation
+        val targets = tab?.let { listOf(it) } ?: SourceTab.entries.toList()
+        targets.forEach { target ->
+            when (target) {
+                SourceTab.BOOK -> appDb.bookSourceDao.all
+                    .filter { it.bookSourceGroup.isNullOrBlank() }
+                    .forEach { source ->
+                        source.bookSourceGroup = group
+                        appDb.bookSourceDao.update(source)
+                    }
+                SourceTab.RSS -> appDb.rssSourceDao.all
+                    .filter { it.sourceGroup.isNullOrBlank() }
+                    .forEach { source ->
+                        source.sourceGroup = group
+                        appDb.rssSourceDao.update(source)
+                    }
+                SourceTab.PY, SourceTab.TVBOX -> {
+                    val current = HomeSourceManagementStore.groups(target.name)
+                    HomeSourceManagementStore.saveGroups(
+                        current.copy(names = (current.names + group).distinct()), target.name
+                    )
+                }
+            }
+        }
+    }
+
+    private fun renameGroup(tab: SourceTab?, oldGroup: String, rawNewGroup: String) = runOperation {
+        val newGroup = rawNewGroup.trim()
+        if (newGroup.isEmpty() || newGroup == oldGroup || newGroup in listOf("全部", "未分组")) return@runOperation
+        val targets = tab?.let { listOf(it) } ?: SourceTab.entries.toList()
+        targets.forEach { target ->
+            when (target) {
+                SourceTab.BOOK -> appDb.bookSourceDao.getByGroup(oldGroup).forEach { source ->
+                    source.bookSourceGroup = source.bookSourceGroup.groups()
+                        .map { if (it == oldGroup) newGroup else it }.distinct().joinToString(",")
+                    appDb.bookSourceDao.update(source)
+                }
+                SourceTab.RSS -> appDb.rssSourceDao.getByGroup(oldGroup).forEach { source ->
+                    source.sourceGroup = source.sourceGroup.groups()
+                        .map { if (it == oldGroup) newGroup else it }.distinct().joinToString(",")
+                    appDb.rssSourceDao.update(source)
+                }
+                SourceTab.PY, SourceTab.TVBOX -> {
+                    val current = HomeSourceManagementStore.groups(target.name)
+                    val names = current.names.map { if (it == oldGroup) newGroup else it }.distinct()
+                    val assignments = current.assignments.mapValues { (_, value) ->
+                        if (value == oldGroup) newGroup else value
+                    }
+                    HomeSourceManagementStore.saveGroups(current.copy(names = names, assignments = assignments), target.name)
+                }
+            }
+        }
+    }
+
+    private fun expandSelection(rows: List<SourceRow>, selectedKeys: Set<String>): List<String> {
+        val positions = rows.mapIndexedNotNull { index, row -> index.takeIf { row.key in selectedKeys } }
+        if (positions.isEmpty()) return emptyList()
+        val range = positions.min()..positions.max()
+        return rows.subList(range.first, range.last + 1).map { it.key }
+    }
+
+    private fun importSource(type: Int, text: String) {
+        when (type) {
+            0 -> showDialogFragment(ImportBookSourceDialog(text))
+            1 -> showDialogFragment(ImportRssSourceDialog(text))
+        }
+    }
+
+    private fun exportRows(rows: List<SourceRow>, shareFile: Boolean) {
+        if (rows.isEmpty() || groupOperationBusy) return
+        lifecycleScope.launch {
+            try {
+                val (file, name) = withContext(Dispatchers.IO) {
+                    val bookUrls = rows.mapNotNull { it.bookUrl }
+                    val rssUrls = rows.mapNotNull { it.rssUrl }
+                    require(!(bookUrls.isNotEmpty() && rssUrls.isNotEmpty())) { "请分别选择书源或订阅源导出" }
+                    when {
+                        bookUrls.isNotEmpty() -> {
+                            val sources = bookUrls.mapNotNull { appDb.bookSourceDao.getBookSource(it) }
+                            val name = if (sources.size == 1) {
+                                "bookSource_${sources.first().bookSourceName.normalizeFileName()}.json"
+                            } else {
+                                val timestamp = SimpleDateFormat("yyyyMMddHHmm", Locale.getDefault()).format(Date())
+                                "bookSource_$timestamp.json"
+                            }
+                            val file = File(filesDir, "shareBookSource.json")
+                            file.writeText(GSON.toJson(sources))
+                            file to name
+                        }
+                        rssUrls.isNotEmpty() -> {
+                            val sources = rssUrls.mapNotNull { appDb.rssSourceDao.getByKey(it) }
+                            val name = if (sources.size == 1) {
+                                "rssSource_${sources.first().sourceName.normalizeFileName()}.json"
+                            } else {
+                                val timestamp = SimpleDateFormat("yyyyMMddHHmm", Locale.getDefault()).format(Date())
+                                "rssSource_$timestamp.json"
+                            }
+                            val file = File(filesDir, "shareRssSource.json")
+                            file.writeText(GSON.toJson(sources))
+                            file to name
+                        }
+                        else -> error("暂不支持导出该类型源")
+                    }
+                }
+                if (shareFile) {
+                    share(file)
+                } else {
+                    exportResult.launch {
+                        mode = HandleFileContract.EXPORT
+                        fileData = HandleFileContract.FileData(name, file, "application/json")
+                    }
+                }
+            } catch (e: Exception) {
+                groupOperationError = e.localizedMessage ?: "导出失败，请重试"
+            }
         }
     }
 
@@ -300,11 +545,18 @@ class SourceManageActivity : BaseComposeActivity() {
         var tvboxSelectedGroup by rememberSaveable { mutableStateOf("全部") }
         BackHandler(enabled = groupOperationBusy) { }
         var groupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
+        var addGroupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
+        var removeGroupTargets by remember { mutableStateOf<List<SourceRow>?>(null) }
+        var renamingGroup by remember { mutableStateOf<String?>(null) }
+        var onlineImportType by remember { mutableStateOf<Int?>(null) }
+        var onlineImportUrl by rememberSaveable { mutableStateOf("") }
         var deletion by remember { mutableStateOf<List<SourceRow>?>(null) }
         var deletingGroup by remember { mutableStateOf<String?>(null) }
         var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
         var query by rememberSaveable { mutableStateOf("") }
         var newGroup by rememberSaveable { mutableStateOf("") }
+        var sortMode by rememberSaveable { mutableStateOf("manual") }
+        var sortAscending by rememberSaveable { mutableStateOf(true) }
         var detailSource by remember { mutableStateOf<SourceRow?>(null) }
         val selectedTab = selectedTabName.takeIf { it != ALL_TAB }?.let { SourceTab.valueOf(it) }
         val selectedGroup = when (selectedTab) {
@@ -339,12 +591,19 @@ class SourceManageActivity : BaseComposeActivity() {
         val allRows = sourceRows(selectedTab)
         val selectedRows = allRows.filter { it.key in selected }
         val selectedKeys = selectedRows.map { it.key }.toSet()
-        val rows = allRows.filter { row ->
+        val baseRows = allRows.filter { row ->
             (visibleSelectedGroup == "全部" ||
                 (visibleSelectedGroup == "未分组" && (row.groups.isEmpty() || "未分组" in row.groups)) ||
                 visibleSelectedGroup in row.groups) &&
                 (query.isBlank() || row.name.contains(query.trim(), true))
         }
+        val rows = when (sortMode) {
+            "name" -> baseRows.sortedBy { it.name.lowercase() }
+            "url" -> baseRows.sortedBy { it.detail.lowercase() }
+            "time" -> baseRows.sortedBy { it.updatedTime }
+            "enabled" -> baseRows.sortedBy { it.enabled }
+            else -> baseRows
+        }.let { if (sortAscending) it else it.reversed() }
         val visibleKeys = rows.map { it.key }.toSet()
         val allVisibleSelected = visibleKeys.isNotEmpty() && visibleKeys.all { it in selectedKeys }
         val toggleVisibleSelection = {
@@ -361,29 +620,146 @@ class SourceManageActivity : BaseComposeActivity() {
             searchHint = "搜索源名称",
             onSearchChange = { query = it },
             onBack = { if (!groupOperationBusy) finish() },
-            topActions = listOf(AppManagementAction(
-                text = stringResource(R.string.more_menu),
-                menuActions = {
-                    buildList {
-                        add(AppManagementMenuAction(
-                            text = if (allVisibleSelected) "取消全选" else "全选",
-                            enabled = visibleKeys.isNotEmpty() && !groupOperationBusy,
-                            onClick = toggleVisibleSelection,
-                        ))
-                        if (selectedTab == SourceTab.PY || selectedTab == SourceTab.TVBOX) {
-                            add(AppManagementMenuAction("新增分组", enabled = !groupOperationBusy) {
-                                newGroup = ""
-                                groupTargets = emptyList()
+            topActions = listOf(
+                AppManagementAction(
+                    text = stringResource(R.string.sort),
+                    iconRes = R.drawable.ic_sort,
+                    menuActions = {
+                        listOf(
+                            AppManagementMenuAction(
+                                text = "手动排序",
+                                checked = sortMode == "manual",
+                            ) { sortMode = "manual" },
+                            AppManagementMenuAction(
+                                text = "按名称",
+                                checked = sortMode == "name",
+                            ) { sortMode = "name" },
+                            AppManagementMenuAction(
+                                text = "按地址",
+                                checked = sortMode == "url",
+                            ) { sortMode = "url" },
+                            AppManagementMenuAction(
+                                text = "按更新时间",
+                                checked = sortMode == "time",
+                            ) { sortMode = "time" },
+                            AppManagementMenuAction(
+                                text = "按启用状态",
+                                checked = sortMode == "enabled",
+                            ) { sortMode = "enabled" },
+                            AppManagementMenuAction(
+                                text = "倒序排列",
+                                checked = !sortAscending,
+                            ) { sortAscending = !sortAscending },
+                        )
+                    },
+                ),
+                AppManagementAction(
+                    text = stringResource(R.string.menu_action_group),
+                    iconRes = R.drawable.ic_groups,
+                    menuActions = {
+                        buildList {
+                            add(AppManagementMenuAction(
+                                text = "新增分组",
+                                enabled = !groupOperationBusy,
+                            ) {
+                                when {
+                                    selectedRows.isNotEmpty() -> {
+                                        newGroup = ""
+                                        groupTargets = selectedRows
+                                    }
+                                    selectedTab == SourceTab.PY || selectedTab == SourceTab.TVBOX -> {
+                                        newGroup = ""
+                                        groupTargets = emptyList()
+                                    }
+                                    else -> groupOperationError = "请先选择要分组的源"
+                                }
+                            })
+                            availableGroups.forEach { group ->
+                                add(AppManagementMenuAction(
+                                    text = "重命名「$group」",
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    renamingGroup = group
+                                    newGroup = group
+                                })
+                                add(AppManagementMenuAction(
+                                    text = "删除「$group」",
+                                    enabled = !groupOperationBusy,
+                                    danger = true,
+                                ) {
+                                    deletingGroup = group
+                                })
+                            }
+                        }
+                    },
+                ),
+                AppManagementAction(
+                    text = stringResource(R.string.more_menu),
+                    menuActions = {
+                        val kinds = when (selectedTab) {
+                            SourceTab.BOOK -> listOf(0 to "书源")
+                            SourceTab.RSS -> listOf(1 to "订阅源")
+                            SourceTab.PY, SourceTab.TVBOX -> emptyList()
+                            null -> listOf(0 to "书源", 1 to "订阅源")
+                        }
+                        buildList {
+                            kinds.forEach { (type, label) ->
+                                add(AppManagementMenuAction(
+                                    text = "新建$label",
+                                    iconRes = R.drawable.ic_add,
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    if (type == 0) startActivity<BookSourceEditActivity>()
+                                    else startActivity<RssSourceEditActivity>()
+                                })
+                                add(AppManagementMenuAction(
+                                    text = "本地导入$label",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    pendingImportType = type
+                                    importDoc.launch {
+                                        mode = HandleFileContract.FILE
+                                        allowExtensions = arrayOf("txt", "json")
+                                    }
+                                })
+                                add(AppManagementMenuAction(
+                                    text = "网络导入$label",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    pendingImportType = type
+                                    onlineImportUrl = ""
+                                    onlineImportType = type
+                                })
+                                add(AppManagementMenuAction(
+                                    text = "二维码导入$label",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    pendingImportType = type
+                                    qrResult.launch(Unit)
+                                })
+                            }
+                            if (selectedTab == null || selectedTab == SourceTab.RSS) {
+                                add(AppManagementMenuAction(
+                                    text = "导入默认规则",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    runOperation { DefaultData.importDefaultRssSources() }
+                                })
+                            }
+                            add(AppManagementMenuAction(
+                                text = "帮助",
+                                iconRes = R.drawable.ic_help,
+                            ) {
+                                showHelp(if (selectedTab == SourceTab.RSS) "SourceMRssHelp" else "SourceMBookHelp")
                             })
                         }
-                        if (visibleSelectedGroup != "全部" && visibleSelectedGroup != "未分组") {
-                            add(AppManagementMenuAction("删除分组", enabled = !groupOperationBusy, danger = true) {
-                                deletingGroup = visibleSelectedGroup
-                            })
-                        }
-                    }
-                },
-            )),
+                    },
+                ),
+            ),
             onSelectAll = toggleVisibleSelection,
             onInvertSelection = {
                 if (!groupOperationBusy) {
@@ -394,8 +770,29 @@ class SourceManageActivity : BaseComposeActivity() {
             bottomActions = listOf(
                 AppManagementAction("启用", onClick = { setEnabled(selectedRows, true) }),
                 AppManagementAction("禁用", onClick = { setEnabled(selectedRows, false) }),
-                AppManagementAction("分组", onClick = {
+                AppManagementAction("设置分组", onClick = {
                     if (!groupOperationBusy) { newGroup = ""; groupTargets = selectedRows }
+                }),
+                AppManagementAction("添加分组", onClick = {
+                    if (!groupOperationBusy) { newGroup = ""; addGroupTargets = selectedRows }
+                }),
+                AppManagementAction("移除分组", onClick = {
+                    if (!groupOperationBusy) removeGroupTargets = selectedRows
+                }),
+                AppManagementAction(stringResource(R.string.selection_to_top), onClick = {
+                    moveRowsToEdge(selectedRows, true)
+                }),
+                AppManagementAction(stringResource(R.string.selection_to_bottom), onClick = {
+                    moveRowsToEdge(selectedRows, false)
+                }),
+                AppManagementAction(stringResource(R.string.check_selected_interval), onClick = {
+                    if (!groupOperationBusy) selected = ArrayList(expandSelection(rows, selectedKeys))
+                }),
+                AppManagementAction(stringResource(R.string.export_selection), onClick = {
+                    exportRows(selectedRows, false)
+                }),
+                AppManagementAction(stringResource(R.string.share_selected_source), onClick = {
+                    exportRows(selectedRows, true)
                 }),
                 AppManagementAction("删除", danger = true, onClick = {
                     if (!groupOperationBusy) deletion = selectedRows
@@ -427,7 +824,7 @@ class SourceManageActivity : BaseComposeActivity() {
                     val listState = rememberLazyListState()
                     var dragRows by remember(rows) { mutableStateOf(rows) }
                     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-                        if (selectedTab != null) {
+                        if (selectedTab != null && sortMode == "manual") {
                             dragRows = dragRows.toMutableList().apply {
                                 val fromIndex = from.index.coerceIn(indices)
                                 val toIndex = to.index.coerceIn(indices)
@@ -436,7 +833,7 @@ class SourceManageActivity : BaseComposeActivity() {
                         }
                     }
                     LaunchedEffect(reorderState.isAnyItemDragging) {
-                        if (selectedTab != null && !reorderState.isAnyItemDragging &&
+                        if (selectedTab != null && sortMode == "manual" && !reorderState.isAnyItemDragging &&
                             dragRows.map { it.key } != rows.map { it.key }
                         ) {
                             persistOrder(selectedTab, dragRows)
@@ -448,7 +845,7 @@ class SourceManageActivity : BaseComposeActivity() {
                                 var menuExpanded by remember(row.key) { mutableStateOf(false) }
                                 Row(
                                     Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
-                                        .then(if (selectedTab != null) Modifier.longPressDraggableHandle() else Modifier)
+                                        .then(if (selectedTab != null && sortMode == "manual") Modifier.longPressDraggableHandle() else Modifier)
                                         .padding(horizontal = 16.dp, vertical = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -618,6 +1015,117 @@ class SourceManageActivity : BaseComposeActivity() {
                 },
             )
         }
+        addGroupTargets?.let { targets ->
+            AlertDialog(
+                onDismissRequest = { if (!groupOperationBusy) addGroupTargets = null },
+                title = { Text("添加分组（${targets.size} 个源）") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("所选源将追加到填写的分组，原分组保留")
+                        OutlinedTextField(
+                            value = newGroup,
+                            onValueChange = { newGroup = it },
+                            label = { Text("分组名称（可用逗号分隔多个）") },
+                            singleLine = true,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = newGroup.isNotBlank() && !groupOperationBusy,
+                        onClick = {
+                            addGroups(selectedTab, targets, newGroup)
+                            addGroupTargets = null
+                        },
+                    ) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !groupOperationBusy, onClick = { addGroupTargets = null }) { Text("取消") }
+                },
+            )
+        }
+        removeGroupTargets?.let { targets ->
+            val targetGroups = targets.flatMap { it.groups }.distinct()
+            AlertDialog(
+                onDismissRequest = { if (!groupOperationBusy) removeGroupTargets = null },
+                title = { Text("移除分组（${targets.size} 个源）") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (targetGroups.isEmpty()) {
+                            Text("所选源暂无分组")
+                        } else {
+                            Text("点击分组即可从所选源中移除")
+                            targetGroups.forEach { group ->
+                                TextButton(
+                                    enabled = !groupOperationBusy,
+                                    onClick = {
+                                        removeGroups(selectedTab, targets, setOf(group))
+                                        removeGroupTargets = null
+                                    },
+                                ) { Text(group) }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { removeGroupTargets = null }) { Text("关闭") }
+                },
+            )
+        }
+        renamingGroup?.let { oldGroup ->
+            AlertDialog(
+                onDismissRequest = { if (!groupOperationBusy) renamingGroup = null },
+                title = { Text("重命名分组「$oldGroup」") },
+                text = {
+                    OutlinedTextField(
+                        value = newGroup,
+                        onValueChange = { newGroup = it },
+                        label = { Text("新的分组名称") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = newGroup.isNotBlank() && newGroup.trim() != oldGroup && !groupOperationBusy,
+                        onClick = {
+                            renameGroup(selectedTab, oldGroup, newGroup)
+                            if (visibleSelectedGroup == oldGroup) updateSelectedGroup(newGroup.trim())
+                            renamingGroup = null
+                        },
+                    ) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !groupOperationBusy, onClick = { renamingGroup = null }) { Text("取消") }
+                },
+            )
+        }
+        onlineImportType?.let { type ->
+            AlertDialog(
+                onDismissRequest = { onlineImportType = null },
+                title = { Text(if (type == 0) "网络导入书源" else "网络导入订阅源") },
+                text = {
+                    OutlinedTextField(
+                        value = onlineImportUrl,
+                        onValueChange = { onlineImportUrl = it },
+                        label = { Text("URL") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = onlineImportUrl.isNotBlank(),
+                        onClick = {
+                            val url = onlineImportUrl.trim()
+                            onlineImportType = null
+                            importSource(type, url)
+                        },
+                    ) { Text("导入") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { onlineImportType = null }) { Text("取消") }
+                },
+            )
+        }
         groupOperationError?.let { message ->
             AlertDialog(
                 onDismissRequest = { groupOperationError = null },
@@ -636,6 +1144,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 detail = source.bookSourceUrl,
                 groups = source.bookSourceGroup.groups(),
                 enabled = source.enabled,
+                updatedTime = source.lastUpdateTime,
                 bookUrl = source.bookSourceUrl,
             )
         }
@@ -646,6 +1155,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 detail = source.sourceUrl,
                 groups = source.sourceGroup.groups(),
                 enabled = source.enabled,
+                updatedTime = source.lastUpdateTime,
                 rssUrl = source.sourceUrl,
             )
         }

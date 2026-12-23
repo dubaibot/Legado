@@ -47,6 +47,7 @@ data class DiscoverSourceItem(
 class DiscoverViewModel : ViewModel() {
 
     private var refreshJob: Job? = null
+    private val sourceHistory = ArrayDeque<String>()
 
     private val _sources = MutableStateFlow<List<DiscoverSourceItem>>(emptyList())
     val sources = _sources.asStateFlow()
@@ -76,10 +77,29 @@ class DiscoverViewModel : ViewModel() {
         refresh()
     }
 
-    /** 切换顶栏当前源 */
+    /** 切换顶栏当前源，并记录来源以便返回上一发现首页 */
     fun selectSource(key: String) {
+        val previous = _currentSourceKey.value
+        if (previous.isNotBlank() && previous != key) {
+            sourceHistory.remove(previous)
+            sourceHistory.addLast(previous)
+            while (sourceHistory.size > 50) sourceHistory.removeFirst()
+        }
         _currentSourceKey.value = key
         appCtx.putPrefString(PreferKey.discoverSelectedSource, key)
+    }
+
+    /** 返回上一个发现源；没有可返回的源时返回 false */
+    fun backSource(): Boolean {
+        while (sourceHistory.isNotEmpty()) {
+            val key = sourceHistory.removeLast()
+            if (_sources.value.any { it.key == key }) {
+                _currentSourceKey.value = key
+                appCtx.putPrefString(PreferKey.discoverSelectedSource, key)
+                return true
+            }
+        }
+        return false
     }
 
     /** 刷新书源、订阅源（Room Flow 自动刷新），并重载首页源 */

@@ -172,8 +172,8 @@ class RssSourceEditActivity :
         when (item.itemId) {
             R.id.menu_fullscreen_edit -> onFullEditClicked()
 
-            R.id.menu_save -> viewModel.save(getRssSource()) {
-                setResult(RESULT_OK)
+            R.id.menu_save -> viewModel.save(getRssSource()) { source ->
+                setResult(RESULT_OK, Intent().putExtra("origin", source.sourceUrl))
                 finish()
             }
 

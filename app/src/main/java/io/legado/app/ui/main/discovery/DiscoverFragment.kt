@@ -21,6 +21,7 @@ import io.legado.app.help.book.isNotShelf
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchContentType
+import androidx.activity.result.contract.ActivityResultContracts
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.login.SourceLoginActivity
@@ -73,6 +74,18 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
             0 -> Unit
             1 -> pyViewModel.onFilePicked(uris.single(), getDisplayName(uris.single()))
             else -> pyViewModel.onFilesPicked(uris.map { it to getDisplayName(it) })
+        }
+    }
+
+    private var editingSource: DiscoverSourceItem? = null
+    private val sourceEditLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val source = editingSource ?: return@registerForActivityResult
+        editingSource = null
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val newUrl = result.data?.getStringExtra("origin")?.takeIf { it.isNotBlank() } ?: source.url
+            discoverViewModel.selectSource("${source.type.name}:$newUrl")
         }
     }
 
@@ -157,19 +170,22 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                                 },
                             )
                         },
-                        onHistoryRequested = {
-                            startActivity<DiscoverHistoryActivity>()
-                        },
                         onSettingsRequested = {
                             startActivity<SourceManageActivity>()
                         },
                         onEditRequested = { source ->
                             when (source.type) {
-                                DiscoverSourceType.BOOK -> startActivity<BookSourceEditActivity> {
-                                    putExtra("sourceUrl", source.url)
+                                DiscoverSourceType.BOOK -> {
+                                    editingSource = source
+                                    sourceEditLauncher.launch(android.content.Intent(requireContext(), BookSourceEditActivity::class.java).apply {
+                                        putExtra("sourceUrl", source.url)
+                                    })
                                 }
-                                DiscoverSourceType.RSS -> startActivity<RssSourceEditActivity> {
-                                    putExtra("sourceUrl", source.url)
+                                DiscoverSourceType.RSS -> {
+                                    editingSource = source
+                                    sourceEditLauncher.launch(android.content.Intent(requireContext(), RssSourceEditActivity::class.java).apply {
+                                        putExtra("sourceUrl", source.url)
+                                    })
                                 }
                                 DiscoverSourceType.HOME -> Unit
                             }

@@ -39,12 +39,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,6 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,7 +121,6 @@ fun DiscoverScreen(
     scrollToTopRequest: Int,
     scrollPositionCache: MutableMap<String, Int>,
     onSearchRequested: () -> Unit,
-    onHistoryRequested: () -> Unit,
     onSettingsRequested: () -> Unit,
     onEditRequested: (DiscoverSourceItem) -> Unit,
     onImportRequested: () -> Unit,
@@ -211,7 +211,6 @@ fun DiscoverScreen(
                     }
                 }
                 IconButton(onClick = onSearchRequested) { Icon(Icons.Default.Search, "搜索", tint = topBarColors.contentColor) }
-                IconButton(onClick = onHistoryRequested) { Icon(Icons.Default.History, "历史", tint = topBarColors.contentColor) }
                 Box {
                     IconButton(onClick = { showSettingsMenu = true }) {
                         Icon(Icons.Default.Settings, "设置", tint = topBarColors.contentColor)
@@ -287,6 +286,7 @@ fun DiscoverScreen(
                         } else {
                             RssStartHtmlContent(
                                 source, html, rssViewModel.startHtmlUserAgent, rssViewModel.startHtmlCookie,
+                                onClose = { viewModel.backSource() },
                             )
                         }
                     } else {
@@ -566,6 +566,7 @@ private fun RestoreCategoryScroll(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookContent(
     viewModel: DiscoverBookViewModel,
@@ -612,6 +613,11 @@ private fun BookContent(
         if (categories.isNotEmpty()) {
             CategoryBar(categories, selectedCategory) { viewModel.selectCategory(it) }
         }
+        PullToRefreshBox(
+            isRefreshing = viewModel.isLoading,
+            onRefresh = { viewModel.retry() },
+            modifier = Modifier.weight(1f),
+        ) {
         when {
             viewModel.isLoading && viewModel.books.isEmpty() -> LoadingBox("书目加载中…")
             viewModel.error != null && viewModel.books.isEmpty() -> EmptyBox("加载失败，请重试", viewModel::retry)
@@ -677,9 +683,11 @@ private fun BookContent(
                 }
             }
         }
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RssContent(
     viewModel: DiscoverRssViewModel,
@@ -735,6 +743,11 @@ private fun RssContent(
         if (viewModel.categories.size > 1) {
             CategoryBar(viewModel.categories, viewModel.selectedCategory) { viewModel.selectCategory(it) }
         }
+        PullToRefreshBox(
+            isRefreshing = viewModel.isLoading,
+            onRefresh = { viewModel.retry() },
+            modifier = Modifier.weight(1f),
+        ) {
         when {
             viewModel.isLoading && articles.isEmpty() -> LoadingBox("订阅内容加载中…")
             viewModel.error != null && articles.isEmpty() -> EmptyBox("加载失败，请重试", viewModel::retry)
@@ -799,9 +812,11 @@ private fun RssContent(
                 }
             }
         }
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeContent(
     viewModel: PyHomepageViewModel,
@@ -855,6 +870,11 @@ private fun HomeContent(
     }
     Column(Modifier.fillMaxSize()) {
         if (categories.isNotEmpty()) CategoryBar(categories, selected) { viewModel.selectCategory(it?.second.orEmpty()) }
+        PullToRefreshBox(
+            isRefreshing = viewModel.isRefreshing,
+            onRefresh = { viewModel.refreshCurrent() },
+            modifier = Modifier.weight(1f),
+        ) {
         when {
             videos.isEmpty() && viewModel.homeError != null -> EmptyBox("加载失败，请重试", retry)
             homeData == null && videos.isEmpty() -> LoadingBox("首页加载中…")
@@ -898,6 +918,7 @@ private fun HomeContent(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -957,11 +978,16 @@ private fun SourceVideoImage(url: String, title: String) {
 }
 
 @Composable
-private fun RssStartHtmlContent(source: RssSource, html: String, userAgent: String?, cookie: String?) {
+private fun RssStartHtmlContent(
+    source: RssSource,
+    html: String,
+    userAgent: String?,
+    cookie: String?,
+    onClose: () -> Unit,
+) {
     key(source.sourceUrl, html, userAgent, cookie) {
         var webView by remember { mutableStateOf<WebView?>(null) }
         var isResumed by remember { mutableStateOf(false) }
-        var closed by remember { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
@@ -974,12 +1000,10 @@ private fun RssStartHtmlContent(source: RssSource, html: String, userAgent: Stri
         }
         val closePage: () -> Unit = {
             val current = webView
-            if (current?.canGoBack() == true) current.goBack() else closed = true
+            if (current?.canGoBack() == true) current.goBack() else onClose()
         }
-        BackHandler(enabled = isResumed && !closed, onBack = closePage)
-        if (closed) {
-            EmptyBox("页面已关闭") { closed = false }
-        } else {
+        BackHandler(enabled = isResumed, onBack = closePage)
+        run {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { viewContext ->

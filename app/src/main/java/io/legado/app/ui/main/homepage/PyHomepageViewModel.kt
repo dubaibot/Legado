@@ -130,6 +130,10 @@ class PyHomepageViewModel : ViewModel() {
     var isLoadingMore by mutableStateOf(false)
         private set
 
+    /** 下拉刷新中 */
+    var isRefreshing by mutableStateOf(false)
+        private set
+
     /** 首页/分类加载错误信息（非空时 UI 显示） */
     var homeError by mutableStateOf<String?>(null)
         private set
@@ -319,10 +323,25 @@ class PyHomepageViewModel : ViewModel() {
         }
     }
 
+    /** 下拉刷新当前首页/分类，绕过本地缓存重新请求 */
+    fun refreshCurrent() {
+        val pluginId = selectedSourceId.ifBlank { _sources.value.firstOrNull()?.id.orEmpty() }
+        if (pluginId.isBlank()) return
+        isRefreshing = true
+        homeCache.remove(pluginId)
+        categoryCache.clear()
+        if (selectedCategoryId.isNotEmpty()) {
+            loadCategory(pluginId, selectedCategoryId, 1)
+        } else {
+            loadHome(pluginId)
+        }
+    }
+
     /** 切换当前源（不清空缓存，切换回来直接命中） */
     fun selectSource(sourceId: String) {
         homeRequestVersion++
         categoryRequestVersion++
+        isRefreshing = false
         selectedSourceId = sourceId
         AppConfig.pyHomePluginId = sourceId
         searchResults = ""
@@ -441,7 +460,10 @@ class PyHomepageViewModel : ViewModel() {
             val source = sourceFor(pluginId)
             if (source == null) {
                 withContext(Dispatchers.Main) {
-                    if (requestVersion == homeRequestVersion) homeError = "源不存在"
+                    if (requestVersion == homeRequestVersion) {
+                        homeError = "源不存在"
+                        isRefreshing = false
+                    }
                 }
                 return@launch
             }
@@ -449,6 +471,7 @@ class PyHomepageViewModel : ViewModel() {
                 val (cats, vids) = source.home()
                 withContext(Dispatchers.Main) {
                     if (requestVersion != homeRequestVersion) return@withContext
+                    isRefreshing = false
                     if (cats.isEmpty() && vids.isEmpty()) {
                         homeError = "该源暂无数据，请检查网络或切换其他源"
                     } else {
@@ -462,7 +485,10 @@ class PyHomepageViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    if (requestVersion == homeRequestVersion) homeError = "${e.javaClass.simpleName}: ${e.message}"
+                    if (requestVersion == homeRequestVersion) {
+                        homeError = "${e.javaClass.simpleName}: ${e.message}"
+                        isRefreshing = false
+                    }
                 }
             }
         }
@@ -490,7 +516,10 @@ class PyHomepageViewModel : ViewModel() {
             val source = sourceFor(pluginId)
             if (source == null) {
                 withContext(Dispatchers.Main) {
-                    if (requestVersion == categoryRequestVersion) homeError = "源不存在"
+                    if (requestVersion == categoryRequestVersion) {
+                        homeError = "源不存在"
+                        isRefreshing = false
+                    }
                 }
                 return@launch
             }
@@ -498,6 +527,7 @@ class PyHomepageViewModel : ViewModel() {
                 val result = source.category(tid, pg, filters)
                 withContext(Dispatchers.Main) {
                     if (requestVersion != categoryRequestVersion) return@withContext
+                    isRefreshing = false
                     val data = CategoryData(
                         result.page,
                         result.pageCount,
@@ -513,7 +543,10 @@ class PyHomepageViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    if (requestVersion == categoryRequestVersion) homeError = e.message ?: "分类加载失败"
+                    if (requestVersion == categoryRequestVersion) {
+                        homeError = e.message ?: "分类加载失败"
+                        isRefreshing = false
+                    }
                 }
             }
         }
