@@ -12,10 +12,6 @@
         android:icon="@drawable/ic_bottom_explore"
         android:title="@string/discovery" />
     <item
-        android:id="@+id/menu_drama"
-        android:icon="@drawable/ic_bottom_drama"
-        android:title="@string/drama" />
-    <item
         android:id="@+id/menu_my_config"
         android:icon="@drawable/ic_bottom_person"
         android:title="@string/my" />

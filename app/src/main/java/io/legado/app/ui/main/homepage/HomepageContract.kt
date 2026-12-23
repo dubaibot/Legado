@@ -45,6 +45,7 @@ data class HomepageUiState(
     val isRefreshing: Boolean = false,
     val manageState: HomepageManageUiState = HomepageManageUiState(),
     val recentBooks: List<HomepageBookItemUi> = emptyList(),
+    val shelfBooks: List<HomepageBookItemUi> = emptyList(),
 )
 
 /**

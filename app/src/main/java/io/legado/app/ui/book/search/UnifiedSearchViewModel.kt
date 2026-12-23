@@ -128,6 +128,17 @@ class UnifiedSearchViewModel : ViewModel() {
         stopped = submitted
     }
 
+    fun clear() {
+        stop()
+        results = emptyList()
+        errors = emptyMap()
+        submitted = false
+        stopped = false
+        completed = 0
+        total = 0
+        keyword = ""
+    }
+
     fun refreshSources() = start(if (submitted && !stopped) keyword else null)
 
     fun searchableSources(type: SearchContentType): List<UnifiedSearchSource> =

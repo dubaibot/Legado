@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 99,
-    "identityHash": "b25d4bc1ab2b437eaf3a1a5b6325dfd4",
+    "identityHash": "bdffa51f52f0c2912119de065b908e6e",
     "entities": [
       {
         "tableName": "books",
@@ -4838,97 +4838,6 @@
             "engineId"
           ]
         }
-      },
-      {
-        "tableName": "shortDramaInteractions",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`seriesId` TEXT NOT NULL, `sourceId` TEXT NOT NULL, `episodeId` TEXT NOT NULL, `action` TEXT NOT NULL, `tags` TEXT NOT NULL, `position` INTEGER NOT NULL, `duration` INTEGER NOT NULL, `timestamp` INTEGER NOT NULL, PRIMARY KEY(`seriesId`, `action`, `timestamp`))",
-        "fields": [
-          {
-            "fieldPath": "seriesId",
-            "columnName": "seriesId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sourceId",
-            "columnName": "sourceId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "episodeId",
-            "columnName": "episodeId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "action",
-            "columnName": "action",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "tags",
-            "columnName": "tags",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "position",
-            "columnName": "position",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "duration",
-            "columnName": "duration",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "timestamp",
-            "columnName": "timestamp",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "seriesId",
-            "action",
-            "timestamp"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_shortDramaInteractions_timestamp",
-            "unique": false,
-            "columnNames": [
-              "timestamp"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_shortDramaInteractions_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
-          },
-          {
-            "name": "index_shortDramaInteractions_sourceId",
-            "unique": false,
-            "columnNames": [
-              "sourceId"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_shortDramaInteractions_sourceId` ON `${TABLE_NAME}` (`sourceId`)"
-          },
-          {
-            "name": "index_shortDramaInteractions_seriesId",
-            "unique": false,
-            "columnNames": [
-              "seriesId"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_shortDramaInteractions_seriesId` ON `${TABLE_NAME}` (`seriesId`)"
-          }
-        ]
       }
     ],
     "views": [
@@ -4939,7 +4848,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b25d4bc1ab2b437eaf3a1a5b6325dfd4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'bdffa51f52f0c2912119de065b908e6e')"
     ]
   }
 }

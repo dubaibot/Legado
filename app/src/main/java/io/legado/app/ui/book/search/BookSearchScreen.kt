@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -8,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.MoreVert
@@ -34,22 +33,32 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
+import io.legado.app.data.video.SourceType
+import io.legado.app.ui.main.homepage.HomeSourceManagementStore
+import io.legado.app.constant.AppPattern
+import io.legado.app.utils.splitNotBlank
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.widget.components.AppBookCover
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
 import kotlinx.coroutines.flow.distinctUntilChanged
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +77,13 @@ fun BookSearchScreen(
     unifiedModel: UnifiedSearchViewModel,
     onUnifiedResult: (UnifiedSearchResult) -> Unit,
     typeBar: @Composable () -> Unit = {},
+    shelfContent: @Composable () -> Unit = {},
+    bottomPaddingPx: Int = 0,
+    requestFocusOnStart: Boolean = false,
+    leadingContent: @Composable () -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    onHotBook: (HotCard) -> Unit = { onHistory(it.book.name) },
+    onHotExtraCard: (HotExtraCard) -> Unit = {},
 ) {
     val isBook = type == SearchContentType.BOOK
     val unifiedGroups = if (isBook) emptyList() else
@@ -79,6 +95,7 @@ fun BookSearchScreen(
     var dialog by rememberSaveable { mutableStateOf("") }
     var showRecommendations by rememberSaveable { mutableStateOf(false) }
     var searchStopped by rememberSaveable { mutableStateOf(false) }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(searching) {
         if (searching) {
             showRecommendations = false
@@ -86,6 +103,18 @@ fun BookSearchScreen(
         }
     }
     val focus = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
+    BackHandler(enabled = searchExpanded || onBack != null) {
+        if (searchExpanded) {
+            searchExpanded = false
+            focus.clearFocus(force = true)
+        } else {
+            onBack?.invoke()
+        }
+    }
+    LaunchedEffect(requestFocusOnStart) {
+        if (requestFocusOnStart) focusRequester.requestFocus()
+    }
     val selectedGroups = if (scope.contains("::")) emptyList() else scope.split(',').filter(String::isNotBlank)
     val orderedGroups = groups.sortedBy { if (it in selectedGroups) 0 else 1 }
     val toggleMulti = {
@@ -93,7 +122,7 @@ fun BookSearchScreen(
         onPreferences(preferences.copy(multiGroup = multi))
         if (!multi && selectedGroups.size > 1) onScope(selectedGroups.take(1))
     }
-    val submit = { focus.clearFocus(); onSearch() }
+    val submit = { focus.clearFocus(); searchExpanded = false; onSearch() }
     val visibleBooks = books.filter(preferences::accepts)
     // Multiples of three preserve discovery columns independently of result columns.
     val columns = if (preferences.grid) preferences.columns else 1
@@ -114,13 +143,14 @@ fun BookSearchScreen(
             if (atBottom.first && atBottom.second && !recommendationsVisible) latestLoadMore()
         }
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        .navigationBarsPadding().imePadding()) {
+    val bottomPaddingDp = with(LocalDensity.current) { bottomPaddingPx.toDp() }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         val topColors = pageTopBarColors()
         Column(Modifier.pageTopBarBackground(topColors).statusBarsPadding()) {
             CompositionLocalProvider(LocalContentColor provides topColors.contentColor) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
+                    leadingContent()
                     Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
@@ -129,7 +159,8 @@ fun BookSearchScreen(
                             Icon(Icons.Default.Search, null, Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             BasicTextField(value = query, onValueChange = onQueryChange,
-                                modifier = Modifier.weight(1f).padding(vertical = 4.dp), singleLine = true,
+                                modifier = Modifier.weight(1f).focusRequester(focusRequester).padding(vertical = 4.dp)
+                                    .onFocusChanged { if (it.isFocused) searchExpanded = true }, singleLine = true,
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -181,10 +212,10 @@ fun BookSearchScreen(
         PullToRefreshBox(isRefreshing = false,
             onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
             LazyVerticalGrid(columns = GridCells.Fixed(lanes), state = gridState,
-                modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 8.dp + bottomPaddingDp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item(key = "groups", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.fillMaxWidth()) {
+                    if (searchExpanded) Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.clickable { onPreferences(preferences.copy(precision = !preferences.precision)) }) {
@@ -241,7 +272,7 @@ fun BookSearchScreen(
                         }
                         }
                     }
-                item(key = "history", span = { GridItemSpan(maxLineSpan) }) {
+                if (searchExpanded) item(key = "history", span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         SectionHeading("搜索历史", "清空") { dialog = "clear" }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -258,6 +289,33 @@ fun BookSearchScreen(
                             }
                         }
                         if (history.isEmpty()) Text("暂无搜索历史", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (searchExpanded) item(key = "collapseSearchOptions", span = { GridItemSpan(maxLineSpan) }) {
+                    TextButton(
+                        onClick = { searchExpanded = false; focus.clearFocus() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("收起筛选、分组和搜索历史")
+                    }
+                }
+                if (!submitted) item(key = "homepageShelf", span = { GridItemSpan(maxLineSpan) }) {
+                    val gridSidePadding = 20.dp
+                    Box(
+                        Modifier.fillMaxWidth().layout { measurable, constraints ->
+                            val extra = gridSidePadding.roundToPx() * 2
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = constraints.maxWidth + extra,
+                                    maxWidth = constraints.maxWidth + extra,
+                                ),
+                            )
+                            layout(constraints.maxWidth, placeable.height) {
+                                placeable.place(-extra / 2, 0)
+                            }
+                        },
+                    ) {
+                        shelfContent()
                     }
                 }
                 if (isBook && submitted) item(key = "resultsTitle", span = { GridItemSpan(maxLineSpan) }) {
@@ -293,18 +351,24 @@ fun BookSearchScreen(
                         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             hotViewModel.selections.forEach { selection ->
-                                val source = hotViewModel.sources.firstOrNull { it.bookSourceUrl == selection.sourceUrl }
-                                val title = if (hotViewModel.selections.count { it.title == selection.title } > 1)
-                                    "${source?.bookSourceName.orEmpty()} · ${selection.title}" else selection.title
+                                val sourceName = hotViewModel.selectionSourceName(selection)
+                                val title = if (hotViewModel.isExtraSelection(selection) ||
+                                    hotViewModel.selections.count { it.title == selection.title } > 1)
+                                    "$sourceName · ${selection.title}" else selection.title
                                 SearchPill(hotViewModel.activeSelection == selection, title) { hotViewModel.selectAddress(selection) }
                             }
                         }
                     }
-                    if (!hotLoading && hotViewModel.cards.isEmpty()) item(key = "hotEmpty", span = { GridItemSpan(maxLineSpan) }) {
+                    val activeExtra = hotViewModel.activeSelection?.let {
+                        hotViewModel.isExtraSelection(it)
+                    } == true
+                    val extraList = if (activeExtra) hotViewModel.extraCards else emptyList()
+                    val bookList = if (activeExtra) emptyList() else hotViewModel.cards
+                    if (!hotLoading && extraList.isEmpty() && bookList.isEmpty()) item(key = "hotEmpty", span = { GridItemSpan(maxLineSpan) }) {
                         Text("这个榜单暂时没有内容，试试其他发现地址", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (hotLoading && hotViewModel.cards.isEmpty()) {
+                    if (hotLoading && extraList.isEmpty() && bookList.isEmpty()) {
                         items(3, key = { "hotSkeleton:$it" }, span = { GridItemSpan(lanes / 3) }) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.fillMaxWidth().aspectRatio(.72f)
@@ -316,11 +380,17 @@ fun BookSearchScreen(
                         item(key = "hotLoading", span = { GridItemSpan(maxLineSpan) }) {
                             Text("加载热门榜单…", style = MaterialTheme.typography.bodySmall)
                         }
-                    } else {
-                        items(hotViewModel.cards.size, key = { "hot:$it:${hotViewModel.cards[it].book.primaryStr()}" },
+                    } else if (activeExtra) {
+                        items(extraList.size, key = { "hotExtra:$it:${extraList[it].url}" },
                             span = { GridItemSpan(lanes / 3) }) { index ->
-                            val card = hotViewModel.cards[index]
-                            HotBookCard(card, index + 1, onClick = { onHistory(card.book.name) })
+                            val card = extraList[index]
+                            HotExtraCardView(card, index + 1, onClick = { onHotExtraCard(card) })
+                        }
+                    } else {
+                        items(bookList.size, key = { "hot:$it:${bookList[it].book.primaryStr()}" },
+                            span = { GridItemSpan(lanes / 3) }) { index ->
+                            val card = bookList[index]
+                            HotBookCard(card, index + 1, onClick = { onHotBook(card) })
                         }
                     }
                 }
@@ -332,17 +402,16 @@ fun BookSearchScreen(
                         badge = "${book.originName} · ${book.origins.size} 个书源",
                         inShelf = isInBookshelf(book), onClick = { onBook(book) })
                 }
-                item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
+                if (submitted) item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(when {
                             searching -> "正在搜索…"
                             searchStopped -> "搜索已停止"
-                            !submitted -> "输入书名或作者开始搜索"
                             visibleBooks.isEmpty() -> "暂无符合条件的结果"
                             hasMore -> "继续上滑加载更多"
                             else -> "已加载全部结果"
                         }, style = MaterialTheme.typography.bodySmall)
-                        if (submitted && hasMore && !searching) TextButton(onClick = onLoadMore) { Text("加载更多") }
+                        if (hasMore && !searching) TextButton(onClick = onLoadMore) { Text("加载更多") }
                     }
                 }
                 }
@@ -462,7 +531,7 @@ private fun SectionHeading(title: String, action: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HotBookCard(card: HotCard, rank: Int, onClick: () -> Unit) {
+internal fun HotBookCard(card: HotCard, rank: Int, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -478,6 +547,42 @@ private fun HotBookCard(card: HotCard, rank: Int, onClick: () -> Unit) {
             Text(card.book.name, style = MaterialTheme.typography.labelLarge,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(card.book.author.ifBlank { "佚名" }, style = MaterialTheme.typography.bodySmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+internal fun HotExtraCardView(card: HotExtraCard, rank: Int, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box {
+                Box(Modifier.fillMaxWidth().aspectRatio(.72f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)) {
+                    if (card.coverUrl.isNotBlank()) {
+                        GlideImage(
+                            model = card.coverUrl,
+                            contentDescription = card.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(Icons.Default.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (rank <= 3) Surface(color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = MaterialTheme.shapes.small) {
+                    Text("$rank", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(card.title, style = MaterialTheme.typography.labelLarge,
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(card.subtitle.ifBlank { "佚名" }, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -570,82 +675,76 @@ private fun SettingCheck(title: String, checked: Boolean, onChange: (Boolean) ->
 }
 
 @Composable
-private fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Unit) {
-    var draft by remember { mutableStateOf(viewModel.selections.toList()) }
-    var sourceOrder by remember { mutableStateOf(
-        (viewModel.sourceOrder + viewModel.sources.map { it.bookSourceUrl }).distinct()
-    ) }
-    var addressOrders by remember { mutableStateOf(viewModel.addressOrders.toMap()) }
-    LaunchedEffect(viewModel.sources) {
-        sourceOrder = (sourceOrder + viewModel.sources.map { it.bookSourceUrl }).distinct()
-    }
+internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Unit) {
+    var draft by remember { mutableStateOf(viewModel.selections) }
+    var selectedKind by rememberSaveable { mutableStateOf("BOOK") }
+    val selectedGroups = remember { mutableStateMapOf<String, String>() }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var sourceQuery by rememberSaveable { mutableStateOf("") }
-    val matchingSources = viewModel.sources.filter {
-        it.bookSourceName.contains(sourceQuery.trim(), ignoreCase = true) ||
-            it.bookSourceUrl.contains(sourceQuery.trim(), ignoreCase = true)
-    }.sortedWith(compareBy(
-        { source -> if (draft.any { it.sourceUrl == source.bookSourceUrl }) 0 else 1 },
-        { source -> sourceOrder.indexOf(source.bookSourceUrl).takeIf { it >= 0 } ?: Int.MAX_VALUE }
-    ))
-    val rows = buildList {
-        matchingSources.forEach { source ->
-            val sourceUrl = source.bookSourceUrl
-            add(HotConfigRow(sourceUrl))
-            if (expanded == sourceUrl) {
-                val savedOrder = addressOrders[sourceUrl].orEmpty()
-                val categories = (viewModel.kinds[sourceUrl].orEmpty().map {
-                    HotSelection(sourceUrl, it.title, it.url.orEmpty())
-                } + draft.filter { it.sourceUrl == sourceUrl }).distinctBy { it.url }
-                val ordered = categories.sortedWith(compareBy(
-                    { category -> if (draft.any { it.sourceUrl == sourceUrl && it.url == category.url }) 0 else 1 },
-                    { category ->
-                        val selectedIndex = draft.indexOfFirst { it.sourceUrl == sourceUrl && it.url == category.url }
-                        if (selectedIndex >= 0) selectedIndex
-                        else savedOrder.indexOf(category.url).takeIf { it >= 0 } ?: Int.MAX_VALUE
-                    }
-                ))
-                ordered.forEach { add(HotConfigRow(sourceUrl, it)) }
-                add(HotConfigRow(sourceUrl, status = true))
+    LaunchedEffect(Unit) { viewModel.refreshExtraSources() }
+    val pyAssignments = remember(viewModel.videoSources) {
+        HomeSourceManagementStore.groups("PY").assignments
+    }
+    val tvboxAssignments = remember(viewModel.videoSources) {
+        HomeSourceManagementStore.groups("TVBOX").assignments
+    }
+    fun groupsOf(raw: String?): List<String> =
+        raw?.splitNotBlank(AppPattern.splitGroupRegex)?.toList().orEmpty()
+            .ifEmpty { listOf("未分组") }
+    val allOptions = remember(viewModel.sources, viewModel.rssSources, viewModel.videoSources,
+        pyAssignments, tvboxAssignments) {
+        buildList {
+            viewModel.sources.forEach {
+                add(HotSourceOption("BOOK", it.bookSourceUrl, it.bookSourceName,
+                    groupsOf(it.bookSourceGroup)))
+            }
+            viewModel.rssSources.forEach {
+                add(HotSourceOption("RSS", "rss:${it.sourceUrl}", it.sourceName,
+                    groupsOf(it.sourceGroup)))
+            }
+            viewModel.videoSources.forEach { info ->
+                val prefix = if (info.type == SourceType.PY) "py" else "tvbox"
+                val assignment = if (prefix == "py") pyAssignments["PY:${info.id}"]
+                else tvboxAssignments["${info.type.name}:${info.id}"]
+                add(HotSourceOption(prefix.uppercase(), "$prefix:${info.id}", info.name,
+                    groupsOf(assignment)))
             }
         }
     }
-    val listState = rememberLazyListState()
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        val moving = rows.firstOrNull { it.key == from.key }
-        val target = rows.firstOrNull { it.key == to.key }
-        if (moving != null && target != null && !moving.status && !target.status) {
-            val choice = moving.selection
-            val targetChoice = target.selection
-            if (choice == null) {
-                val movingSelected = draft.any { it.sourceUrl == moving.sourceUrl }
-                val targetSelected = draft.any { it.sourceUrl == target.sourceUrl }
-                if (moving.sourceUrl != target.sourceUrl && movingSelected == targetSelected) {
-                    sourceOrder = sourceOrder.toMutableList().apply {
-                        val fromIndex = indexOf(moving.sourceUrl)
-                        val toIndex = indexOf(target.sourceUrl)
-                        if (fromIndex >= 0 && toIndex >= 0) add(toIndex, removeAt(fromIndex))
+    val kindOptions = allOptions.filter { it.kind == selectedKind }
+    val groups = buildList {
+        add("全部")
+        kindOptions.forEach { option -> option.groups.forEach { if (it !in this) add(it) } }
+    }
+    val selectedGroup = selectedGroups[selectedKind]?.takeIf { it in groups } ?: "全部"
+    val query = sourceQuery.trim()
+    val matchingOptions = kindOptions.filter { option ->
+        (selectedGroup == "全部" || selectedGroup in option.groups) &&
+            (query.isEmpty() || option.name.contains(query, true) ||
+                option.key.contains(query, true))
+    }.sortedBy { option -> if (draft.any { it.sourceUrl == option.key }) 0 else 1 }
+    val rows = buildList {
+        matchingOptions.forEach { option ->
+            add(HotDialogRow("src:${option.key}", option))
+            if (expanded == option.key) {
+                val rawCategories = when (option.kind) {
+                    "BOOK" -> viewModel.kinds[option.key].orEmpty().map {
+                        HotSelection(option.key, it.title, it.url.orEmpty())
                     }
-                    draft = draft.sortedBy { sourceOrder.indexOf(it.sourceUrl) }
-                }
-            } else if (targetChoice != null && choice.sourceUrl == targetChoice.sourceUrl) {
-                val fromIndex = draft.indexOfFirst { it.sourceUrl == choice.sourceUrl && it.url == choice.url }
-                val toIndex = draft.indexOfFirst { it.sourceUrl == targetChoice.sourceUrl && it.url == targetChoice.url }
-                // Selected-first is a fixed partition; reorder within each partition by stable keys.
-                if ((fromIndex >= 0) == (toIndex >= 0)) {
-                    val urls = rows.filter { it.sourceUrl == choice.sourceUrl }
-                        .mapNotNull { it.selection?.url }.toMutableList()
-                    val fromUrlIndex = urls.indexOf(choice.url)
-                    val toUrlIndex = urls.indexOf(targetChoice.url)
-                    if (fromUrlIndex >= 0 && toUrlIndex >= 0) {
-                        urls.add(toUrlIndex, urls.removeAt(fromUrlIndex))
-                        addressOrders = addressOrders + (choice.sourceUrl to
-                            (urls + addressOrders[choice.sourceUrl].orEmpty()).distinct())
-                        if (fromIndex >= 0) draft = draft.toMutableList().apply {
-                            add(toIndex, removeAt(fromIndex))
-                        }
+                    "RSS" -> viewModel.rssKinds[option.key.removePrefix("rss:")].orEmpty().map {
+                        HotSelection(option.key, it.first.ifBlank { option.name }, it.second)
                     }
+                    "PY", "TVBOX" -> viewModel.videoKinds[option.key].orEmpty().map {
+                        HotSelection(option.key, it.second.ifBlank { it.first }, it.first)
+                    }
+                    else -> emptyList()
                 }
+                val categories = (rawCategories + draft.filter { it.sourceUrl == option.key })
+                    .distinctBy { it.url }
+                categories.forEach { selection ->
+                    add(HotDialogRow("cat:${option.key}:${selection.url}", option, selection))
+                }
+                add(HotDialogRow("status:${option.key}", option, status = true))
             }
         }
     }
@@ -653,61 +752,96 @@ private fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Uni
     AlertDialog(onDismissRequest = onDismiss, title = { Text("推荐设置") },
         text = {
             Column {
-                Text("选择参与热门榜单的书源与发现地址", style = MaterialTheme.typography.bodyMedium)
-                Text("已选 ${draft.size} 项 · 长按书源或地址拖动排序，已选置顶", style = MaterialTheme.typography.bodySmall)
+                Text("已选 ${draft.size} 项", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = sourceQuery, onValueChange = { sourceQuery = it },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-                    placeholder = { Text("搜索书源名称或地址") },
+                    placeholder = { Text("搜索源名称或地址") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         if (sourceQuery.isNotEmpty()) IconButton(onClick = { sourceQuery = "" }) {
-                            Icon(Icons.Default.Close, "清空书源搜索")
+                            Icon(Icons.Default.Close, "清空搜索")
                         }
                     }, shape = RoundedCornerShape(16.dp))
-                TextButton(onClick = { draft = emptyList() }) { Text("清除选择") }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), state = listState) {
-                    if (viewModel.sources.isEmpty()) item { Text("暂无启用发现的书源，请先在书源管理中配置") }
-                    else if (matchingSources.isEmpty()) item { Text("没有匹配的书源，试试其他关键词") }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源",
+                        "TVBOX" to "TVbox源").forEach { (kind, label) ->
+                        SearchPill(selectedKind == kind, label) {
+                            selectedKind = kind
+                            expanded = null
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    groups.forEach { group ->
+                        SearchPill(selectedGroup == group, group) {
+                            selectedGroups[selectedKind] = group
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { draft = emptyList() }) { Text("清除选择") }
+                }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                    if (matchingOptions.isEmpty()) item {
+                        Text(if (kindOptions.isEmpty()) "暂无可用源" else "没有匹配的源")
+                    }
                     items(rows, key = { it.key }) { row ->
+                        val option = row.option
                         if (row.status) {
-                            if (row.sourceUrl in viewModel.loadingKinds) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            val kinds = viewModel.kinds[row.sourceUrl]
-                            if (kinds != null && kinds.isEmpty()) Text("该书源暂无可用分类")
-                            if (kinds == null && row.sourceUrl !in viewModel.loadingKinds) {
-                                TextButton(onClick = { viewModel.loadKinds(row.sourceUrl) }) { Text("加载失败，点击重试") }
+                            val loaded = when (option.kind) {
+                                "BOOK" -> viewModel.kinds.containsKey(option.key)
+                                "RSS" -> viewModel.rssKinds.containsKey(option.key.removePrefix("rss:"))
+                                "PY", "TVBOX" -> viewModel.videoKinds.containsKey(option.key)
+                                else -> true
                             }
-                        } else ReorderableItem(reorderState, key = row.key) { dragging ->
-                            Surface(modifier = Modifier.fillMaxWidth(), shadowElevation = if (dragging) 4.dp else 0.dp,
-                                color = MaterialTheme.colorScheme.surface) {
-                                Row(Modifier.fillMaxWidth().longPressDraggableHandle(
-                                    onDragStarted = { if (row.selection == null) expanded = null }
-                                ), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.DragHandle, "长按拖动排序", Modifier.size(20.dp))
-                                    Box(Modifier.weight(1f)) {
-                                        val category = row.selection
-                                        if (category == null) {
-                                            val source = matchingSources.first { it.bookSourceUrl == row.sourceUrl }
-                                            TextButton(onClick = {
-                                                expanded = if (expanded == row.sourceUrl) null else row.sourceUrl
-                                                if (expanded != null) viewModel.loadKinds(row.sourceUrl)
-                                            }) {
-                                                Text("${if (expanded == row.sourceUrl) "收起" else "展开"} · ${source.bookSourceName} (${draft.count { it.sourceUrl == row.sourceUrl }})",
-                                                    color = if (draft.any { it.sourceUrl == row.sourceUrl }) selectedBlue else MaterialTheme.colorScheme.onSurface)
-                                            }
-                                        } else {
-                                            val index = draft.indexOfFirst { it.sourceUrl == row.sourceUrl && it.url == category.url }
-                                            CompositionLocalProvider(LocalContentColor provides if (index >= 0) selectedBlue else MaterialTheme.colorScheme.onSurface) {
-                                                Row(Modifier.fillMaxWidth().clickable {
-                                                    draft = if (index >= 0) draft.filterNot { it.sourceUrl == row.sourceUrl && it.url == category.url }
-                                                    else draft + category
-                                                }, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(if (index >= 0) "${index + 1}. ${category.title}" else category.title,
-                                                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                                    Checkbox(index >= 0, null, colors = CheckboxDefaults.colors(checkedColor = selectedBlue))
-                                                }
-                                            }
-                                        }
-                                    }
+                            val empty = when (option.kind) {
+                                "BOOK" -> viewModel.kinds[option.key]?.isEmpty() == true
+                                "RSS" -> viewModel.rssKinds[option.key.removePrefix("rss:")]?.isEmpty() == true
+                                "PY", "TVBOX" -> viewModel.videoKinds[option.key]?.isEmpty() == true
+                                else -> false
+                            }
+                            when {
+                                option.key in viewModel.loadingKinds ->
+                                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                                !loaded -> TextButton(onClick = { loadCategories(viewModel, option) }) {
+                                    Text("加载失败，点击重试")
+                                }
+                                empty -> Text("该源暂无可用分类",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else if (row.selection == null) {
+                            val count = draft.count { it.sourceUrl == option.key }
+                            val expandedNow = expanded == option.key
+                            CompositionLocalProvider(LocalContentColor provides
+                                if (count > 0) selectedBlue else MaterialTheme.colorScheme.onSurface) {
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    expanded = if (expandedNow) null else option.key
+                                    if (!expandedNow) loadCategories(viewModel, option)
+                                }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${if (expandedNow) "▾" else "▸"} ${option.name} ($count)",
+                                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        } else {
+                            val category = row.selection
+                            val index = draft.indexOfFirst {
+                                it.sourceUrl == category.sourceUrl && it.url == category.url
+                            }
+                            CompositionLocalProvider(LocalContentColor provides
+                                if (index >= 0) selectedBlue else MaterialTheme.colorScheme.onSurface) {
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    draft = if (index >= 0) draft.filterNot {
+                                        it.sourceUrl == category.sourceUrl && it.url == category.url
+                                    } else draft + category
+                                }, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(category.title.ifBlank { "默认" }, Modifier.weight(1f)
+                                        .padding(start = 16.dp), style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Checkbox(index >= 0, null,
+                                        colors = CheckboxDefaults.colors(checkedColor = selectedBlue))
                                 }
                             }
                         }
@@ -715,16 +849,31 @@ private fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Uni
                 }
             }
         }, confirmButton = { TextButton(onClick = {
-            viewModel.saveConfiguration(draft, sourceOrder, addressOrders)
+            viewModel.saveConfiguration(draft, viewModel.sourceOrder, viewModel.addressOrders)
             onDismiss()
         }) { Text("确定") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
-private data class HotConfigRow(
-    val sourceUrl: String, val selection: HotSelection? = null, val status: Boolean = false
-) {
-    val key: String = org.json.JSONArray().put(sourceUrl)
-        .put(if (status) "status" else if (selection == null) "source" else "address")
-        .put(selection?.url.orEmpty()).toString()
+private fun loadCategories(viewModel: SearchHotViewModel, option: HotSourceOption) {
+    when (option.kind) {
+        "BOOK" -> viewModel.loadKinds(option.key)
+        "RSS" -> viewModel.loadRssKinds(option.key.removePrefix("rss:"))
+        "PY" -> viewModel.loadVideoKinds("py", option.key.removePrefix("py:"))
+        "TVBOX" -> viewModel.loadVideoKinds("tvbox", option.key.removePrefix("tvbox:"))
+    }
 }
+
+private data class HotSourceOption(
+    val kind: String,
+    val key: String,
+    val name: String,
+    val groups: List<String>,
+)
+
+private data class HotDialogRow(
+    val key: String,
+    val option: HotSourceOption,
+    val selection: HotSelection? = null,
+    val status: Boolean = false,
+)

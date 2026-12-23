@@ -8,16 +8,23 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.AppPattern
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.CacheManager
 import io.legado.app.help.source.exploreKinds
+import io.legado.app.help.source.sortUrls
 import io.legado.app.help.source.isOpenableExploreCategory
+import io.legado.app.data.video.SourceType
+import io.legado.app.data.video.VideoSourceRegistry
+import io.legado.app.model.rss.Rss
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
+import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.defaultSharedPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,17 +48,36 @@ data class HotSelection(val sourceUrl: String, val title: String, val url: Strin
 
 data class HotCard(val book: SearchBook, val sourceName: String, val categoryName: String)
 
+data class HotExtraCard(
+    val type: String,
+    val title: String,
+    val subtitle: String = "",
+    val coverUrl: String = "",
+    val url: String = "",
+    val sourceKey: String = "",
+)
+
 /** Public actions and Compose state are confined to the main thread. */
 class SearchHotViewModel(application: Application) : AndroidViewModel(application) {
     var sources: List<BookSourcePart> by mutableStateOf(emptyList(), neverEqualPolicy())
         private set
     var kinds: Map<String, List<ExploreKind>> by mutableStateOf(emptyMap())
         private set
+    var rssKinds: Map<String, List<Pair<String, String>>> by mutableStateOf(emptyMap())
+        private set
+    var videoKinds: Map<String, List<Pair<String, String>>> by mutableStateOf(emptyMap())
+        private set
     var selections: List<HotSelection> by mutableStateOf(emptyList())
         private set
     var activeSelection: HotSelection? by mutableStateOf(null)
         private set
     var cards: List<HotCard> by mutableStateOf(emptyList())
+        private set
+    var extraCards: List<HotExtraCard> by mutableStateOf(emptyList())
+        private set
+    var rssSources: List<RssSource> by mutableStateOf(emptyList())
+        private set
+    var videoSources: List<VideoSourceRegistry.SourceInfo> by mutableStateOf(emptyList())
         private set
     var loading: Boolean by mutableStateOf(false)
         private set
@@ -77,6 +103,10 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         selections = readSelections()
         viewModelScope.launch {
+            appDb.rssSourceDao.flowEnabled().catch {}.collectLatest { rssSources = it }
+        }
+        refreshExtraSources()
+        viewModelScope.launch {
             appDb.bookSourceDao.flowExplore().catch {
                 AppLog.put("Search hot: observing sources failed", it)
                 initializing = false
@@ -93,7 +123,9 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
                 kinds = emptyMap()
                 cancelRefresh()
                 val validUrls = sources.map { it.bookSourceUrl }.toSet()
-                val validSelections = selections.filter { it.sourceUrl in validUrls }
+                val validSelections = selections.filter {
+                    isExtraSelection(it) || it.sourceUrl in validUrls
+                }
                 if (activeSelection !in validSelections) activeSelection = validSelections.firstOrNull()
                 if (validSelections != selections) {
                     selections = validSelections
@@ -162,6 +194,50 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun loadRssKinds(sourceUrl: String) {
+        val key = "rss:$sourceUrl"
+        if (rssKinds.containsKey(sourceUrl) || key in loadingKinds) return
+        loadingKinds = loadingKinds + key
+        updateConfigLoading()
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    appDb.rssSourceDao.getByKey(sourceUrl)?.sortUrls().orEmpty()
+                }
+                rssKinds = rssKinds + (sourceUrl to result)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLog.put("Search hot: rss categories $sourceUrl failed", e)
+            } finally {
+                loadingKinds = loadingKinds - key
+                updateConfigLoading()
+            }
+        }
+    }
+
+    fun loadVideoKinds(prefix: String, sourceId: String) {
+        val key = "$prefix:$sourceId"
+        if (videoKinds.containsKey(key) || key in loadingKinds) return
+        loadingKinds = loadingKinds + key
+        updateConfigLoading()
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val info = VideoSourceRegistry.getSourceInfo(sourceId)
+                    val src = info?.let { VideoSourceRegistry.createSource(it) }
+                    src?.home()?.first?.map { it.id to it.name }.orEmpty()
+                }
+                videoKinds = videoKinds + (key to result)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLog.put("Search hot: video categories $key failed", e)
+            } finally {
+                loadingKinds = loadingKinds - key
+                updateConfigLoading()
+            }
+        }
+    }
+
     /** Only the dialog's confirmation commits its draft ordering and choices. */
     fun saveConfiguration(
         list: List<HotSelection>, orderedSources: List<String>,
@@ -187,11 +263,12 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         val validUrls = sources.map { it.bookSourceUrl }.toSet()
         selections = list.filter {
             it.url.isNotBlank() && it.sourceUrl.isNotBlank() &&
-                (!sourcesLoaded || it.sourceUrl in validUrls)
+                (isExtraSelection(it) || !sourcesLoaded || it.sourceUrl in validUrls)
         }.distinctBy { it.sourceUrl to it.url }
         if (activeSelection !in selections) activeSelection = selections.firstOrNull()
         persistSelections(initialized = true)
         cards = emptyList()
+        extraCards = emptyList()
         refresh(force = false)
     }
 
@@ -199,8 +276,101 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         if (selection == activeSelection || selection !in selections) return
         activeSelection = selection
         cards = emptyList()
+        extraCards = emptyList()
         refresh(force = false)
     }
+
+    fun isExtraSelection(selection: HotSelection): Boolean =
+        extraPrefix(selection.sourceUrl) != null
+
+    fun selectionSourceName(selection: HotSelection): String =
+        when (extraPrefix(selection.sourceUrl)) {
+            "rss" -> rssSources.firstOrNull {
+                it.sourceUrl == selection.sourceUrl.removePrefix("rss:")
+            }?.sourceName ?: selection.title
+            "py" -> videoSources.firstOrNull {
+                it.id == selection.sourceUrl.removePrefix("py:")
+            }?.name ?: selection.title
+            "tvbox" -> videoSources.firstOrNull {
+                it.id == selection.sourceUrl.removePrefix("tvbox:")
+            }?.name ?: selection.title
+            else -> sources.firstOrNull {
+                it.bookSourceUrl == selection.sourceUrl
+            }?.bookSourceName ?: selection.title
+        }
+
+    fun refreshExtraSources() {
+        viewModelScope.launch {
+            val videos = withContext(Dispatchers.IO) {
+                runCatching {
+                    VideoSourceRegistry.listSources().filter {
+                        it.type == SourceType.PY || it.type == SourceType.JSON || it.type == SourceType.TXT
+                    }
+                }.getOrDefault(emptyList())
+            }
+            videoSources = videos
+        }
+    }
+
+    private fun extraPrefix(key: String): String? = when {
+        key.startsWith("rss:") -> "rss"
+        key.startsWith("py:") -> "py"
+        key.startsWith("tvbox:") -> "tvbox"
+        else -> null
+    }
+
+    private suspend fun loadExtraCards(selection: HotSelection): List<HotExtraCard> =
+        withContext(Dispatchers.IO) {
+            val key = selection.sourceUrl
+            when (extraPrefix(key)) {
+                "rss" -> {
+                    val url = key.removePrefix("rss:")
+                    val source = appDb.rssSourceDao.getByKey(url) ?: return@withContext emptyList()
+                    val sortUrl = selection.url.takeIf { it.isNotBlank() }
+                        ?: source.sortUrl?.takeIf { it.isNotBlank() } ?: source.sourceUrl
+                    val sortName = selection.title.takeIf { selection.url.isNotBlank() } ?: source.sourceName
+                    val (articles, _) = Rss.getArticlesAwait(sortName, sortUrl, source, 1)
+                    articles.take(20).map { article ->
+                        HotExtraCard(
+                            type = "rss",
+                            title = article.title,
+                            subtitle = source.sourceName,
+                            coverUrl = article.image.orEmpty(),
+                            url = article.link,
+                            sourceKey = url,
+                        )
+                    }
+                }
+                "py", "tvbox" -> {
+                    val prefix = extraPrefix(key) ?: "py"
+                    val id = key.removePrefix("$prefix:")
+                    val info = VideoSourceRegistry.getSourceInfo(id) ?: return@withContext emptyList()
+                    val src = VideoSourceRegistry.createSource(info) ?: return@withContext emptyList()
+                    val videos = runCatching {
+                        if (selection.url.isNotBlank() && selection.url != id) {
+                            src.category(selection.url, 1).videos
+                        } else {
+                            src.home().second
+                        }
+                    }.getOrDefault(emptyList())
+                    videos.take(20).map { video ->
+                        HotExtraCard(
+                            type = prefix,
+                            title = video.title,
+                            subtitle = info.name,
+                            coverUrl = video.pic,
+                            url = video.id,
+                            sourceKey = id,
+                        )
+                    }
+                }
+                else -> emptyList()
+            }
+        }
+
+    fun sourceGroups(book: SearchBook): List<String> =
+        appDb.bookSourceDao.getBookSourcePart(book.origin)?.bookSourceGroup
+            ?.splitNotBlank(AppPattern.splitGroupRegex)?.toList().orEmpty()
 
     /** false: show unexpired disk cache then refresh; true: fetch every address directly. */
     fun refresh(force: Boolean = true) {
@@ -212,6 +382,24 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         if (force) cards = emptyList()
         val version = refreshVersion
         val selection = activeSelection ?: selections.first().also { activeSelection = it }
+        if (isExtraSelection(selection)) {
+            extraCards = emptyList()
+            loading = true
+            refreshJob = viewModelScope.launch {
+                try {
+                    val result = loadExtraCards(selection)
+                    if (version == refreshVersion) extraCards = result
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    AppLog.put("Search hot: loading ${selection.sourceUrl} failed", error)
+                    if (version == refreshVersion) extraCards = emptyList()
+                } finally {
+                    if (version == refreshVersion) loading = false
+                }
+            }
+            return
+        }
+        extraCards = emptyList()
         val choices = listOf(selection)
         val sourceNames = sources.associate { it.bookSourceUrl to it.bookSourceName }
         loading = true

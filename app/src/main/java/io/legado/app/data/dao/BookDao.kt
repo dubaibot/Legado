@@ -392,6 +392,11 @@ interface BookDao {
     @Query("SELECT * FROM books order by durChapterTime desc")
     fun flowAll(): Flow<List<Book>>
 
+    @Query(
+        "SELECT * FROM books WHERE (type & ${BookType.notShelf}) = 0 ORDER BY durChapterTime DESC LIMIT 8",
+    )
+    fun flowHomepageShelfPreview(): Flow<List<Book>>
+
     @Query("SELECT * FROM books WHERE (${BookGroupRules.typeGroupSql}) = ${BookGroup.IdAudio}")
     fun flowAudio(): Flow<List<Book>>
 

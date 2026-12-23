@@ -33,7 +33,6 @@ import io.legado.app.data.dao.TxtTocRuleDao
 import io.legado.app.data.dao.AutoTaskRuleDao
 import io.legado.app.data.dao.DownloadTaskDao
 import io.legado.app.data.dao.PlayHistoryDao
-import io.legado.app.data.dao.ShortDramaInteractionDao
 import io.legado.app.data.dao.SceneBookmarkDao
 import io.legado.app.data.dao.UrlRecordDao
 import io.legado.app.data.dao.SourceRecycleBinDao
@@ -87,7 +86,6 @@ import io.legado.app.data.entities.TxtTocRule
 import io.legado.app.data.entities.TtsEngineRuntimeEntity
 import io.legado.app.data.entities.TtsVoiceEntity
 import io.legado.app.data.entities.PlayHistory
-import io.legado.app.data.entities.ShortDramaInteraction
 import io.legado.app.data.entities.DownloadTaskEntity
 import io.legado.app.data.entities.SceneBookmark
 import io.legado.app.data.entities.UrlRecord
@@ -134,7 +132,7 @@ val appDb by lazy {
         AgentMemory::class, AgentToolResultArtifact::class,
         AgentToolExecutionIntent::class, AgentToolReceiptAcknowledgement::class,
         HomepageModule::class, HomepageCustomSet::class,
-        TtsVoiceEntity::class, TtsEngineRuntimeEntity::class, ShortDramaInteraction::class],
+        TtsVoiceEntity::class, TtsEngineRuntimeEntity::class],
     views = [BookSourcePart::class],
     autoMigrations = [
         AutoMigration(from = 43, to = 44),
@@ -214,7 +212,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val serverDao: ServerDao
     abstract val autoTaskRuleDao: AutoTaskRuleDao
     abstract val playHistoryDao: PlayHistoryDao
-    abstract val shortDramaInteractionDao: ShortDramaInteractionDao
     abstract val downloadTaskDao: DownloadTaskDao
     abstract val sceneBookmarkDao: SceneBookmarkDao
     abstract val urlRecordDao: UrlRecordDao

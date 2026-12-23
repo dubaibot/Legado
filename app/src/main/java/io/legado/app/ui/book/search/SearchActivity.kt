@@ -80,7 +80,7 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
                 LegadoTheme {
                     val type = unifiedViewModel.type
                     val typeBar: @Composable () -> Unit = {
-                        SearchTypeBar(type) { selectSearchType(it) }
+                        SearchTypeBar(type, onType = { selectSearchType(it) })
                     }
                     BookSearchScreen(
                         query = query, onQueryChange = { query = it },

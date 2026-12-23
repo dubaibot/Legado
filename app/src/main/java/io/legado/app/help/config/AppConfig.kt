@@ -1184,7 +1184,7 @@ fun aiProviderForModel(model: AiModelConfig?): AiProviderConfig? {
                 val parsed = stored.split(",").filter { it.isNotBlank() }
                 if (parsed.isNotEmpty()) return parsed
             }
-            return listOf("bookshelf", "explore", "drama", "my")
+            return listOf("bookshelf", "explore", "my")
         }
 
     val readAloudFloatingUi get() = appCtx.getPrefBoolean(PreferKey.readAloudFloatingUi, false)

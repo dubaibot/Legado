@@ -68,11 +68,8 @@ import io.legado.app.ui.association.ImportHttpTtsDialog
 import io.legado.app.ui.association.ImportReplaceRuleDialog
 import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.association.ImportTxtTocRuleDialog
-import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
-import io.legado.app.ui.main.bookshelf.style1.BookshelfFragment1
-import io.legado.app.ui.main.bookshelf.style2.BookshelfFragment2
-import io.legado.app.ui.main.drama.DramaFragment
 import io.legado.app.ui.main.discovery.DiscoverFragment
+import io.legado.app.ui.main.homepage.HomeFragment
 import io.legado.app.ui.main.my.MyFragment
 import io.legado.app.ui.widget.StableLiquidGlassView
 import io.legado.app.ui.widget.dialog.TextDialog
@@ -122,10 +119,8 @@ class MainActivity :
     override fun showReadAloudMiniBar(): Boolean = true
 
     private val idBookshelf = 0
-    private val idBookshelf1 = 11
-    private val idBookshelf2 = 12
+    private val idHomepage = 10
     private val idExplore = 1
-    private val idDrama = 5
     private val idMy = 3
     private var exitTime: Long = 0
     private var bookshelfReselected: Long = 0
@@ -134,14 +129,14 @@ class MainActivity :
     private val fragmentMap = hashMapOf<Int, Fragment>()
     private var bottomMenuCount = 4
     private val EXIT_INTERVAL = 2000L
-    private val realPositions = arrayOf(idBookshelf, idExplore, idDrama, idMy)
+    private val realPositions = arrayOf(idBookshelf, idExplore, idMy)
     private val adapter by lazy {
         TabFragmentPageAdapter(supportFragmentManager)
     }
     private var onUpBooksBadgeView: BadgeView? = null
     private var bottomNavigationConfigSignature: String? = null
 
-    /** 页面级底栏背景色覆盖，null 表示沿用导航栏配置；短剧页可见期间使用半透明黑 */
+    /** 页面级底栏背景色覆盖，null 表示沿用导航栏配置 */
     private var bottomBarColorOverride: Int? = null
 
     /** 首屏分步放开常驻范围是否已开始，见 [ensureFullOffscreenPageLimit] */
@@ -172,10 +167,19 @@ class MainActivity :
 
     private fun bookshelfPosition(): Int = realPositions.indexOf(idBookshelf)
 
+    /** 快捷入口跳转：切到发现 Tab（书源/订阅源/py 首页源内容都在发现页承载） */
+    fun switchToDiscoverTab() {
+        binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idExplore), false)
+    }
+
+    /** 切到我的 Tab */
+    fun switchToMyTab() {
+        binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idMy), false)
+    }
+
     private fun fragmentIdToMenuItemId(fragmentId: Int): Int = when (fragmentId) {
-        idBookshelf, idBookshelf1, idBookshelf2 -> R.id.menu_bookshelf
+        idBookshelf, idHomepage -> R.id.menu_bookshelf
         idExplore -> R.id.menu_discovery
-        idDrama -> R.id.menu_drama
         idMy -> R.id.menu_my_config
         else -> R.id.menu_bookshelf
     }
@@ -334,11 +338,6 @@ class MainActivity :
                 binding.viewPagerMain.currentItem = bsPos
                 return@addCallback
             }
-            (fragmentMap[getFragmentId(bsPos)] as? BookshelfFragment2)?.let {
-                if (it.back()) {
-                    return@addCallback
-                }
-            }
             if (System.currentTimeMillis() - exitTime > EXIT_INTERVAL) {
                 toastOnUi(R.string.double_click_exit)
                 exitTime = System.currentTimeMillis()
@@ -396,9 +395,6 @@ class MainActivity :
             R.id.menu_discovery ->
                 viewPagerMain.setCurrentItem(realPositions.indexOf(idExplore), false)
 
-            R.id.menu_drama ->
-                viewPagerMain.setCurrentItem(realPositions.indexOf(idDrama), false)
-
             R.id.menu_my_config ->
                 viewPagerMain.setCurrentItem(realPositions.indexOf(idMy), false)
         }
@@ -407,24 +403,12 @@ class MainActivity :
 
     override fun onNavigationItemReselected(item: MenuItem) {
         when (item.itemId) {
-            R.id.menu_bookshelf -> {
-                if (System.currentTimeMillis() - bookshelfReselected > 300) {
-                    bookshelfReselected = System.currentTimeMillis()
-                } else {
-                    (fragmentMap[getFragmentId(bookshelfPosition())] as? BaseBookshelfFragment)?.gotoTop()
-                }
-            }
-
             R.id.menu_discovery -> {
                 if (System.currentTimeMillis() - exploreReselected > 300) {
                     exploreReselected = System.currentTimeMillis()
                 } else {
                     (fragmentMap[idExplore] as? DiscoverFragment)?.scrollToTop()
                 }
-            }
-
-            R.id.menu_drama -> {
-                (fragmentMap[idDrama] as? DramaFragment)?.scrollToTop()
             }
         }
     }
@@ -481,15 +465,8 @@ class MainActivity :
 
     private fun initView() = binding.run {
         viewPagerMain.setEdgeEffectColor(primaryColor)
-        // offscreenPageLimit 满值设为 4，确保 5 个 Tab 互相切换时 Fragment 都不会被销毁重建。
-        // 之前值为 3 时，从 position 4（我的）切到 position 0（书架）距离为 4 超过预加载范围，
-        // 导致书架 Fragment 被销毁重建，重新走 upGroup 流程产生分组闪烁。
-        //
-        // 但一开始就给满值，意味着首屏要把 5 个页面全部创建并完成首次布局：
-        // 冷启动/主题重建/从后台恢复时这一段会在首帧里压出一段长帧。
-        // 因此首屏只保留当前页与相邻页，首帧画出来后按 1 → 2 → 3 → 4 分步放开；
-        // 用户一旦真的切页（[ensureFullOffscreenPageLimit]）立刻恢复满值，
-        // 所以"跨页切换不销毁 Fragment"的既有保证不受影响。
+        // 首页独立搜索页依赖返回键与输入法焦点状态，横滑切页会打断交互，禁用横滑
+        viewPagerMain.swipeEnabled = false
         viewPagerMain.offscreenPageLimit = INITIAL_OFFSCREEN_PAGE_LIMIT
         viewPagerMain.viewTreeObserver.addOnPreDrawListener(
             object : ViewTreeObserver.OnPreDrawListener {
@@ -851,18 +828,15 @@ class MainActivity :
 
         realPositions[0] = idBookshelf
         realPositions[1] = idExplore
-        realPositions[2] = idDrama
-        realPositions[3] = idMy
+        realPositions[2] = idMy
 
-        menu.add(0, R.id.menu_bookshelf, 0, R.string.bookshelf)
+        menu.add(0, R.id.menu_bookshelf, 0, R.string.homepage)
             .setIcon(R.drawable.ic_bottom_books)
         menu.add(0, R.id.menu_discovery, 1, R.string.discovery)
             .setIcon(R.drawable.ic_bottom_explore)
-        menu.add(0, R.id.menu_drama, 2, R.string.drama)
-            .setIcon(R.drawable.ic_bottom_drama)
-        menu.add(0, R.id.menu_my_config, 3, R.string.my)
+        menu.add(0, R.id.menu_my_config, 2, R.string.my)
             .setIcon(R.drawable.ic_bottom_person)
-        bottomMenuCount = 4
+        bottomMenuCount = 3
 
         // 根据当前 ViewPager 位置设置底部导航栏选中状态
         val currentPosition = binding.viewPagerMain.currentItem.coerceAtMost(bottomMenuCount - 1)
@@ -880,7 +854,6 @@ class MainActivity :
         val defaultHome = AppConfig.defaultHomePage
         val fragmentId = when (defaultHome) {
             "explore" -> idExplore
-            "drama" -> idDrama
             "my" -> idMy
             else -> idBookshelf
         }
@@ -893,7 +866,7 @@ class MainActivity :
     private fun getFragmentId(position: Int): Int {
         val id = realPositions[position]
         if (id == idBookshelf) {
-            return if (AppConfig.bookGroupStyle == 1) idBookshelf2 else idBookshelf1
+            return idHomepage
         }
         return id
     }
@@ -921,10 +894,8 @@ class MainActivity :
             val position = (any as MainFragmentInterface).position
                 ?: return POSITION_NONE
             val fragmentId = getId(position)
-            if ((fragmentId == idBookshelf1 && any is BookshelfFragment1) ||
-                (fragmentId == idBookshelf2 && any is BookshelfFragment2) ||
+            if ((fragmentId == idHomepage && any is HomeFragment) ||
                 (fragmentId == idExplore && any is DiscoverFragment) ||
-                (fragmentId == idDrama && any is DramaFragment) ||
                 (fragmentId == idMy && any is MyFragment)
             ) {
                 return POSITION_UNCHANGED
@@ -933,10 +904,8 @@ class MainActivity :
         }
 
         override fun getItem(position: Int): Fragment = when (getId(position)) {
-            idBookshelf1 -> BookshelfFragment1(position)
-            idBookshelf2 -> BookshelfFragment2(position)
+            idHomepage -> HomeFragment(position)
             idExplore -> DiscoverFragment(position)
-            idDrama -> DramaFragment(position)
             else -> MyFragment(position)
         }
 
@@ -1128,7 +1097,7 @@ class MainActivity :
      * - 切换为实色模式或标准布局时及时释放采样视图
      */
     private fun applyBottomNavigationShell(config: NavigationBarConfig, bgColor: Int) = binding.run {
-        // 页面级透明覆盖（如短剧全屏播放）时连同玻璃/磨砂外壳一起撤掉，只保留图标文字，
+        // 页面级透明覆盖时连同玻璃/磨砂外壳一起撤掉，只保留图标文字，
         // 否则液态玻璃会持续做折射模糊，在画面底部形成看得见的遮挡层。
         val shellSuppressed = bottomBarColorOverride?.let { Color.alpha(it) == 0 } == true
         val floating = config.layoutMode == NavigationBarConfig.LAYOUT_FLOATING

@@ -378,15 +378,26 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageManageUiState())
 
-    /** 最近阅读书籍列表（取最近6条阅读记录，映射为书架中的书籍） */
+    /** 最近阅读书籍列表（取最近8条阅读记录，映射为书架中的书籍） */
     private val recentBooksFlow = appDb.readRecordDao.getAllReadRecordsSortedByLastRead()
         .mapLatest { records ->
-            records.take(6).mapNotNull { record ->
+            records.take(8).mapNotNull { record ->
                 appDb.bookDao.getBook(record.bookName, record.bookAuthor)
             }.map { book ->
                 HomepageBookItemUi(
-                    book = book.toSearchBook(),
+                    book = book.toSearchBook().copy(coverUrl = book.getDisplayCover()),
                     shelfState = BookshelfMatcher.getState(book.name, book.author, book.bookUrl)
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val shelfBooksFlow = appDb.bookDao.flowHomepageShelfPreview()
+        .map { books ->
+            books.map { book ->
+                HomepageBookItemUi(
+                    book = book.toSearchBook().copy(coverUrl = book.getDisplayCover()),
+                    shelfState = BookshelfMatcher.getState(book.name, book.author, book.bookUrl),
                 )
             }
         }
@@ -397,14 +408,17 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         _isRefreshing,
         _isManageMode,
         manageStateFlow,
-        recentBooksFlow
-    ) { modules, isRefreshing, isManageMode, manageState, recentBooks ->
+        combine(recentBooksFlow, shelfBooksFlow) { recentBooks, shelfBooks ->
+            recentBooks to shelfBooks
+        },
+    ) { modules, isRefreshing, isManageMode, manageState, books ->
         HomepageUiState(
             modules = modules,
             isRefreshing = isRefreshing,
             isManageMode = isManageMode,
             manageState = manageState,
-            recentBooks = recentBooks,
+            recentBooks = books.first,
+            shelfBooks = books.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageUiState())
 

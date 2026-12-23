@@ -13,10 +13,11 @@ import androidx.compose.ui.unit.dp
 fun SearchTypeBar(
     type: SearchContentType,
     onType: (SearchContentType) -> Unit,
+    types: List<SearchContentType> = SearchContentType.entries.toList(),
 ) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        SearchContentType.entries.forEach { item ->
+        types.forEach { item ->
             SearchPill(selected = type == item, title = item.tabLabel) { onType(item) }
         }
     }

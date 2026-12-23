@@ -145,6 +145,9 @@
             android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="true"
             android:launchMode="singleTask" />
+        <activity
+            android:name=".ui.main.homepage.BookshelfActivity"
+            android:exported="false" />
         <!-- 阅读界面 -->
         <activity
             android:name=".ui.book.read.ReadBookActivity"
@@ -268,11 +271,6 @@
         <!-- 搜索界面 -->
         <activity
             android:name=".ui.book.search.SearchActivity"
-            android:launchMode="standard" />
-        <!-- 短剧源选择 -->
-        <activity
-            android:name=".ui.main.drama.ShortDramaSourceActivity"
-            android:exported="false"
             android:launchMode="standard" />
         <!-- 关于界面 -->
         <activity
