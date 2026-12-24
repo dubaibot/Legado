@@ -1,6 +1,5 @@
 package io.legado.app.ui.widget.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,13 +20,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.pageSecondaryTextColor
 
 /**
- * 新版发现/订阅共用的横滚胶囊标签条（对齐参考分支 RoundedTagBarView 的观感）：
- * 选中项主色描边，末尾可带展开按钮（选项多时点开网格选择弹窗）。
+ * 新版发现/订阅共用的横滚胶囊标签条（与 py 首页分类栏样式统一）：
+ * 选中项主色填充，非选中项 surfaceVariant 填充，末尾可带展开按钮（选项多时点开网格选择弹窗）。
  *
  * @param items 标签文案
  * @param selectedIndex 选中下标；-1 表示无选中
@@ -48,44 +46,33 @@ fun ModernTagBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AppDimens.exploreShowTabsHorizontalPadding),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LazyRow(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(AppDimens.exploreShowTabSpacing)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             itemsIndexed(items, key = { index, title -> "${index}_$title" }) { index, title ->
                 val selected = index == selectedIndex
                 Surface(
-                    shape = RoundedCornerShape(AppDimens.exploreShowTabCornerRadius),
+                    shape = RoundedCornerShape(50),
                     color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
                         MaterialTheme.colorScheme.surfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    border = if (selected) {
-                        BorderStroke(
-                            AppDimens.exploreShowTabBorderWidth,
-                            MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        null
                     },
                     onClick = { onSelect(index) }
                 ) {
                     Text(
                         text = title,
-                        modifier = Modifier.padding(
-                            horizontal = AppDimens.exploreShowTabHorizontalPadding,
-                            vertical = AppDimens.exploreShowTabVerticalPadding
-                        ),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         color = if (selected) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            pageSecondaryTextColor()
                         },
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

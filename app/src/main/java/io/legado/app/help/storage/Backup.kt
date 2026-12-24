@@ -729,6 +729,22 @@ object Backup {
             // 备份书籍缓存时，同时备份对应书籍的章节目录
             stageBookChapterForCache(backupPath, onProgress)
         }
+        if (selectedFiles.contains(HomepageBackupHelper.WIDGETS_DIR_NAME)) {
+            onProgress?.invoke(BackupInfoHelper.getDisplayName(HomepageBackupHelper.WIDGETS_DIR_NAME))
+            HomepageBackupHelper.stageWidgets(File(backupPath))
+        }
+        if (selectedFiles.contains(HomepageBackupHelper.PLUGINS_DIR_NAME)) {
+            onProgress?.invoke(BackupInfoHelper.getDisplayName(HomepageBackupHelper.PLUGINS_DIR_NAME))
+            HomepageBackupHelper.stagePlugins(File(backupPath))
+        }
+        if (selectedFiles.contains(HomepageBackupHelper.QUICK_SOURCES_FILE_NAME)) {
+            onProgress?.invoke(BackupInfoHelper.getDisplayName(HomepageBackupHelper.QUICK_SOURCES_FILE_NAME))
+            HomepageBackupHelper.stageQuickSources(File(backupPath))
+        }
+        if (selectedFiles.contains(HomepageBackupHelper.SEARCH_HOT_FILE_NAME)) {
+            onProgress?.invoke(BackupInfoHelper.getDisplayName(HomepageBackupHelper.SEARCH_HOT_FILE_NAME))
+            HomepageBackupHelper.stageSearchHot(File(backupPath))
+        }
 
         currentCoroutineContext().ensureActive()
 

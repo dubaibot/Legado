@@ -1,0 +1,11 @@
+:root { --hp-bg: #ffffff; --hp-surface: #f4f4f8; --hp-text: #1b1b1f; --hp-muted: #6b6b75; --hp-primary: #6750a4; }
+body { background: transparent; color: var(--hp-text); font-family: system-ui, -apple-system, sans-serif; }
+.hp-widget { padding: 10px 16px 12px; }
+.hp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.hp-head h2 { margin: 0; font-size: 19px; font-weight: 700; color: var(--hp-text); }
+.hp-link { border: 0; background: transparent; color: var(--hp-muted); font-size: 13px; padding: 4px 0; }
+.hp-grid { display: grid; gap: 12px; grid-template-columns: repeat(var(--hp-cols, 3), minmax(0, 1fr)); }
+.hp-book { border: 0; padding: 0; background: transparent; text-align: left; color: inherit; font: inherit; overflow: hidden; }
+.hp-cover { width: 100%; aspect-ratio: 0.75; border-radius: 10px; object-fit: cover; background: var(--hp-surface); display: block; }
+.hp-name { margin-top: 6px; font-size: 13px; line-height: 1.35; color: var(--hp-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hp-empty { color: var(--hp-muted); font-size: 13px; padding: 10px 0; }

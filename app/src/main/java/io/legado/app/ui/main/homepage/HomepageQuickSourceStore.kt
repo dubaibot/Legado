@@ -7,10 +7,16 @@
 package io.legado.app.ui.main.homepage
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.gson.Gson
 import splitties.init.appCtx
 
 object HomepageQuickSourceStore {
+
+    var revision by mutableStateOf(0)
+        private set
 
     /**
      * 快捷入口中选中的一个源
@@ -28,7 +34,7 @@ object HomepageQuickSourceStore {
 
     fun identity(source: QuickSource): String = "${source.type}:${source.key}"
 
-    private const val PREFERENCES_NAME = "homepage_quick_sources"
+    const val PREFERENCES_NAME = "homepage_quick_sources"
     private const val KEY = "sources"
     private val gson = Gson()
 
@@ -45,6 +51,7 @@ object HomepageQuickSourceStore {
         preferences(context).edit()
             .putString(KEY, gson.toJson(sources))
             .apply()
+        revision++
     }
 
     private fun preferences(context: Context?) =

@@ -50,12 +50,11 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     companion object {
         private const val TAG = "GSYExo2MediaPlayer"
         private const val MAX_POSITION_FOR_SEEK_TO_PREVIOUS: Long = 3000
-        // E2 优化：网络错误自动重试次数（避免临时网络抖动直接降级 WebView）
-        // T2.4: 指数退避重试策略（对齐 hls.js）：最多重试 5 次（1s/2s/4s/8s/16s）
-        private const val MAX_RETRY = 5
-        // exoplayer-resilience Layer 2：不可恢复错误累计阈值
+        // 网络错误自动重试次数：最多重试 2 次（1s/2s），避免播放失败后长时间反复尝试
+        private const val MAX_RETRY = 2
+        // exoplayer-resilience Layer 2：不可恢复错误累计阈值（与自动重试上限一致，最多 2 次）
         // 累计失败次数 >= 此值 + 不可恢复错误类型时触发 VIDEO_PLAY_ERROR 统一错误提示
-        private const val FALLBACK_RETRY_THRESHOLD = 3
+        private const val FALLBACK_RETRY_THRESHOLD = 2
         // video-play-7001-videograph-fix 2.3/AD-03：单次播放会话内 7001 重建上限（防重建循环）
         private const val MAX_7001_REBUILD = 2
         // video-regression-fix-0906 AD-01：单次播放会话内 4003 解码失败重建上限（1 次）
@@ -585,9 +584,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
             // exoplayer-resilience Layer 2：新播放重置不可恢复错误计数
             // 理由：新播放/切换视频/切回 ExoPlayer 时给新的累计机会，避免历史失败影响当前播放
             unrecoverableFailCount = 0
-            // W2 / REQ-13：新播放会话复位「播放错误自愈」记账（与上方各计数同口径 ⇒ 不跨会话串扰）
-            VideoPlay.routeSelfHealSession.reset()
-            VideoPlay.lastPlaybackErrorKind = null
+            // 注意：自动换线/重试预算不在此处复位，否则每次换线重新 prepare 都会清零预算导致无限尝试；
+            // 预算在 initSource（新影片）/ resetForNewIntent / 播放成功（STATE_READY）时复位。
             // T1.12: 重置嗅探状态变量（解决 Bug-13：切换视频时状态变量未重置导致降级链错乱）
             // 在 prepareAsyncInternal 入口重置，确保每次新播放都从干净状态开始
             currentSniffResult = ExoPlayerHelper.SniffResult.UNKNOWN
@@ -1006,16 +1004,13 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         // 这类错误不应直接降级 WebView，给予重试机会：seekToDefaultPosition + prepare 重新加载
         // 覆盖错误码：IO_NETWORK_CONNECTION_FAILED / IO_NETWORK_CONNECTION_TIMEOUT / IO_UNSPECIFIED
         //
-        // T2.4: 指数退避重试策略（对齐 hls.js）：1s/2s/4s/8s/16s
+        // T2.4: 指数退避重试策略：1s/2s
         // - 第 1 次重试：延迟 1s
         // - 第 2 次重试：延迟 2s
-        // - 第 3 次重试：延迟 4s
-        // - 第 4 次重试：延迟 8s
-        // - 第 5 次重试：延迟 16s
         // 设计理由：立即重试可能在网络未恢复时再次失败，指数退避给网络恢复时间
         //
         // P0-fix: SSL握手失败是确定性错误（CDN拒绝TLS连接），重试不会成功，排除出可恢复网络错误
-        // 铁证：91短视频 m3u8 播放，SSLHandshakeException 重试5次全部失败，应直接降级
+        // 铁证：91短视频 m3u8 播放，SSLHandshakeException 重试全部失败，应直接降级
         val isSslError = error.cause?.toString()?.contains("SSLHandshakeException") == true
             || error.cause?.cause?.toString()?.contains("SSLHandshakeException") == true
         val isNetworkError = !isSslError && (
@@ -1025,7 +1020,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         )
         if (isNetworkError && retryCount < MAX_RETRY) {
             retryCount++
-            // T2.4: 指数退避延迟（1s/2s/4s/8s/16s）
+            // 指数退避延迟（1s/2s）
             val delayMs = (1L shl (retryCount - 1)) * 1000L // 2^(n-1) * 1000ms
             AppLog.put(
                 "ExoPlayer 网络错误自动重试($retryCount/$MAX_RETRY): " +
@@ -1045,7 +1040,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         }
 
         // P0-fix: 网络错误重试耗尽后触发降级（SSL握手失败等不可恢复网络错误）
-        // 铁证：91短视频 m3u8 播放，SSLHandshakeException 重试5次后卡死，不降级不报错
+        // 铁证：91短视频 m3u8 播放，SSLHandshakeException 重试后卡死，不降级不报错
         // 修复：重试耗尽后走降级链 tryNextFallback，降级链耗尽则触发 VIDEO_PLAY_ERROR 统一错误提示
         if (isNetworkError && retryCount >= MAX_RETRY) {
             AppLog.put(
@@ -1238,7 +1233,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
      * - 既有分支（416/403 补头 / 7001 重建 / 4003 重建 / 指数退避 / 降级链）**逐行未改**，
      *   不存在「两套重试同时生效」的双重重试；
      * - 本方法只做三件事：① 错误分类归因（统一日志，后续新增错误码不再需要往长链里加 if）；
-     *   ② 会话记账（上限 3 次 + 冷却 60s ⇒ 「全线路失败有上限不循环」）；
+     *   ② 会话记账（最多自动重试 2 次 + 冷却 60s ⇒ 「全线路失败有上限不循环」）；
      *   ③ [PlaybackErrorAction.DEGRADE] 且降级链仍有下一档时，替终端提示执行一次既有
      *   [tryNextFallback]（换播放方式）；
      * - 不可自愈类（解码 / DRM / 未知）裁决为 [PlaybackErrorAction.ABORT]，**不换线**；
@@ -1250,22 +1245,34 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         val kind = PlaybackErrorPolicy.classify(error.errorCode)
         VideoPlay.lastPlaybackErrorKind = kind
         val session = VideoPlay.routeSelfHealSession
-        val action = session.decide(kind)
+        val hasNextFallback = PlaybackErrorPolicy.actionOf(kind) == PlaybackErrorAction.DEGRADE &&
+            currentFallbackIndex < fallbackTypes.size - 1
+        if (hasNextFallback) {
+            val action = session.decide(kind)
+            AppLog.putInfo(
+                "ExoPlaybackSelfHeal: kind=$kind, action=$action, " +
+                    "code=${error.errorCode}(${error.errorCodeName}), " +
+                    "attempts=${session.attempts}/${PlaybackErrorPolicy.MAX_ATTEMPTS}, " +
+                    "cooling=${session.isCoolingDown()}, " +
+                    "fallbackIdx=$currentFallbackIndex/${fallbackTypes.size - 1}, " +
+                    "urlPath=${ExoPlayerHelper.sanitizeUrl(currentUrl)}"
+            )
+            if (action == PlaybackErrorAction.DEGRADE) {
+                AppLog.put("ExoPlaybackSelfHeal: policy DEGRADE → tryNextFallback(kind=$kind)")
+                tryNextFallback()
+                return true
+            }
+            return false
+        }
+        // 终端提示路径不在此消耗预算，由 UI 侧 decideRouteSelfHeal 统一记账（避免一次错误扣两次）
         AppLog.putInfo(
-            "ExoPlaybackSelfHeal: kind=$kind, action=$action, " +
+            "ExoPlaybackSelfHeal: terminal kind=$kind, " +
                 "code=${error.errorCode}(${error.errorCodeName}), " +
                 "attempts=${session.attempts}/${PlaybackErrorPolicy.MAX_ATTEMPTS}, " +
                 "cooling=${session.isCoolingDown()}, " +
                 "fallbackIdx=$currentFallbackIndex/${fallbackTypes.size - 1}, " +
                 "urlPath=${ExoPlayerHelper.sanitizeUrl(currentUrl)}"
         )
-        if (action == PlaybackErrorAction.DEGRADE &&
-            currentFallbackIndex < fallbackTypes.size - 1
-        ) {
-            AppLog.put("ExoPlaybackSelfHeal: policy DEGRADE → tryNextFallback(kind=$kind)")
-            tryNextFallback()
-            return true
-        }
         return false
     }
 

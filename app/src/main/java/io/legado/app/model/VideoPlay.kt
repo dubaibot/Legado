@@ -950,12 +950,13 @@ object VideoPlay : CoroutineScope by MainScope(){
     // ==================== W2 / REQ-13：播放错误自愈（AD-04 三态裁决）====================
 
     /**
-     * 播放错误自愈的**会话级记账**（上限 3 次 + 冷却 60s）。
+     * 播放错误自愈的**会话级记账**（最多自动重试 2 次 + 冷却 60s）。
      *
      * 单一实例由两侧共用：
-     * - 播放器侧（`Exo2MediaPlayer.onPlayerError` 终端点）消耗预算并记录错误大类；
+     * - 播放器侧（`Exo2MediaPlayer.onPlayerError` 终端点）记录错误大类，降级链动作消耗预算；
      * - UI 侧（`VideoPlayerActivity` 的统一错误观察点）据此决定「换线路自愈」还是弹错误框。
-     * 播放器成功起播（STATE_READY）与新播放会话（prepareAsyncInternal）均复位，避免跨会话串扰。
+     * 新影片（initSource）/ 新会话（resetForNewIntent）/ 播放成功（STATE_READY）时复位；
+     * 换线触发的新 prepare 不复位，确保最多重试 2 次后停止自动尝试。
      */
     val routeSelfHealSession = PlaybackErrorSession()
 
@@ -1516,6 +1517,8 @@ object VideoPlay : CoroutineScope by MainScope(){
         stopLoading()
         isLoading = false
         hasPlayedSuccessfully = false
+        routeSelfHealSession.reset()
+        lastPlaybackErrorKind = null
         isResumeFromFloat = false
         release()
         videoUrl = null
@@ -1626,6 +1629,8 @@ object VideoPlay : CoroutineScope by MainScope(){
         isLoading = true
         // A2 修复：新源加载视为首次播放（CDN 冷启动场景，BUFFERING 超时 25s）
         hasPlayedSuccessfully = false
+        routeSelfHealSession.reset()
+        lastPlaybackErrorKind = null
         // 多线路多集状态初始化：initSource 是所有 isNew=true 新会话的必经入口
         // （Activity 首次进入 / onNewIntent / Service 新播放），此处统一重置线路/集数状态，
         // 防止上一会话残留导致左下角选择器显示旧视频数据（主动退出后重新进入场景）。

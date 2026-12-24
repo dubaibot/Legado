@@ -3,10 +3,12 @@ package io.legado.app.ui.main.homepage
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.widget.Toast
+import android.content.Intent
 import android.net.Uri
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
@@ -98,6 +100,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -157,6 +160,7 @@ import io.legado.app.ui.theme.pageCardElevatedContainerColor
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.theme.pageTopBarBackground
+import io.legado.app.ui.theme.subtitleLarge
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
@@ -393,12 +397,47 @@ private fun HomepageHomeContent(
     var openQuickSourceEditor by remember { mutableStateOf(false) }
     var importedNotice by remember { mutableStateOf<ImportedSourceNotice?>(null) }
     var importedNoticeVersion by remember { mutableStateOf(0) }
+    var widgetRevision by remember { mutableStateOf(0) }
     LaunchedEffect(importedNoticeVersion) {
         if (importedNotice != null) {
             delay(3000)
             importedNotice = null
         }
     }
+    val widgetContextColorScheme = MaterialTheme.colorScheme
+    val widgetConfiguration = LocalConfiguration.current
+    val widgetDensity = LocalDensity.current
+    val quickSourceRevision = HomepageQuickSourceStore.revision
+    val widgetShelfBooks = remember(uiState.shelfBooks) { uiState.shelfBooks.map { it.book } }
+    val widgetRecentBooks = remember(uiState.recentBooks) { uiState.recentBooks.map { it.book } }
+    val widgetQuickSources = remember(quickSourceRevision) { HomepageQuickSourceStore.load(context) }
+    val widgetTheme = HomepageWidgetTheme(
+        isNight = isNight,
+        primary = widgetContextColorScheme.primary,
+        onPrimary = widgetContextColorScheme.onPrimary,
+        background = widgetContextColorScheme.background,
+        surface = widgetContextColorScheme.surface,
+        onSurface = widgetContextColorScheme.onSurface,
+        onSurfaceVariant = widgetContextColorScheme.onSurfaceVariant,
+        surfaceVariant = widgetContextColorScheme.surfaceVariant,
+    )
+    val widgetLayout = HomepageWidgetLayout(
+        widthDp = widgetConfiguration.screenWidthDp,
+        screenWidthDp = widgetConfiguration.screenWidthDp,
+        fontScale = widgetDensity.fontScale,
+        isLandscape = widgetConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+    )
+    fun buildWidgetContextJson(widgetId: String, meta: HomepageWidgetMeta): String =
+        HomepageWidgetContextBuilder.buildJson(
+            widgetId = widgetId,
+            meta = meta,
+            shelfBooks = widgetShelfBooks,
+            recentBooks = widgetRecentBooks,
+            quickSources = widgetQuickSources,
+            hotViewModel = hotViewModel,
+            theme = widgetTheme,
+            layout = widgetLayout,
+        )
 
     val recommendColumns = 3
     Box(Modifier.fillMaxSize()) {
@@ -417,31 +456,11 @@ private fun HomepageHomeContent(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 日间/夜间切换
-                Box(
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(36.dp)
-                        .clickable {
-                            isNight = !AppConfig.isNightTheme
-                            AppConfig.isNightTheme = isNight
-                            ThemeConfig.applyDayNight(context)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(if (isNight) R.drawable.ic_daytime else R.drawable.ic_moon),
-                        contentDescription = if (isNight) "切换到日间" else "切换到夜间",
-                        tint = topBarColors.contentColor,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
                 // 伪搜索框：点击进入独立搜索页
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(vertical = 8.dp)
+                        .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable { onOpenSearch() }
@@ -459,6 +478,24 @@ private fun HomepageHomeContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                // 日间/夜间切换
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable {
+                            isNight = !AppConfig.isNightTheme
+                            AppConfig.isNightTheme = isNight
+                            ThemeConfig.applyDayNight(context)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(if (isNight) R.drawable.ic_daytime else R.drawable.ic_moon),
+                        contentDescription = if (isNight) "切换到日间" else "切换到夜间",
+                        tint = topBarColors.contentColor,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 IconButton(onClick = { showImportDialog = true }) {
@@ -529,36 +566,62 @@ private fun HomepageHomeContent(
         ) {
             widgetConfigs.forEach { (widget, visible) ->
                 if (!visible) return@forEach
-                val style = HomepageWidgetStore.parseStyle(
-                    HomepageWidgetStore.template(context, widget.id),
-                )
-                when (widget.id) {
-                    "shelf" -> HistoryAndShelfCard(
-                        recentBooks = uiState.shelfBooks,
-                        title = style.title ?: "我的书架",
-                        onBookClick = onShelfBookClick,
-                        onShelfClick = onEnterShelf,
-                        onHistoryClick = onOpenReadRecord,
-                        recommendColumns = recommendColumns,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                val files = remember(widget.id, widgetRevision) {
+                    HomepageWidgetStore.loadFiles(context, widget.id)
+                }
+                val style = remember(widget.id, widgetRevision) {
+                    val parsed = HomepageWidgetStore.parseStyle(files.html)
+                    HomepageWidgetStore.WidgetStyle(
+                        title = parsed.title ?: files.meta.title,
+                        columns = parsed.columns ?: files.meta.columns,
                     )
+                }
+                val contextJson = buildWidgetContextJson(widget.id, files.meta)
+                HomepageWidgetSlot(
+                    widgetId = widget.id,
+                    files = files,
+                    revision = widgetRevision,
+                    contextJson = contextJson,
+                    onOpenBook = { book ->
+                        if (widget.id == "shelf") onShelfBookClick(book) else onBookClick(book)
+                    },
+                    onOpenSource = onOpenQuickSource,
+                    onOpenShelf = onEnterShelf,
+                    onOpenHistory = onOpenReadRecord,
+                    onRefresh = { scope.launch { hotViewModel.refresh(true) } },
+                    onToast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
+                    onError = { AppLog.put("HomepageWidget[${widget.id}] $it") },
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) {
+                    when (widget.id) {
+                        "shelf" -> HistoryAndShelfCard(
+                            recentBooks = uiState.shelfBooks,
+                            title = style.title ?: "我的书架",
+                            onBookClick = onShelfBookClick,
+                            onShelfClick = onEnterShelf,
+                            onHistoryClick = onOpenReadRecord,
+                            recommendColumns = recommendColumns,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                        )
 
-                    "quick" -> HomepageQuickEntries(
-                        onOpenQuickSource = onOpenQuickSource,
-                        columns = (style.columns ?: 5).coerceIn(1, 5),
-                        title = style.title,
-                        openEditor = openQuickSourceEditor,
-                        onEditorOpened = { openQuickSourceEditor = false },
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
+                        "quick" -> HomepageQuickEntries(
+                            onOpenQuickSource = onOpenQuickSource,
+                            columns = (style.columns ?: 5).coerceIn(1, 5),
+                            title = style.title,
+                            openEditor = openQuickSourceEditor,
+                            onEditorOpened = { openQuickSourceEditor = false },
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
 
-                    "recommend" -> HomepageHotRecommendSection(
-                        hotViewModel = hotViewModel,
-                        onBookClick = onBookClick,
-                        onSettings = { showHotSettingsDialog = true },
-                        title = style.title ?: "推荐",
-                        columns = 3,
-                    )
+                        "recommend" -> HomepageHotRecommendSection(
+                            hotViewModel = hotViewModel,
+                            onBookClick = onBookClick,
+                            onSettings = { showHotSettingsDialog = true },
+                            title = style.title ?: "推荐",
+                            columns = 3,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -614,7 +677,9 @@ private fun HomepageHomeContent(
     if (showEditDialog) {
         HomepageWidgetEditDialog(
             configs = widgetConfigs,
+            buildContextJson = { widget, meta -> buildWidgetContextJson(widget.id, meta) },
             onDismiss = { showEditDialog = false },
+            onWidgetChanged = { widgetRevision++ },
             onConfirm = { updated ->
                 widgetConfigs = updated
                 HomepageWidgetStore.save(context, updated)
@@ -651,16 +716,17 @@ private fun HomepageHotRecommendSection(
     onSettings: () -> Unit,
     title: String,
     columns: Int,
+    modifier: Modifier = Modifier,
 ) {
     val hotLoading = hotViewModel.loading
     if (hotViewModel.selections.isEmpty()) return
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.subtitleLarge, fontWeight = FontWeight.Bold)
             HomepageLinkAction(text = "设置", onClick = onSettings)
         }
         val tabListState = rememberLazyListState()
@@ -1022,14 +1088,31 @@ private fun HomepageQuickSourceSelectDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     tabs.forEachIndexed { index, (label, _) ->
-                        FilterChip(
-                            selected = selectedTab == index,
+                        val selected = selectedTab == index
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
                             onClick = {
                                 selectedTab = index
                                 selectedGroup = "全部"
                             },
-                            label = { Text(label) },
-                        )
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    pageSecondaryTextColor()
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 Row(
@@ -1037,11 +1120,28 @@ private fun HomepageQuickSourceSelectDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     groups.forEach { group ->
-                        FilterChip(
-                            selected = activeGroup == group,
+                        val selected = activeGroup == group
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
                             onClick = { selectedGroup = group },
-                            label = { Text(group) },
-                        )
+                        ) {
+                            Text(
+                                text = group,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    pageSecondaryTextColor()
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -1108,7 +1208,9 @@ private fun HomepageQuickSourceSelectDialog(
 @Composable
 private fun HomepageWidgetEditDialog(
     configs: List<Pair<HomepageWidget, Boolean>>,
+    buildContextJson: (HomepageWidget, HomepageWidgetMeta) -> String,
     onDismiss: () -> Unit,
+    onWidgetChanged: () -> Unit,
     onConfirm: (List<Pair<HomepageWidget, Boolean>>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1135,11 +1237,31 @@ private fun HomepageWidgetEditDialog(
         title = { Text("编辑首页组件") },
         text = {
             Column {
-                Text(
-                    text = "勾选显示组件，长按拖动调整顺序",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = pageSecondaryTextColor(),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "勾选显示组件，长按拖动调整顺序",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = pageSecondaryTextColor(),
+                    )
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(HOMEPAGE_WIDGET_GUIDE_URL)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    },
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "无法打开说明文档", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) { Text("说明文档") }
+                }
                 Spacer(Modifier.height(8.dp))
                 items.value.forEachIndexed { index, (widget, visible) ->
                     Row(
@@ -1215,59 +1337,20 @@ private fun HomepageWidgetEditDialog(
         },
     )
 
-    editingTemplateFor?.let { widget ->
-        HomepageWidgetTemplateDialog(
-            widget = widget,
-            initialHtml = HomepageWidgetStore.template(context, widget.id),
+    val editing = editingTemplateFor
+    if (editing != null) {
+        val files = remember(editing.id) { HomepageWidgetStore.loadFiles(context, editing.id) }
+        val contextJson = remember(editing.id) { buildContextJson(editing, files.meta) }
+        HomepageWidgetEditorDialog(
+            widget = editing,
+            contextJson = contextJson,
             onDismiss = { editingTemplateFor = null },
+            onWidgetChanged = {
+                onWidgetChanged()
+                items.value = items.value.toList()
+            },
         )
     }
-}
-
-/**
- * 组件 HTML 样式模板编辑弹窗
- *
- * 仅支持以下样式属性（写在根节点上，书籍数据仍由系统填充）：
- * - data-title="自定义标题"：组件标题
- * - data-columns="3"：网格列数（快捷入口/推荐生效）
- */
-@Composable
-private fun HomepageWidgetTemplateDialog(
-    widget: HomepageWidget,
-    initialHtml: String,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    var html by remember { mutableStateOf(initialHtml) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("编辑「${widget.title}」样式模板") },
-        text = {
-            Column {
-                Text(
-                    text = "支持属性：data-title（标题）、data-columns（列数）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = pageSecondaryTextColor(),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = html,
-                    onValueChange = { html = it },
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
-                    label = { Text("HTML 模板") },
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                HomepageWidgetStore.saveTemplate(context, widget.id, html)
-                onDismiss()
-            }) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
 }
 
 /**

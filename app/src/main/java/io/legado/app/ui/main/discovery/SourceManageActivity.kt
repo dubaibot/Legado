@@ -63,6 +63,8 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.data.video.SourceType
 import io.legado.app.help.DefaultData
 import io.legado.app.help.python.PyLoader
+import io.legado.app.model.CheckSource
+import io.legado.app.ui.book.source.check.CheckSourceActivity
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.lib.theme.view.ThemeSwitch
 import io.legado.app.ui.association.ImportBookSourceDialog
@@ -581,6 +583,7 @@ class SourceManageActivity : BaseComposeActivity() {
 
     @Composable
     override fun ComposeContent() {
+        val context = LocalContext.current
         var selectedTabName by rememberSaveable { mutableStateOf(ALL_TAB) }
         var allSelectedGroup by rememberSaveable { mutableStateOf("全部") }
         var bookSelectedGroup by rememberSaveable { mutableStateOf("全部") }
@@ -832,6 +835,20 @@ class SourceManageActivity : BaseComposeActivity() {
                 AppManagementAction(stringResource(R.string.share_selected_source), onClick = {
                     exportRows(selectedRows, true)
                 }),
+                AppManagementAction("校验所选源", onClick = {
+                    if (!groupOperationBusy) {
+                        val urls = selectedRows.mapNotNull { it.bookUrl }
+                        if (urls.isEmpty()) {
+                            Toast.makeText(context, "所选源暂不支持校验", Toast.LENGTH_SHORT).show()
+                        } else {
+                            CheckSource.start(context, urls)
+                            Toast.makeText(context, "已开始校验所选书源", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }),
+                AppManagementAction("校验全部（新界面）", onClick = {
+                    if (!groupOperationBusy) context.startActivity<CheckSourceActivity>()
+                }),
                 AppManagementAction("删除", danger = true, onClick = {
                     if (!groupOperationBusy) deletion = selectedRows
                 }),
@@ -961,16 +978,16 @@ class SourceManageActivity : BaseComposeActivity() {
                                             )
                                         }
                                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                            if (selectedTab != null) {
-                                                DropdownMenuItem(text = { Text("置顶") }, onClick = {
-                                                    menuExpanded = false
-                                                    moveRow(selectedTab, row.key, true)
-                                                })
-                                                DropdownMenuItem(text = { Text("置底") }, onClick = {
-                                                    menuExpanded = false
-                                                    moveRow(selectedTab, row.key, false)
-                                                })
-                                            }
+                                            DropdownMenuItem(text = { Text("置顶") }, onClick = {
+                                                menuExpanded = false
+                                                sortMode = "manual"
+                                                moveRow(row.tab(), row.key, true)
+                                            })
+                                            DropdownMenuItem(text = { Text("置底") }, onClick = {
+                                                menuExpanded = false
+                                                sortMode = "manual"
+                                                moveRow(row.tab(), row.key, false)
+                                            })
                                             if (row.bookUrl != null || row.rssUrl != null) {
                                                 DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = {
                                                     menuExpanded = false
@@ -1331,7 +1348,10 @@ private fun ChoiceBar(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surface
+                    )
                     .border(
                         width = 1.dp,
                         color = if (active) MaterialTheme.colorScheme.primary
@@ -1345,7 +1365,8 @@ private fun ChoiceBar(
                     label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (active) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

@@ -78,8 +78,8 @@ class ChapterAdapter(
                         setColor(Color.argb(0x33, Color.red(accent), Color.green(accent), Color.blue(accent)))
                     }
                 } else {
-                    tvChapterName.setTextColor(Color.WHITE)
-                    tvChapterName.setBackgroundResource(R.drawable.bg_overlay_button)
+                    tvChapterName.setTextColor(Color.BLACK)
+                    tvChapterName.setBackgroundResource(R.drawable.bg_video_route_unselected)
                 }
             } else {
                 // 选集：chips 样式，由 bg_video_chip 状态列表 drawable 自动处理

@@ -159,6 +159,9 @@ object BackupFileValidator {
             if (fileName == HighlightRuleStore.backupFileName) {
                 return validateJsonObjectFile(fileName, jsonText)
             }
+            if (fileName == HomepageBackupHelper.SEARCH_HOT_FILE_NAME) {
+                return validateLooseJsonObjectFile(fileName, jsonText)
+            }
 
             // servers.json 可能被加密存储，需要先尝试解密
             var actualJsonText = jsonText
@@ -208,6 +211,25 @@ object BackupFileValidator {
                     details = "$fileName 缺少 rules 字段",
                 )
             }
+            ValidationResult(
+                fileName = fileName,
+                state = ValidationState.VALID,
+                message = "格式正确",
+            )
+        } catch (e: Exception) {
+            ValidationResult(
+                fileName = fileName,
+                state = ValidationState.ERROR,
+                message = "JSON 解析失败",
+                details = "解析 $fileName 时出错: ${e.message}",
+                exception = e,
+            )
+        }
+    }
+
+    private fun validateLooseJsonObjectFile(fileName: String, jsonText: String): ValidationResult {
+        return try {
+            JSONObject(jsonText)
             ValidationResult(
                 fileName = fileName,
                 state = ValidationState.VALID,

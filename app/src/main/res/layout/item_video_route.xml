@@ -7,7 +7,7 @@
     android:layout_marginStart="4dp"
     android:layout_marginEnd="4dp"
     android:layout_marginVertical="4dp"
-    android:background="@drawable/bg_video_chip"
+    android:background="@drawable/bg_video_route_chip"
     android:elevation="2dp"
     android:gravity="center"
     android:maxLines="1"

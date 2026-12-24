@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
@@ -158,7 +160,12 @@ class VideoBookDetailSheet : ComposeDialogFragment() {
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(
                                     if (selected) palette.accent
-                                    else palette.fieldSurface
+                                    else Color.White
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) palette.accent else Color.Black,
+                                    shape = RoundedCornerShape(16.dp)
                                 )
                                 .clickable {
                                     selectedRoute = index
@@ -171,7 +178,7 @@ class VideoBookDetailSheet : ComposeDialogFragment() {
                                 text = routes.getOrNull(index)?.name ?: "",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (selected) palette.onAccent
-                                else palette.secondaryText
+                                else Color.Black
                             )
                         }
                     }

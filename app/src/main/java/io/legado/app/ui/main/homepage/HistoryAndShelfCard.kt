@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.main.homepage.modules.HomepageBookCover
 import io.legado.app.ui.theme.pageSecondaryTextColor
+import io.legado.app.ui.theme.subtitleLarge
 
 @Composable
 fun HistoryAndShelfCard(
@@ -52,7 +53,7 @@ fun HistoryAndShelfCard(
             Text(
                 title,
                 modifier = if (onShelfClick != null) Modifier.clickable(onClick = onShelfClick) else Modifier,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.subtitleLarge,
                 fontWeight = FontWeight.Bold,
             )
             if (onHistoryClick != null) {
@@ -66,8 +67,8 @@ fun HistoryAndShelfCard(
             val columnWidth = (
                 maxWidth - horizontalPadding * 2f - spacing * (columns - 1).toFloat()
             ) / columns.toFloat()
-            // 推荐卡片封面在卡片内左右各有 6dp 内边距，书架封面宽度与之对齐
-            val coverWidth = (columnWidth - 12.dp).coerceAtLeast(68.dp)
+            // 推荐卡片封面在卡片内左右各有 6dp 内边距，书架封面宽度与之对齐后整体缩小 20%
+            val coverWidth = ((columnWidth - 12.dp) * 0.8f).coerceAtLeast(56.dp)
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             ) {

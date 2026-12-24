@@ -5,23 +5,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.ui.main.discovery.explore.DiscoverTagModel
+import io.legado.app.ui.main.discovery.explore.buildDiscoverTagItems
+import io.legado.app.ui.main.discovery.explore.isLoadableTag
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import splitties.init.appCtx
 
 class DiscoverBookViewModel : ViewModel() {
     var categories by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
     var allKinds by mutableStateOf<List<ExploreKind>>(emptyList())
+        private set
+    var tagModel by mutableStateOf(DiscoverTagModel(emptyList(), emptyList()))
         private set
     var selectedCategory by mutableStateOf<Pair<String, String>?>(null)
         private set
@@ -50,6 +57,7 @@ class DiscoverBookViewModel : ViewModel() {
         sourceUrl = url
         categories = emptyList()
         allKinds = emptyList()
+        tagModel = DiscoverTagModel(emptyList(), emptyList())
         selectedCategory = null
         books = emptyList()
         error = null
@@ -63,12 +71,7 @@ class DiscoverBookViewModel : ViewModel() {
                     ?: throw IllegalStateException("书源不存在")
                 val kinds = withContext(IO) { source.exploreKinds() }
                 if (version != requestVersion) return@launch
-                allKinds = kinds
-                val options = kinds
-                    .filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
-                    .filterNot { it.title.startsWith("ERROR:") }
-                    .map { it.title to it.url.orEmpty() }
-                categories = options
+                val options = applyKinds(kinds)
                 isLoading = false
                 val firstCategory = options.firstOrNull()
                 if (firstCategory == null) {
@@ -177,12 +180,7 @@ class DiscoverBookViewModel : ViewModel() {
                 withContext(IO) { source.clearExploreKindsCache() }
                 val kinds = withContext(IO) { source.exploreKinds() }
                 if (version != requestVersion) return@launch
-                allKinds = kinds
-                val options = kinds
-                    .filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
-                    .filterNot { it.title.startsWith("ERROR:") }
-                    .map { it.title to it.url.orEmpty() }
-                categories = options
+                val options = applyKinds(kinds)
                 val current = selectedCategory
                 val matched = current?.let { c -> options.firstOrNull { it.second == c.second } }
                 val target = matched ?: options.firstOrNull()
@@ -203,6 +201,21 @@ class DiscoverBookViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    private fun applyKinds(kinds: List<ExploreKind>): List<Pair<String, String>> {
+        allKinds = kinds
+        val model = buildDiscoverTagItems(
+            kinds = kinds,
+            allLabel = appCtx.getString(R.string.all),
+            otherLabel = appCtx.getString(R.string.other),
+        )
+        tagModel = model
+        val options = model.items
+            .filter { it.isLoadableTag() }
+            .map { it.text to it.url.orEmpty() }
+        categories = options
+        return options
     }
 
     fun retry() {

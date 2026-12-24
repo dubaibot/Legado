@@ -51,14 +51,14 @@ enum class PlaybackErrorAction {
  * - **不可自愈类不换线**：解码/DRM/音轨类失败换线必然复现，直接 [PlaybackErrorAction.ABORT]；
  * - **面向上层复用**：视频侧（`Exo2MediaPlayer`）与音频侧（`AudioPlayService` / `HttpReadAloudService`）
  *   共用同一裁决表，避免三处各自维护阈值与优先级（本项目已多次发生同类漂移）；
- * - 阈值预置决策：重试上限 **3** 次、冷却 **60s**（design §9.2#16，与嗅探赛马阈值一致便于统一观测）。
+ * - 阈值预置决策：自动重试上限 **2** 次、冷却 **60s**（避免影片播放失败后无界重试）。
  *
  * 注意：`PlaybackException.ERROR_CODE_*` 均为编译期常量（会被内联），因此本文件不引入 Android 运行时依赖。
  */
 object PlaybackErrorPolicy {
 
-    /** 自愈/降级动作上限（预置决策 design §9.2#16）。 */
-    const val MAX_ATTEMPTS = 3
+    /** 自愈/降级动作上限：最多自动重试 2 次。 */
+    const val MAX_ATTEMPTS = 2
 
     /** 上限耗尽后的冷却时长（预置决策 design §9.2#16）。 */
     const val COOLDOWN_MS = 60_000L

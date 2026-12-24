@@ -103,7 +103,6 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.SearchBook
-import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.WebCacheManager
@@ -114,8 +113,12 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.lib.theme.eInkGrayscale
+import io.legado.app.ui.main.discovery.explore.DISCOVER_TAG_EXPAND_THRESHOLD
 import io.legado.app.ui.main.discovery.explore.DiscoverExploreKindsController
 import io.legado.app.ui.main.discovery.explore.ExploreSettingsDialog
+import io.legado.app.ui.main.discovery.explore.buildDiscoverGroupSpecs
+import io.legado.app.ui.main.discovery.explore.buildDiscoverSettingItems
+import io.legado.app.ui.main.discovery.explore.isLoadableTag
 import io.legado.app.ui.main.homepage.PyHomepageViewModel
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageSecondaryTextColor
@@ -124,6 +127,8 @@ import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.main.homepage.HomepageImportDialog
 import io.legado.app.ui.rss.favorites.RssFavoritesActivity
 import io.legado.app.ui.widget.components.AppBookCover
+import io.legado.app.ui.widget.components.FlexWrapItemSpec
+import io.legado.app.ui.widget.components.ModernTagBar
 import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.getPrefInt
@@ -166,6 +171,17 @@ private val DiscoverLayout.verticalSpacing: Dp
         DiscoverLayout.CARDS -> 12.dp
         DiscoverLayout.GRID -> 4.dp
     }
+
+private val GridTitleLineHeight = 16.sp
+
+@Composable
+private fun DiscoverLayout.resolvedVerticalSpacing(): Dp {
+    return if (this == DiscoverLayout.GRID) {
+        with(LocalDensity.current) { GridTitleLineHeight.toDp() * 2 }
+    } else {
+        verticalSpacing
+    }
+}
 
 private fun DiscoverLayout.contentPadding(bottomPadding: Dp): PaddingValues = PaddingValues(
     start = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
@@ -220,14 +236,9 @@ fun DiscoverScreen(
     DisposableEffect(kindsController) {
         onDispose { kindsController.saveInfoMaps() }
     }
-    val settingKinds = remember(bookViewModel.allKinds, selected?.type) {
+    val settingKinds = remember(bookViewModel.tagModel, selected?.type) {
         if (selected?.type == DiscoverSourceType.BOOK) {
-            bookViewModel.allKinds.filter {
-                it.type == ExploreKind.Type.select ||
-                    it.type == ExploreKind.Type.text ||
-                    it.type == ExploreKind.Type.toggle ||
-                    (it.type == ExploreKind.Type.button && !it.action.isNullOrBlank())
-            }
+            buildDiscoverSettingItems(bookViewModel.tagModel.items).map { it.kind }
         } else {
             emptyList()
         }
@@ -314,8 +325,9 @@ fun DiscoverScreen(
                 if (loginVisible) {
                     IconButton(onClick = { selected?.let(onLoginRequested) }) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_bottom_person_e),
+                            painter = painterResource(R.drawable.ic_login_person_bold),
                             contentDescription = "登录",
+                            modifier = Modifier.size(20.dp),
                             tint = topBarColors.contentColor,
                         )
                     }
@@ -351,7 +363,7 @@ fun DiscoverScreen(
                                 openPagePicker()
                             })
                         }
-                        DropdownMenuItem(text = { Text("切换布局（当前：${layout.label}）") }, onClick = {
+                        DropdownMenuItem(text = { Text("切换布局") }, onClick = {
                             showSettingsMenu = false
                             val next = layout.next()
                             layout = next
@@ -631,7 +643,7 @@ private fun SourcePickerDialog(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
                     ) {
                         items(filteredSources, key = { it.key }) { source ->
                             val selected = source.key == currentSource?.key
@@ -706,8 +718,36 @@ private fun BookContent(
     layout: DiscoverLayout,
     onBookTapped: (SearchBook) -> Unit,
 ) {
-    val categories = viewModel.categories
+    val tagModel = viewModel.tagModel
+    val allTagItems = tagModel.items
+    val groups = remember(allTagItems) {
+        allTagItems.filter { it.isLoadableTag() }.mapNotNull { it.group }.distinct()
+    }
+    var currentGroup by remember(sourceScope) { mutableStateOf<String?>(null) }
+    val currentGroupValue = groups.firstOrNull { it == currentGroup } ?: groups.firstOrNull()
+    val tagItems = remember(allTagItems, currentGroupValue) {
+        allTagItems.filter {
+            it.isLoadableTag() && (currentGroupValue == null || it.group == currentGroupValue)
+        }
+    }
+    val groupSpecs = remember(groups, tagModel) {
+        buildDiscoverGroupSpecs(groups, tagModel.groupHeaders)
+    }
+    val tagSpecs = remember(tagItems) {
+        tagItems.map { FlexWrapItemSpec(style = it.kind.style()) }
+    }
+    var showTagPicker by remember { mutableStateOf(false) }
+    var showGroupPicker by remember { mutableStateOf(false) }
     val selectedCategory = viewModel.selectedCategory
+    val selectGroup: (String?) -> Unit = { group ->
+        currentGroup = group
+        val groupTags = allTagItems.filter { it.group == group && it.isLoadableTag() }
+        if (groupTags.none { it.url == selectedCategory?.second }) {
+            groupTags.firstOrNull()?.let { target ->
+                viewModel.selectCategory(target.text to target.url.orEmpty())
+            }
+        }
+    }
     val categoryKey = selectedCategory?.let { "book:$sourceScope:$it" }
     // 滚动状态按分类键创建：切换分类时拿到全新状态从顶部开始，避免沿用上一分类的滚动位置
     val gridState = remember(categoryKey) { LazyGridState() }
@@ -740,9 +780,26 @@ private fun BookContent(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        if (categories.isNotEmpty()) {
-            CategoryBar(categories, selectedCategory) { viewModel.selectCategory(it) }
+        if (currentGroupValue != null) {
+            ModernTagBar(
+                items = groups,
+                selectedIndex = groups.indexOf(currentGroupValue),
+                onSelect = { index -> selectGroup(groups.getOrNull(index)) },
+                onExpand = { showGroupPicker = true },
+                showExpand = groups.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
+            )
         }
+        ModernTagBar(
+            items = tagItems.map { it.text },
+            selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
+            onSelect = { index ->
+                tagItems.getOrNull(index)?.let { item ->
+                    viewModel.selectCategory(item.text to item.url.orEmpty())
+                }
+            },
+            onExpand = { showTagPicker = true },
+            showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
+        )
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
             onRefresh = { viewModel.retry() },
@@ -760,7 +817,7 @@ private fun BookContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = layout.contentPadding(bottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(layout.horizontalSpacing),
-                    verticalArrangement = Arrangement.spacedBy(layout.verticalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(layout.resolvedVerticalSpacing()),
                 ) {
                     items(viewModel.books, key = { it.bookUrl }) { book ->
                         if (layout == DiscoverLayout.LIST) {
@@ -819,7 +876,7 @@ private fun BookContent(
                                     }
                                 }
                             }
-                            Text(book.name, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                            Text(book.name, style = MaterialTheme.typography.bodySmall.copy(lineHeight = GridTitleLineHeight), maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
@@ -832,6 +889,34 @@ private fun BookContent(
             }
         }
         }
+    }
+    if (showTagPicker) {
+        AppTagGridDialog(
+            title = "选择分类",
+            options = tagItems.map { it.text },
+            selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
+            onSelect = { index ->
+                showTagPicker = false
+                tagItems.getOrNull(index)?.let { item ->
+                    viewModel.selectCategory(item.text to item.url.orEmpty())
+                }
+            },
+            onDismissRequest = { showTagPicker = false },
+            itemSpecs = tagSpecs,
+        )
+    }
+    if (showGroupPicker) {
+        AppTagGridDialog(
+            title = "选择分组",
+            options = groups,
+            selectedIndex = groups.indexOf(currentGroupValue),
+            onSelect = { index ->
+                showGroupPicker = false
+                selectGroup(groups.getOrNull(index))
+            },
+            onDismissRequest = { showGroupPicker = false },
+            itemSpecs = groupSpecs,
+        )
     }
 }
 
@@ -1001,7 +1086,7 @@ private fun RssContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = layout.contentPadding(bottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(layout.horizontalSpacing),
-                    verticalArrangement = Arrangement.spacedBy(layout.verticalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(layout.resolvedVerticalSpacing()),
                 ) {
                     items(articles, key = { "${it.origin}:${it.sort}:${it.link}" }) { article ->
                         if (layout == DiscoverLayout.LIST) {
@@ -1209,7 +1294,7 @@ private fun HomeContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = layout.contentPadding(bottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(layout.horizontalSpacing),
-                    verticalArrangement = Arrangement.spacedBy(layout.verticalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(layout.resolvedVerticalSpacing()),
                 ) {
                     items(videos, key = { it.id }) { video ->
                         if (layout == DiscoverLayout.LIST) {
@@ -1343,11 +1428,11 @@ private fun PickerChip(name: String, selected: Boolean, onClick: () -> Unit) {
                 shape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 14.4.dp, vertical = 6.dp),
     ) {
         Text(
             name.ifBlank { "全部" },
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.4.sp),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.onSurface else pageSecondaryTextColor(),
         )

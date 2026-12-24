@@ -361,7 +361,6 @@ fun BookSearchScreen(
                         LazyRow(
                             state = tabListState,
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(hotViewModel.selections) { selection ->
@@ -938,7 +937,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                                     if (!expandedNow) loadCategories(viewModel, option)
                                 }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${if (expandedNow) "▾" else "▸"} ${option.name} ($count)",
-                                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                        Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }

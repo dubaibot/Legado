@@ -5,7 +5,6 @@ plugins {
     alias libs.plugins.kotlin.parcelize
     alias libs.plugins.room
     alias libs.plugins.ksp
-    alias libs.plugins.google.services
     alias libs.plugins.chaquopy
 }
 apply from: 'download.gradle'
@@ -15,7 +14,7 @@ static def releaseTime() {
 }
 
 def name = "myreader"
-def appVersion = "3.26.120006"
+def appVersion = "3.26.120008"
 def gitCommits = 0
 try {
     def result = 'git rev-list HEAD --count'.execute().text.trim()
@@ -80,6 +79,7 @@ android {
         viewBinding = true
         compose = true
     }
+    def slimApk = project.hasProperty("slimApk")
     buildTypes {
         release {
             if (project.hasProperty("RELEASE_STORE_FILE")) {
@@ -108,13 +108,14 @@ android {
             applicationIdSuffix '.debug'
             versionNameSuffix 'debug'
             buildConfigField "boolean", "BUILD_DEBUG", "true"
-            minifyEnabled false
+            minifyEnabled slimApk
+            shrinkResources = slimApk
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'cronet-proguard-rules.pro'
         }
     }
     // 按 ABI 拆分安装包：产出 universal 通用包与 arm 精简包，减小下载体积。
-    // 仅在 release 任务启用，debug 本地构建保持单一 universal 包，避免重复打包拖慢构建。
-    def enableAbiSplits = gradle.startParameter.taskNames.any {
+    // release 任务默认启用；debug 仅在 -PslimApk=true（同时开启混淆与资源裁剪）时启用。
+    def enableAbiSplits = slimApk || gradle.startParameter.taskNames.any {
         it.toLowerCase().contains('release')
     }
     splits {
@@ -171,6 +172,10 @@ android {
     packaging {
         resources.excludes.add('META-INF/*')
         jniLibs.excludes.add('lib/*/librtmp-jni.so')
+        jniLibs.useLegacyPackaging = true
+    }
+    androidResources {
+        localeFilters.add("zh")
     }
 
     sourceSets {
@@ -356,11 +361,6 @@ dependencies {
     //noinspection GradleDependency,GradlePackageUpdate
     implementation(libs.hutool.crypto)
 
-    //firebase, 崩溃统计和性能统计
-    implementation platform(libs.firebase.bom)
-    implementation libs.firebase.analytics
-    implementation libs.firebase.perf
-
     implementation libs.glide.recyclerview
 
     //LeakCanary, 内存泄露检测
@@ -385,7 +385,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.material.icons.core)
+    // 仅保留源码实际使用的 Material 图标，替代约 37MB 的 material-icons-extended
+    implementation(files("libs/material-icons-slim.jar"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)

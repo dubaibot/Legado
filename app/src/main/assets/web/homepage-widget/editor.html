@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;padding:0;height:100%;background:#faf9fd;color:#1b1b1f;font-family:system-ui,-apple-system,sans-serif;}
+body{display:flex;flex-direction:column;overflow:hidden;}
+.tabs{display:flex;gap:6px;padding:8px 10px;background:#f0edf7;border-bottom:1px solid #ddd8e8;flex:none;}
+.tab{border:0;border-radius:16px;padding:6px 14px;font-size:13px;font-weight:600;background:transparent;color:#666;cursor:pointer;}
+.tab.active{background:#6750a4;color:#fff;}
+#editor-host{flex:1;min-height:0;overflow:hidden;}
+.cm-editor{height:100%;font-size:13px;}
+.cm-editor .cm-scroller{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.5;}
+.cm-editor.cm-focused{outline:none;}
+</style>
+</head>
+<body>
+<div class="tabs">
+  <button type="button" class="tab active" data-lang="html">HTML</button>
+  <button type="button" class="tab" data-lang="css">CSS</button>
+  <button type="button" class="tab" data-lang="js">JS</button>
+</div>
+<div id="editor-host"></div>
+<script src="../code-editor/codemirror.bundle.js"></script>
+<script>
+(function () {
+  "use strict";
+  var CM = window.CodeMirrorBundle;
+  var host = document.getElementById("editor-host");
+  function errorToAndroid(message) {
+    try { if (window.Android && window.Android.onError) window.Android.onError(String(message || "编辑器错误")); } catch (e) {}
+  }
+  if (!CM || !CM.EditorView) {
+    host.textContent = "CodeMirror 加载失败";
+    errorToAndroid("CodeMirror 加载失败");
+    return;
+  }
+  var files = { html: "", css: "", js: "" };
+  var active = "html";
+  var notifyTimer = 0;
+  var view = null;
+
+  function b64Encode(str) {
+    var bytes = new TextEncoder().encode(str);
+    var binary = "";
+    var chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+  function b64Decode(b64) {
+    var binary = atob(b64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function notify() {
+    clearTimeout(notifyTimer);
+    notifyTimer = setTimeout(function () {
+      try {
+        if (window.Android && window.Android.onChange) {
+          window.Android.onChange(b64Encode(JSON.stringify(files)));
+        }
+      } catch (e) { errorToAndroid(e && e.message ? e.message : e); }
+    }, 180);
+  }
+  function buildState(lang, doc) {
+    var exts = [
+      CM.lineNumbers(),
+      CM.history(),
+      CM.keymap.of([
+        { key: "Mod-z", run: function (v) { if (CM.undo) CM.undo(v); return true; } },
+        { key: "Mod-y", run: function (v) { if (CM.redo) CM.redo(v); return true; } },
+        { key: "Tab", run: function (v) {
+            if (v.state.selection.main.from === v.state.selection.main.to) {
+              v.dispatch(v.state.replaceSelection("  "));
+              return true;
+            }
+            return false;
+          } }
+      ].concat(Array.isArray(CM.closeBracketsKeymap) ? CM.closeBracketsKeymap : [])),
+      CM.bracketMatching(),
+      CM.closeBrackets(),
+      CM.highlightActiveLineGutter(),
+      CM.indentOnInput(),
+      CM.syntaxHighlighting(CM.defaultHighlightStyle, { fallback: true }),
+      CM.EditorView.lineWrapping,
+      CM.EditorView.updateListener.of(function (update) {
+        if (update.docChanged) {
+          files[active] = view.state.doc.toString();
+          notify();
+        }
+      })
+    ];
+    if (lang === "js" && CM.javascript) exts.push(CM.javascript());
+    return CM.EditorState.create({ doc: doc, extensions: exts });
+  }
+  function updateTabs() {
+    var tabs = document.querySelectorAll(".tab");
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle("active", tabs[i].getAttribute("data-lang") === active);
+    }
+  }
+  function openDoc(lang) {
+    if (view) files[active] = view.state.doc.toString();
+    active = lang;
+    updateTabs();
+    if (!view) {
+      view = new CM.EditorView({
+        state: buildState(lang, files[lang] || ""),
+        parent: host
+      });
+    } else {
+      view.setState(buildState(lang, files[lang] || ""));
+    }
+    try { view.focus(); } catch (e) {}
+  }
+
+  var tabs = document.querySelectorAll(".tab");
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].addEventListener("click", function () {
+      openDoc(this.getAttribute("data-lang"));
+    });
+  }
+
+  window.__HPE_setDocs = function (b64) {
+    try {
+      var parsed = JSON.parse(b64Decode(b64));
+      files = {
+        html: parsed && typeof parsed.html === "string" ? parsed.html : "",
+        css: parsed && typeof parsed.css === "string" ? parsed.css : "",
+        js: parsed && typeof parsed.js === "string" ? parsed.js : ""
+      };
+      if (view) files[active] = view.state.doc.toString();
+      openDoc(active);
+    } catch (e) { errorToAndroid(e && e.message ? e.message : e); }
+  };
+  window.__HPE_getDocs = function () {
+    if (view) files[active] = view.state.doc.toString();
+    return JSON.stringify(files);
+  };
+
+  try {
+    openDoc("html");
+    if (window.Android && window.Android.onReady) window.Android.onReady();
+  } catch (e) {
+    errorToAndroid(e && e.message ? e.message : e);
+  }
+  window.onerror = function (message) { errorToAndroid(message); return false; };
+  window.addEventListener("unhandledrejection", function (event) {
+    errorToAndroid(event && event.reason ? (event.reason.message || String(event.reason)) : "Promise 异常");
+  });
+})();
+</script>
+</body>
+</html>

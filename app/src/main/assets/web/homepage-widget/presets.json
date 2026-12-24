@@ -1,0 +1,20 @@
+[
+  {
+    "id": "shelf-cards",
+    "name": "书架卡片",
+    "description": "圆角封面网格，点击打开书籍",
+    "widgets": ["shelf"]
+  },
+  {
+    "id": "quick-circles",
+    "name": "快捷入口",
+    "description": "圆形快捷入口网格，点击打开对应源",
+    "widgets": ["quick"]
+  },
+  {
+    "id": "recommend-list",
+    "name": "推荐榜单",
+    "description": "带排名的推荐书籍列表，点击打开详情",
+    "widgets": ["recommend"]
+  }
+]

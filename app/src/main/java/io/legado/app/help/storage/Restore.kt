@@ -620,6 +620,8 @@ object Restore {
             LogUtils.d(TAG, "不满足书籍缓存恢复条件，跳过")
         }
 
+        restoreHomepageBackupItems(path, selectedSet) { progress(it) }
+
         progress("applyRestoreConfig")
         ReadBookConfig.apply {
             comicStyleSelect = appCtx.getPrefInt(PreferKey.comicStyleSelect)
@@ -1003,6 +1005,16 @@ object Restore {
             autoReadSpeed = appCtx.getPrefInt(PreferKey.autoReadSpeed, 46)
         }
 
+        restoreHomepageBackupItems(
+            path,
+            setOf(
+                HomepageBackupHelper.WIDGETS_DIR_NAME,
+                HomepageBackupHelper.PLUGINS_DIR_NAME,
+                HomepageBackupHelper.QUICK_SOURCES_FILE_NAME,
+                HomepageBackupHelper.SEARCH_HOT_FILE_NAME,
+            ),
+        ) { progress(it) }
+
         appCtx.toastOnUi(R.string.restore_success)
 
         // 应用主题和图标变更
@@ -1041,6 +1053,29 @@ object Restore {
             appCtx.toastOnUi("$fileName\n读取文件出错\n${e.localizedMessage}")
         }
         return null
+    }
+
+    private fun restoreHomepageBackupItems(
+        path: String,
+        selectedSet: Set<String>,
+        progress: (String) -> Unit,
+    ) {
+        if (HomepageBackupHelper.WIDGETS_DIR_NAME in selectedSet) {
+            progress(HomepageBackupHelper.WIDGETS_DIR_NAME)
+            HomepageBackupHelper.restoreWidgets(File(path))
+        }
+        if (HomepageBackupHelper.PLUGINS_DIR_NAME in selectedSet) {
+            progress(HomepageBackupHelper.PLUGINS_DIR_NAME)
+            HomepageBackupHelper.restorePlugins(File(path))
+        }
+        if (HomepageBackupHelper.QUICK_SOURCES_FILE_NAME in selectedSet) {
+            progress(HomepageBackupHelper.QUICK_SOURCES_FILE_NAME)
+            HomepageBackupHelper.restoreQuickSources(File(path))
+        }
+        if (HomepageBackupHelper.SEARCH_HOT_FILE_NAME in selectedSet) {
+            progress(HomepageBackupHelper.SEARCH_HOT_FILE_NAME)
+            HomepageBackupHelper.restoreSearchHot(File(path))
+        }
     }
 
     private fun restoreRuntimeSourceCaches(path: String) {

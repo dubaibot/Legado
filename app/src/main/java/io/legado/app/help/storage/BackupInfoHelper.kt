@@ -63,7 +63,7 @@ object BackupInfoHelper {
         CategoryDef(
             "源相关",
             "📗",
-            listOf("bookSource", "rssSource", "rssStar", "sourceSub", "runtimeSourceCache", "homepage")
+            listOf("bookSource", "rssSource", "rssStar", "sourceSub", "runtimeSourceCache", "homepage", "plugins")
         ),
         CategoryDef(
             "规则相关",
@@ -74,7 +74,7 @@ object BackupInfoHelper {
         CategoryDef(
             "配置相关",
             "⚙️",
-            listOf("config", "videoConfig", "readConfig", "shareConfig", "coverRule", "servers", "directLink")
+            listOf("config", "videoConfig", "readConfig", "shareConfig", "coverRule", "servers", "directLink", "search_hot")
         )
     )
 
@@ -121,7 +121,11 @@ object BackupInfoHelper {
         "backgroundImages" to "阅读背景",
         "config.xml" to "应用配置",
         "videoConfig.xml" to "视频配置",
-        "homepage.json" to "首页"
+        "homepage.json" to "首页",
+        HomepageBackupHelper.WIDGETS_DIR_NAME to "首页组件代码",
+        HomepageBackupHelper.PLUGINS_DIR_NAME to "py 插件",
+        HomepageBackupHelper.QUICK_SOURCES_FILE_NAME to "首页快捷入口",
+        HomepageBackupHelper.SEARCH_HOT_FILE_NAME to "推荐设置"
     )
 
     fun getDisplayName(fileName: String): String {
@@ -202,8 +206,16 @@ object BackupInfoHelper {
         addConfigItems(::addItem)
         addBackgroundItems(::addItem)
         addCoverGalleryItem(::addItem)
+        addHomepageBackupItems(::addItem)
 
         return BackupOverview(items, totalSize, selectedSize)
+    }
+
+    private fun addHomepageBackupItems(addItem: (String, Long) -> Unit) {
+        addItem(HomepageBackupHelper.WIDGETS_DIR_NAME, HomepageBackupHelper.widgetSize())
+        addItem(HomepageBackupHelper.PLUGINS_DIR_NAME, HomepageBackupHelper.pluginsSize())
+        addItem(HomepageBackupHelper.QUICK_SOURCES_FILE_NAME, HomepageBackupHelper.quickSourcesSize())
+        addItem(HomepageBackupHelper.SEARCH_HOT_FILE_NAME, HomepageBackupHelper.searchHotSize())
     }
 
     private fun addBookCacheItems(addItem: (String, Long) -> Unit) {
@@ -417,6 +429,10 @@ object BackupInfoHelper {
             "autoTask" -> appDb.autoTaskRuleDao.count()
             "servers" -> appDb.serverDao.count
             "homepage" -> appDb.homepageModuleDao.count + appDb.homepageCustomSetDao.count
+            "homepageWidgets" -> HomepageBackupHelper.widgetCount()
+            "pyPlugins" -> HomepageBackupHelper.pluginCount()
+            "homepageQuickSources" -> io.legado.app.ui.main.homepage.HomepageQuickSourceStore.load(appCtx).size
+            "searchHot" -> 0
             "runtimeSourceCache" -> appDb.cacheDao.getRuntimeSourceCacheCount(System.currentTimeMillis())
             else -> 0
         }

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: content: http: https:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>html,body{margin:0;padding:0;background:transparent;-webkit-tap-highlight-color:transparent;}body{overflow:hidden;}#hp-root{width:100%;box-sizing:border-box;}#hp-root *{box-sizing:border-box;}</style>
+<style id="hp-user-css"></style>
+<script>__HP_BOOT_SCRIPT__</script>
+<script>
+(function () {
+  "use strict";
+  var boot = window.__HP_BOOT__ || {};
+  var bridge = window.Android || null;
+  var context = boot.context || {};
+  var listeners = { data: [], theme: [], error: [] };
+  var lastHeight = 0;
+  var heightTimer = 0;
+  var resizeObserver = null;
+
+  function clone(value) {
+    if (value === undefined || value === null) return null;
+    try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+  }
+
+  function emit(type, payload) {
+    var list = listeners[type] || [];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](clone(payload)); } catch (e) { reportError(e); }
+    }
+  }
+
+  function reportError(error) {
+    var message = error && error.message ? error.message : String(error || "未知错误");
+    var stack = error && error.stack ? String(error.stack) : "";
+    var info = { message: message, stack: stack };
+    emit("error", info);
+    try { if (bridge && bridge.log) bridge.log("error", message); } catch (e) {}
+  }
+  window.__HP_REPORT_ERROR__ = reportError;
+
+  function updateHeight(value) {
+    var height = Number(value);
+    if (!isFinite(height)) return false;
+    height = Math.max(0, Math.min(20000, Math.round(height)));
+    if (Math.abs(height - lastHeight) <= 1 && height !== 0) return true;
+    lastHeight = height;
+    try { if (bridge && bridge.updateHeight) bridge.updateHeight(String(height)); } catch (e) {}
+    return true;
+  }
+
+  function measure() {
+    var root = document.getElementById("hp-root");
+    if (!root) return;
+    var height = Math.max(
+      root.getBoundingClientRect().height,
+      root.scrollHeight,
+      root.offsetHeight
+    );
+    updateHeight(Math.ceil(height));
+  }
+
+  function scheduleMeasure() {
+    clearTimeout(heightTimer);
+    heightTimer = setTimeout(measure, 100);
+  }
+
+  function callBridge(name, args) {
+    try {
+      if (!bridge || typeof bridge[name] !== "function") return false;
+      var result = bridge[name].apply(bridge, args || []);
+      return result !== false;
+    } catch (e) {
+      reportError(e);
+      return false;
+    }
+  }
+
+  var api = {
+    getContext: function () { return clone(context) || {}; },
+    on: function (event, callback) {
+      if (!listeners[event] || typeof callback !== "function") return function () {};
+      listeners[event].push(callback);
+      return function () {
+        var index = listeners[event].indexOf(callback);
+        if (index >= 0) listeners[event].splice(index, 1);
+      };
+    },
+    setHeight: function (height) { return updateHeight(height); },
+    openBook: function (book) { return callBridge("openBook", [JSON.stringify(book || {})]); },
+    openSource: function (type, key) { return callBridge("openSource", [String(type || ""), String(key || "")]); },
+    openShelf: function () { return callBridge("openShelf", []); },
+    openHistory: function () { return callBridge("openHistory", []); },
+    refresh: function () { return callBridge("refresh", []); },
+    toast: function (message) { return callBridge("toast", [String(message || "")]); },
+    openLink: function (url) { return callBridge("openLink", [String(url || "")]); }
+  };
+  window.__HP = api;
+
+  window.__HP_update = function (next) {
+    if (!next || typeof next !== "object") return;
+    context = next;
+    emit("data", context);
+    emit("theme", context.theme || {});
+    scheduleMeasure();
+  };
+
+  window.__HP_apply = function (css, html) {
+    var styleEl = document.getElementById("hp-user-css");
+    if (styleEl) styleEl.textContent = css || "";
+    var root = document.getElementById("hp-root");
+    if (root) root.innerHTML = html || "";
+    scheduleMeasure();
+  };
+
+  window.onerror = function (message, source, line, column, error) {
+    reportError(error || { message: message + " (" + line + ":" + column + ")" });
+    return false;
+  };
+  window.addEventListener("unhandledrejection", function (event) {
+    reportError(event ? event.reason : "未处理的 Promise 异常");
+  });
+  window.addEventListener("load", scheduleMeasure);
+  document.addEventListener("load", scheduleMeasure, true);
+  document.addEventListener("error", scheduleMeasure, true);
+  document.addEventListener("click", function (event) {
+    var node = event.target;
+    if (!node || node.tagName !== "A") return;
+    var href = node.getAttribute("href") || "";
+    if (!href) return;
+    event.preventDefault();
+    api.openLink(href);
+  }, false);
+
+  try {
+    window.__HP_apply(boot.css || "", boot.html || "");
+    if (boot.js) {
+      var scriptEl = document.createElement("script");
+      scriptEl.textContent = boot.js;
+      document.head.appendChild(scriptEl);
+    }
+  } catch (e) {
+    reportError(e);
+  }
+  scheduleMeasure();
+
+  var rootEl = document.getElementById("hp-root");
+  if (window.ResizeObserver) {
+    resizeObserver = new ResizeObserver(scheduleMeasure);
+    if (rootEl) resizeObserver.observe(rootEl);
+    if (document.body) resizeObserver.observe(document.body);
+  }
+})();
+</script>
+</head>
+<body>
+<div id="hp-root"></div>
+</body>
+</html>
