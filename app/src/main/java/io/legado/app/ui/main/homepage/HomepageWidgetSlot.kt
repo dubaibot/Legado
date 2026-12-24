@@ -38,7 +38,6 @@ fun showHomepageWidgetGuide(context: Context) {
             title = "首页组件说明文档",
             content = content,
             mode = TextDialog.Mode.MD,
-            helpDocName = "homepageWidgetGuide",
         ),
     )
 }

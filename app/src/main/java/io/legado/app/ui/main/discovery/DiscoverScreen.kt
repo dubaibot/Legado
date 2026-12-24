@@ -783,7 +783,7 @@ private fun BookContent(
                 onSelect = { index -> selectGroup(groups.getOrNull(index)) },
                 onExpand = { showGroupPicker = true },
                 showExpand = groups.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
-                verticalPadding = 2.dp,
+                verticalPadding = 1.dp,
             )
         }
         ModernTagBar(
@@ -796,7 +796,7 @@ private fun BookContent(
             },
             onExpand = { showTagPicker = true },
             showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
-            verticalPadding = 1.dp,
+            verticalPadding = 0.5.dp,
         )
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
@@ -1419,7 +1419,7 @@ private fun PickerChip(name: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
             .border(
                 1.dp,
                 if (selected) MaterialTheme.colorScheme.primary
@@ -1433,7 +1433,7 @@ private fun PickerChip(name: String, selected: Boolean, onClick: () -> Unit) {
             name.ifBlank { "全部" },
             style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.4.sp),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else pageSecondaryTextColor(),
+            color = if (selected) Color.White else pageSecondaryTextColor(),
         )
     }
 }

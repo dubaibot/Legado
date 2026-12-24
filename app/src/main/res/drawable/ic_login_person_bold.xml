@@ -10,7 +10,7 @@
         android:strokeColor="#2f45a6"
         android:strokeWidth="2.6" />
     <path
-        android:pathData="M6,21V17.5A3.5,3.5 0 0 1,9.5 14H14.5A3.5,3.5 0 0 1,18 17.5V21"
+        android:pathData="M5,21V17.5A4.5,4.5 0 0 1,9.5 13H14.5A4.5,4.5 0 0 1,19 17.5V21"
         android:fillColor="@android:color/transparent"
         android:strokeColor="#2f45a6"
         android:strokeLineCap="round"

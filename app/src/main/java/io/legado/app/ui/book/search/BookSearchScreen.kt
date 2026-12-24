@@ -888,7 +888,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     groups.forEach { group ->
                         SearchPill(selectedGroup == group, group) {
