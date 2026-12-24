@@ -41,6 +41,7 @@ import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ActivityRssReadBinding
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.webView.WebJsExtensions
+import io.legado.app.help.webView.WebViewJsDialogHelper
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.okHttpClient
@@ -716,6 +717,18 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         /* 覆盖window.close() */
         override fun onCloseWindow(window: WebView?) {
             finish()
+        }
+
+        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+            return WebViewJsDialogHelper.alert(view, null, message.orEmpty(), result)
+        }
+
+        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean {
+            return WebViewJsDialogHelper.confirm(view, null, message.orEmpty(), result)
+        }
+
+        override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult): Boolean {
+            return WebViewJsDialogHelper.prompt(view, null, message.orEmpty(), defaultValue, result)
         }
 
         /* 监听网页日志 */

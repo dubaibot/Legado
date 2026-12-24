@@ -641,7 +641,9 @@ fun AppManagementMoreActionButton(
                         Color(0xFF1E1E1E)
                     } else {
                         Color.White
-                    }
+                    },
+                    menuFontSize = 14.sp,
+                    menuFontWeight = FontWeight.Normal
                 )
             }
         },

@@ -2,6 +2,7 @@ package io.legado.app.ui.file
 
 import android.app.Application
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.MutableLiveData
 import io.legado.app.base.BaseViewModel
@@ -41,10 +42,15 @@ class HandleFileViewModel(application: Application) : BaseViewModel(application)
                 else -> GSON.toJson(data).toByteArray()
             }
             return@execute if (uri.isContentScheme()) {
-                val doc = DocumentFile.fromTreeUri(context, uri)!!
+                val doc = DocumentFile.fromTreeUri(context, uri)
+                    ?: throw IllegalStateException("无法访问所选导出目录")
                 doc.findFile(fileName)?.delete()
-                val newDoc = doc.createFile("", fileName)
-                newDoc!!.writeBytes(context, bytes)
+                val ext = fileName.substringAfterLast('.', "").lowercase()
+                val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                    ?: "application/octet-stream"
+                val newDoc = doc.createFile(mimeType, fileName)
+                    ?: throw IllegalStateException("导出文件创建失败，请更换目录重试")
+                newDoc.writeBytes(context, bytes)
                 newDoc.uri
             } else {
                 val file = File(uri.path ?: uri.toString())

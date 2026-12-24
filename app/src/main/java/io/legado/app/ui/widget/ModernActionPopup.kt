@@ -50,9 +50,11 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.UiCorner
@@ -129,7 +131,9 @@ object ModernActionPopup {
         previousPopup: Handle? = null,
         maxHeightRatio: Float = 0.62f,
         bottomGapDp: Int = 8,
-        surfaceColor: Color? = null
+        surfaceColor: Color? = null,
+        menuFontSize: TextUnit? = null,
+        menuFontWeight: FontWeight? = null
     ): Handle? {
         if (actions.isEmpty()) return previousPopup
         val host = anchor.rootView as? ViewGroup
@@ -189,7 +193,9 @@ object ModernActionPopup {
                 actions = actions,
                 visible = visibleState.value,
                 onDismiss = handle::dismiss,
-                surfaceColor = surfaceColor
+                surfaceColor = surfaceColor,
+                menuFontSize = menuFontSize,
+                menuFontWeight = menuFontWeight
             )
         }
         host.addView(
@@ -255,7 +261,9 @@ object ModernActionPopup {
         previousPopup: Handle? = null,
         maxHeightRatio: Float = 0.62f,
         bottomGapDp: Int = 8,
-        surfaceColor: Color? = null
+        surfaceColor: Color? = null,
+        menuFontSize: TextUnit? = null,
+        menuFontWeight: FontWeight? = null
     ): Handle? {
         if (actions.isEmpty()) return previousPopup
         val host = (context as? android.app.Activity)
@@ -316,7 +324,9 @@ object ModernActionPopup {
                 actions = actions,
                 visible = visibleState.value,
                 onDismiss = handle::dismiss,
-                surfaceColor = surfaceColor
+                surfaceColor = surfaceColor,
+                menuFontSize = menuFontSize,
+                menuFontWeight = menuFontWeight
             )
         }
         host.addView(
@@ -425,7 +435,9 @@ object ModernActionPopup {
         actions: List<Action>,
         visible: Boolean,
         onDismiss: () -> Unit,
-        surfaceColor: Color? = null
+        surfaceColor: Color? = null,
+        menuFontSize: TextUnit? = null,
+        menuFontWeight: FontWeight? = null
     ) {
         val baseStyle = rememberAppDialogStyle()
         val style = if (surfaceColor != null) {
@@ -536,7 +548,9 @@ object ModernActionPopup {
                                 leadingIconName = action.iconName,
                                 leadingIcon = action.icon,
                                 leadingIconRes = action.iconRes,
-                                textAlign = TextAlign.Start
+                                textAlign = TextAlign.Start,
+                                fontSize = menuFontSize,
+                                fontWeight = menuFontWeight
                             )
                         }
                     }

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -622,7 +623,9 @@ fun LegadoMiuixChoiceRow(
     textAlign: TextAlign = TextAlign.Center,
     leadingIcon: ImageVector? = null,
     leadingIconRes: Int? = null,
-    tint: Color? = null
+    tint: Color? = null,
+    fontSize: TextUnit? = null,
+    fontWeight: FontWeight? = null
 ) {
     val actionRadius = palette.actionRadius ?: LocalContext.current.composeActionRadius()
     val contentAlpha = if (enabled) 1f else 0.42f
@@ -688,8 +691,8 @@ fun LegadoMiuixChoiceRow(
                     color = effectiveColor,
                     textAlign = textAlign,
                     modifier = Modifier.fillMaxWidth(),
-                    fontSize = if (compact) 13.sp else 14.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = fontSize ?: if (compact) 13.sp else 14.sp,
+                    fontWeight = fontWeight ?: if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

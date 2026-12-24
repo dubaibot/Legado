@@ -61,7 +61,13 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.video.SourceType
+import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.help.DefaultData
+import io.legado.app.help.DirectLinkUpload
+import io.legado.app.lib.dialogs.alert
+import io.legado.app.utils.StringUtils
+import io.legado.app.utils.isAbsUrl
+import io.legado.app.utils.sendToClip
 import io.legado.app.help.python.PyLoader
 import io.legado.app.model.CheckSource
 import io.legado.app.ui.book.source.check.CheckSourceActivity
@@ -176,9 +182,38 @@ class SourceManageActivity : BaseComposeActivity() {
             }
         }
     }
+    private var lastExportIsRss: Boolean = false
+
     private val exportResult = registerForActivityResult(HandleFileContract()) {
-        if (it.uri != null) {
-            Toast.makeText(this, getString(R.string.export_success), Toast.LENGTH_SHORT).show()
+        it.uri?.let { uri ->
+            alert(R.string.export_success) {
+                val url = uri.toString()
+                if (url.isAbsUrl()) {
+                    setMessage(DirectLinkUpload.getSummary())
+                    val time = System.currentTimeMillis()
+                    shibboleth {
+                        val shibbolethType = if (lastExportIsRss) StringUtils.RSS_SOURCE else StringUtils.BOOK_SOURCE
+                        val shibbolethUrl = StringUtils.toShibboleth(url, shibbolethType, time)
+                        alert(R.string.shibboleth) {
+                            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
+                                editView.setText(shibbolethUrl)
+                            }
+                            customView { alertBinding.root }
+                            okButton {
+                                sendToClip(shibbolethUrl)
+                            }
+                        }
+                    }
+                }
+                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
+                    editView.hint = getString(R.string.path)
+                    editView.setText(url)
+                }
+                customView { alertBinding.root }
+                okButton {
+                    sendToClip(url)
+                }
+            }
         }
     }
 
@@ -504,6 +539,7 @@ class SourceManageActivity : BaseComposeActivity() {
                     require(!(bookUrls.isNotEmpty() && rssUrls.isNotEmpty())) { "请分别选择书源或订阅源导出" }
                     when {
                         bookUrls.isNotEmpty() -> {
+                            lastExportIsRss = false
                             val sources = bookUrls.mapNotNull { appDb.bookSourceDao.getBookSource(it) }
                             val name = if (sources.size == 1) {
                                 "bookSource_${sources.first().bookSourceName.normalizeFileName()}.json"
@@ -516,6 +552,7 @@ class SourceManageActivity : BaseComposeActivity() {
                             file to name
                         }
                         rssUrls.isNotEmpty() -> {
+                            lastExportIsRss = true
                             val sources = rssUrls.mapNotNull { appDb.rssSourceDao.getByKey(it) }
                             val name = if (sources.size == 1) {
                                 "rssSource_${sources.first().sourceName.normalizeFileName()}.json"
@@ -988,18 +1025,18 @@ class SourceManageActivity : BaseComposeActivity() {
                                             )
                                         }
                                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                            DropdownMenuItem(text = { Text("置顶") }, onClick = {
+                                            DropdownMenuItem(text = { Text("置顶", style = MaterialTheme.typography.bodyMedium) }, onClick = {
                                                 menuExpanded = false
                                                 sortMode = "manual"
                                                 moveRow(row.tab(), row.key, true)
                                             })
-                                            DropdownMenuItem(text = { Text("置底") }, onClick = {
+                                            DropdownMenuItem(text = { Text("置底", style = MaterialTheme.typography.bodyMedium) }, onClick = {
                                                 menuExpanded = false
                                                 sortMode = "manual"
                                                 moveRow(row.tab(), row.key, false)
                                             })
                                             if (row.bookUrl != null || row.rssUrl != null) {
-                                                DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                                DropdownMenuItem(text = { Text("删除", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }, onClick = {
                                                     menuExpanded = false
                                                     deletion = listOf(row)
                                                 })

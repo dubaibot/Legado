@@ -1,7 +1,11 @@
 package io.legado.app.help.webView
 
 import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.data.entities.BaseSource
@@ -415,6 +419,100 @@ class WebJsExtensions(
                 window.$nameBasic.onCloseRequested();
             };
             })();""".trimIndent()
+        }
+    }
+}
+
+/**
+ * WebView 原生 JS 弹窗桥接辅助：Android WebView 默认的 WebChromeClient 不处理
+ * onJsAlert / onJsConfirm / onJsPrompt，会直接返回 false（confirm 静默当取消），
+ * 导致 startHtml 启动页里的「退出登录确认」「正则提示确认」等弹窗点击不显示。
+ */
+object WebViewJsDialogHelper {
+
+    fun alert(view: WebView?, title: String?, message: String, result: JsResult): Boolean {
+        val context = view?.context ?: run {
+            runCatching { result.cancel() }
+            return false
+        }
+        return showDialog(context, title, message, null, isConfirm = false, onDone = { value ->
+            if (value != null) result.confirm() else result.cancel()
+        })
+    }
+
+    fun confirm(view: WebView?, title: String?, message: String, result: JsResult): Boolean {
+        val context = view?.context ?: run {
+            runCatching { result.cancel() }
+            return false
+        }
+        return showDialog(context, title, message, null, isConfirm = true, onDone = { value ->
+            if (value != null) result.confirm() else result.cancel()
+        })
+    }
+
+    fun prompt(view: WebView?, title: String?, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
+        val context = view?.context ?: run {
+            runCatching { result.cancel() }
+            return false
+        }
+        return showDialog(context, title, message, defaultValue, isConfirm = true, onDone = { value ->
+            if (value != null) result.confirm(value) else result.cancel()
+        })
+    }
+
+    private fun showDialog(
+        context: android.content.Context,
+        title: String?,
+        message: String,
+        defaultValue: String?,
+        isConfirm: Boolean,
+        onDone: (String?) -> Unit,
+    ): Boolean {
+        var finished = false
+        val finishOnce: (String?) -> Unit = { value ->
+            if (!finished) {
+                finished = true
+                runCatching { onDone(value) }
+            }
+        }
+        return try {
+            val builder = androidx.appcompat.app.AlertDialog.Builder(context)
+            if (!title.isNullOrBlank()) builder.setTitle(title)
+            builder.setMessage(message)
+            var input: EditText? = null
+            if (defaultValue != null) {
+                val edit = EditText(context).apply { setText(defaultValue) }
+                input = edit
+                val container = FrameLayout(context).apply {
+                    val h = (20 * context.resources.displayMetrics.density).toInt()
+                    val v = (4 * context.resources.displayMetrics.density).toInt()
+                    setPadding(h, v, h, 0)
+                    addView(edit)
+                }
+                builder.setView(container)
+            }
+            if (isConfirm) {
+                builder.setPositiveButton("确定") { dialog, _ ->
+                    finishOnce(input?.text?.toString() ?: "")
+                    dialog.dismiss()
+                }.setNegativeButton("取消") { dialog, _ ->
+                    finishOnce(null)
+                    dialog.dismiss()
+                }
+            } else {
+                builder.setPositiveButton("确定") { dialog, _ ->
+                    finishOnce("")
+                    dialog.dismiss()
+                }
+            }
+            val dialog = builder.create()
+            dialog.setOnCancelListener { finishOnce(null) }
+            dialog.setOnDismissListener { finishOnce(null) }
+            dialog.show()
+            true
+        } catch (_: Exception) {
+            finishOnce(null)
+            false
         }
     }
 }

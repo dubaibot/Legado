@@ -3,7 +3,9 @@ package io.legado.app.ui.main.discovery
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -132,7 +134,13 @@ import io.legado.app.ui.widget.components.ModernTagBar
 import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.isTrue
+import io.legado.app.utils.openUrl
 import io.legado.app.utils.putPrefInt
+import io.legado.app.help.webView.WebViewJsDialogHelper
+import io.legado.app.ui.association.OnLineImportActivity
+import com.script.rhino.runScriptWithContext
+import kotlin.coroutines.EmptyCoroutineContext
 import io.legado.app.utils.splitNotBlank
 import splitties.init.appCtx
 import kotlinx.coroutines.flow.collect
@@ -1502,17 +1510,71 @@ private fun RssStartHtmlContent(
                         userAgent?.let { settings.userAgentString = it }
                         settings.cacheMode = if (source.cacheFirst) WebSettings.LOAD_CACHE_ELSE_NETWORK else WebSettings.LOAD_DEFAULT
                         addJavascriptInterface(WebCacheManager, nameCache)
+                        val activity = findActivity(viewContext) as? androidx.appcompat.app.AppCompatActivity
+                        val bridge = WebJsExtensions(source, activity, this)
                         webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                                handleUrlLoading(request.url)
+
+                            @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+                            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                                handleUrlLoading(Uri.parse(url))
+
+                            private fun handleUrlLoading(url: Uri): Boolean {
+                                val overrideJs = source.shouldOverrideUrlLoading
+                                if (!overrideJs.isNullOrBlank()) {
+                                    val ruleResult = runCatching {
+                                        runScriptWithContext(EmptyCoroutineContext) {
+                                            source.evalJS(overrideJs) {
+                                                put("java", bridge)
+                                                put("url", url.toString())
+                                            }.toString()
+                                        }
+                                    }.getOrNull()
+                                    if (ruleResult.isTrue()) return true
+                                }
+                                return when (url.scheme?.lowercase()) {
+                                    "http", "https" -> false
+                                    "legado", "yuedu" -> {
+                                        runCatching {
+                                            viewContext.startActivity(
+                                                Intent(viewContext, OnLineImportActivity::class.java).apply { data = url }
+                                            )
+                                        }
+                                        true
+                                    }
+                                    else -> {
+                                        runCatching {
+                                            androidx.appcompat.app.AlertDialog.Builder(viewContext)
+                                                .setMessage(R.string.jump_to_another_app)
+                                                .setPositiveButton(R.string.confirm) { _, _ ->
+                                                    runCatching { viewContext.openUrl(url) }
+                                                }
+                                                .setNegativeButton("取消", null)
+                                                .show()
+                                        }
+                                        true
+                                    }
+                                }
+                            }
+
                             override fun onPageFinished(view: WebView, url: String?) {
                                 source.injectJs?.takeIf { it.isNotBlank() }?.let { view.evaluateJavascript(it, null) }
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
                             override fun onCloseWindow(window: WebView?) = closePage()
+
+                            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean =
+                                WebViewJsDialogHelper.alert(view, source.sourceName, message.orEmpty(), result)
+
+                            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult): Boolean =
+                                WebViewJsDialogHelper.confirm(view, source.sourceName, message.orEmpty(), result)
+
+                            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult): Boolean =
+                                WebViewJsDialogHelper.prompt(view, source.sourceName, message.orEmpty(), defaultValue, result)
                         }
                         addJavascriptInterface(BasicRssBridge(this, closePage), nameBasic)
-                        val activity = findActivity(viewContext) as? androidx.appcompat.app.AppCompatActivity
-                        val bridge = WebJsExtensions(source, activity, this)
                         addJavascriptInterface(bridge, nameJava)
                         addJavascriptInterface(source, nameSource)
                         val view = this
