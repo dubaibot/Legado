@@ -23,6 +23,7 @@ import io.legado.app.model.ReadBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.main.explore.ExploreAdapter
 import io.legado.app.ui.login.SourceLoginJsExtensions
+import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.utils.InfoMap
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.stackTraceStr
@@ -100,9 +101,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
     private val infoMap: InfoMap by lazy {
         val u = sourceUrl ?: ""
-        ExploreAdapter.exploreInfoMapList[u] ?: InfoMap(u).also {
-            ExploreAdapter.exploreInfoMapList.put(u, it)
-        }
+        obtainExploreInfoMap(u)
     }
 
     private val jsExtensions by lazy {

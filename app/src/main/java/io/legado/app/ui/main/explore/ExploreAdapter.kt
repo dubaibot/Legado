@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
-import androidx.collection.LruCache
 import androidx.core.view.isGone
 import io.legado.app.R
 import io.legado.app.base.adapter.ItemViewHolder
@@ -17,7 +16,6 @@ import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.login.SourceLoginActivity
-import io.legado.app.utils.InfoMap
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.gone
 import io.legado.app.utils.startActivity
@@ -30,10 +28,6 @@ class ExploreAdapter(
     val callBack: CallBack,
     private val headerGone: Boolean = false
 ) : RecyclerAdapter<BookSourcePart, ItemFindBookBinding>(context) {
-    companion object {
-        val exploreInfoMapList = LruCache<String, InfoMap>(99)
-    }
-
     private val renderer = ExploreKindRenderer(
         context, callBack.scope,
         object : ExploreKindRenderer.Callback {

@@ -52,7 +52,7 @@ fun HistoryAndShelfCard(
             Text(
                 title,
                 modifier = if (onShelfClick != null) Modifier.clickable(onClick = onShelfClick) else Modifier,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
             if (onHistoryClick != null) {

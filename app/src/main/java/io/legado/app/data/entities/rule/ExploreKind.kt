@@ -37,6 +37,9 @@ data class ExploreKind(
                     && other.url == url
                     && other.action == action
                     && other.default == default
+                    && other.viewName == viewName
+                    && other.style == style
+                    && (other.chars?.contentEquals(chars) ?: (chars == null))
         }
         return false
     }
@@ -46,6 +49,9 @@ data class ExploreKind(
         result = 31 * result + (url?.hashCode() ?: 0)
         result = 31 * result + (action?.hashCode() ?: 0)
         result = 31 * result + (default?.hashCode() ?: 0)
+        result = 31 * result + (viewName?.hashCode() ?: 0)
+        result = 31 * result + (style?.hashCode() ?: 0)
+        result = 31 * result + (chars?.contentHashCode() ?: 0)
         return result
     }
 

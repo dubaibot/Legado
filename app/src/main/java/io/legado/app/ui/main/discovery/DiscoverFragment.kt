@@ -168,6 +168,7 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                                 sourceKey = source?.let {
                                     if (it.type == DiscoverSourceType.HOME) it.key else it.id
                                 },
+                                requestFocusOnStart = true,
                             )
                         },
                         onSettingsRequested = {

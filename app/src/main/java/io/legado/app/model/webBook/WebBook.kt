@@ -12,7 +12,7 @@ import io.legado.app.help.book.addType
 import io.legado.app.help.book.removeAllBookType
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.http.StrResponse
-import io.legado.app.ui.main.explore.ExploreAdapter.Companion.exploreInfoMapList
+import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.help.source.getBookType
 import io.legado.app.model.Debug
 import io.legado.app.model.analyzeRule.AnalyzeRule
@@ -196,7 +196,7 @@ object WebBook {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "发现")
         val ruleData = RuleData()
         val sourceUrl = bookSource.bookSourceUrl
-        val exploreInfoMap = exploreInfoMapList[sourceUrl]
+        val exploreInfoMap = obtainExploreInfoMap(sourceUrl)
         val analyzeUrl = AnalyzeUrl(
             mUrl = url,
             page = page,

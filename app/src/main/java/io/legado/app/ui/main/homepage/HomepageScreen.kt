@@ -3,12 +3,15 @@ package io.legado.app.ui.main.homepage
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.widget.Toast
+import android.net.Uri
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
 import io.legado.app.help.source.SourceHelp
+import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.GSON
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
@@ -37,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,8 +54,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RssFeed
@@ -86,6 +88,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -172,6 +176,8 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.http.okHttpClient
 import okhttp3.Request
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
 
 /**
  * 首页主屏幕 Composable
@@ -384,6 +390,7 @@ private fun HomepageHomeContent(
     var showHotSettingsDialog by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var openQuickSourceEditor by remember { mutableStateOf(false) }
     var importedNotice by remember { mutableStateOf<ImportedSourceNotice?>(null) }
     var importedNoticeVersion by remember { mutableStateOf(0) }
     LaunchedEffect(importedNoticeVersion) {
@@ -393,9 +400,7 @@ private fun HomepageHomeContent(
         }
     }
 
-    val recommendColumns = HomepageWidgetStore.parseStyle(
-        HomepageWidgetStore.template(context, "recommend"),
-    ).columns?.coerceIn(1, 4) ?: 2
+    val recommendColumns = 3
     Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
@@ -417,8 +422,6 @@ private fun HomepageHomeContent(
                     modifier = Modifier
                         .padding(start = 8.dp)
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .background(topBarColors.contentColor.copy(alpha = 0.16f))
                         .clickable {
                             isNight = !AppConfig.isNightTheme
                             AppConfig.isNightTheme = isNight
@@ -427,7 +430,7 @@ private fun HomepageHomeContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isNight) Icons.Default.DarkMode else Icons.Default.LightMode,
+                        painter = painterResource(if (isNight) R.drawable.ic_daytime else R.drawable.ic_moon),
                         contentDescription = if (isNight) "切换到日间" else "切换到夜间",
                         tint = topBarColors.contentColor,
                         modifier = Modifier.size(22.dp),
@@ -499,6 +502,13 @@ private fun HomepageHomeContent(
                             },
                         )
                         DropdownMenuItem(
+                            text = { Text("添加快捷入口") },
+                            onClick = {
+                                showMoreMenu = false
+                                openQuickSourceEditor = true
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("日志") },
                             onClick = {
                                 showMoreMenu = false
@@ -530,13 +540,15 @@ private fun HomepageHomeContent(
                         onShelfClick = onEnterShelf,
                         onHistoryClick = onOpenReadRecord,
                         recommendColumns = recommendColumns,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                     )
 
                     "quick" -> HomepageQuickEntries(
                         onOpenQuickSource = onOpenQuickSource,
                         columns = (style.columns ?: 5).coerceIn(1, 5),
                         title = style.title,
+                        openEditor = openQuickSourceEditor,
+                        onEditorOpened = { openQuickSourceEditor = false },
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
 
@@ -545,7 +557,7 @@ private fun HomepageHomeContent(
                         onBookClick = onBookClick,
                         onSettings = { showHotSettingsDialog = true },
                         title = style.title ?: "推荐",
-                        columns = (style.columns ?: 2).coerceIn(1, 4),
+                        columns = 3,
                     )
                 }
             }
@@ -648,28 +660,31 @@ private fun HomepageHotRecommendSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             HomepageLinkAction(text = "设置", onClick = onSettings)
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        val tabListState = rememberLazyListState()
+        val activeIndex = hotViewModel.selections.indexOf(hotViewModel.activeSelection)
+        LaunchedEffect(activeIndex) {
+            if (activeIndex >= 0) tabListState.animateScrollToItem(activeIndex)
+        }
+        LazyRow(
+            state = tabListState,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                hotViewModel.selections.forEach { selection ->
-                    val sourceName = hotViewModel.selectionSourceName(selection)
-                    val pillTitle = if (hotViewModel.isExtraSelection(selection) ||
-                        hotViewModel.selections.count { it.title == selection.title } > 1
-                    ) {
-                        "$sourceName · ${selection.title}"
-                    } else {
-                        selection.title
-                    }
-                    SearchPill(hotViewModel.activeSelection == selection, pillTitle) {
-                        hotViewModel.selectAddress(selection)
-                    }
+            items(hotViewModel.selections) { selection ->
+                val sourceName = hotViewModel.selectionSourceName(selection)
+                val pillTitle = if (hotViewModel.isExtraSelection(selection) ||
+                    hotViewModel.selections.count { it.title == selection.title } > 1
+                ) {
+                    "$sourceName · ${selection.title}"
+                } else {
+                    selection.title
+                }
+                SearchPill(hotViewModel.activeSelection == selection, pillTitle) {
+                    hotViewModel.selectAddress(selection)
                 }
             }
         }
@@ -709,12 +724,11 @@ private fun HomepageHotRecommendSection(
                 )
             } else if (activeExtra) {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    extraList.chunked(columns).forEachIndexed { rowIndex, row ->
+                    extraList.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEachIndexed { colIndex, card ->
-                                val rank = rowIndex * columns + colIndex + 1
+                            row.forEach { card ->
                                 Box(Modifier.weight(1f)) {
-                                    HotExtraCardView(card, rank, onClick = {})
+                                    HotExtraCardView(card, onClick = {})
                                 }
                             }
                             repeat(columns - row.size) {
@@ -725,12 +739,11 @@ private fun HomepageHotRecommendSection(
                 }
             } else {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    bookList.chunked(columns).forEachIndexed { rowIndex, row ->
+                    bookList.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEachIndexed { colIndex, card ->
-                                val rank = rowIndex * columns + colIndex + 1
+                            row.forEach { card ->
                                 Box(Modifier.weight(1f)) {
-                                    HotBookCard(card, rank, onClick = { onBookClick(card.book) })
+                                    HotBookCard(card, onClick = { onBookClick(card.book) })
                                 }
                             }
                             repeat(columns - row.size) {
@@ -747,12 +760,14 @@ private fun HomepageHotRecommendSection(
 /**
  * 快捷入口组件：用户从书源/订阅源/py源中勾选的源，以卡片显示，点击直接打开该源
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalGlideComposeApi::class)
 @Composable
 private fun HomepageQuickEntries(
     onOpenQuickSource: (type: String, key: String) -> Unit,
     columns: Int,
     title: String?,
+    openEditor: Boolean = false,
+    onEditorOpened: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -761,6 +776,24 @@ private fun HomepageQuickEntries(
     }
     var showSelectDialog by remember { mutableStateOf(false) }
     var showAllDialog by remember { mutableStateOf(false) }
+    var imageTarget by remember { mutableStateOf<HomepageQuickSourceStore.QuickSource?>(null) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val target = imageTarget ?: return@rememberLauncherForActivityResult
+        val updated = quickSources.map {
+            if (HomepageQuickSourceStore.identity(it) == HomepageQuickSourceStore.identity(target)) {
+                it.copy(iconUri = uri?.toString())
+            } else it
+        }
+        quickSources = updated
+        HomepageQuickSourceStore.save(context, updated)
+        imageTarget = null
+    }
+    LaunchedEffect(openEditor) {
+        if (openEditor) {
+            showSelectDialog = true
+            onEditorOpened()
+        }
+    }
     val perRow = columns.coerceIn(1, 5)
     val hasOverflow = quickSources.size > perRow * 2
     val totalCells = if (hasOverflow) perRow * 2 else quickSources.size
@@ -798,9 +831,13 @@ private fun HomepageQuickEntries(
                                             else -> Icons.Default.ViewModule
                                         },
                                         label = source.name,
+                                        imageUri = source.iconUri,
                                         modifier = Modifier.weight(1f).combinedClickable(
                                             onClick = { onOpenQuickSource(source.type, source.key) },
-                                            onLongClick = { showSelectDialog = true },
+                                            onLongClick = {
+                                                imageTarget = source
+                                                imagePicker.launch(arrayOf("image/*"))
+                                            },
                                         ),
                                     )
                                 }
@@ -849,6 +886,7 @@ private fun HomepageQuickEntries(
                                         text = source.name,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.Black,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -868,10 +906,12 @@ private fun HomepageQuickEntries(
     }
 }
 
+@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun QuickEntryCell(
     icon: ImageVector,
     label: String,
+    imageUri: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -885,12 +925,20 @@ private fun QuickEntryCell(
                 .background(pageAccentColor().copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = pageAccentColor(),
-                modifier = Modifier.size(24.dp),
-            )
+            if (imageUri.isNullOrBlank()) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = pageAccentColor(),
+                    modifier = Modifier.size(24.dp),
+                )
+            } else {
+                GlideImage(
+                    model = imageUri,
+                    contentDescription = label,
+                    modifier = Modifier.size(44.dp).clip(CircleShape),
+                )
+            }
         }
         Text(
             text = label,
@@ -915,28 +963,54 @@ private fun HomepageQuickSourceSelectDialog(
     val discoverSources by discoverViewModel.sources.collectAsStateWithLifecycle()
     val pySources by pyViewModel.sources.collectAsStateWithLifecycle()
 
-    val bookItems = remember(discoverSources) {
-        discoverSources.filter { it.type == DiscoverSourceType.BOOK }
-            .map { HomepageQuickSourceStore.QuickSource("book", it.key, it.name) }
+    val pyGroups = remember(pySources) {
+        HomeSourceManagementStore.groups("PY").assignments
     }
-    val rssItems = remember(discoverSources) {
-        discoverSources.filter { it.type == DiscoverSourceType.RSS }
-            .map { HomepageQuickSourceStore.QuickSource("rss", it.key, it.name) }
+    fun groupsOf(raw: String?): List<String> =
+        raw?.splitNotBlank(AppPattern.splitGroupRegex)?.toList().orEmpty()
+    val allItems = remember(discoverSources, pySources, pyGroups) {
+        buildList {
+            discoverSources.filter { it.type == DiscoverSourceType.BOOK }.forEach {
+                add(HomepageQuickSourceStore.QuickSource("book", it.key, it.name) to groupsOf(it.group))
+            }
+            discoverSources.filter { it.type == DiscoverSourceType.RSS }.forEach {
+                add(HomepageQuickSourceStore.QuickSource("rss", it.key, it.name) to groupsOf(it.group))
+            }
+            pySources.forEach {
+                add(HomepageQuickSourceStore.QuickSource("py", it.id, it.name) to
+                    groupsOf(pyGroups["PY:${it.id}"]))
+            }
+        }
     }
-    val pyItems = remember(pySources) {
-        pySources.map { HomepageQuickSourceStore.QuickSource("py", it.id, it.name) }
-    }
-
-    val tabs = listOf("书源" to bookItems, "订阅源" to rssItems, "py源" to pyItems)
+    val tabs = listOf(
+        "全部" to allItems,
+        "书源" to allItems.filter { it.first.type == "book" },
+        "订阅源" to allItems.filter { it.first.type == "rss" },
+        "py源" to allItems.filter { it.first.type == "py" },
+    )
     var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var selectedGroup by rememberSaveable { mutableStateOf("全部") }
     val selected = remember {
         mutableStateMapOf<String, HomepageQuickSourceStore.QuickSource>()
     }
     LaunchedEffect(Unit) {
-        HomepageQuickSourceStore.load().forEach { selected[it.key] = it }
+        HomepageQuickSourceStore.load().forEach { selected[HomepageQuickSourceStore.identity(it)] = it }
     }
     var query by remember { mutableStateOf("") }
-    val currentItems = tabs[selectedTab].second.filter { it.name.contains(query, ignoreCase = true) }
+    val tabItems = tabs[selectedTab].second
+    val groups = buildList {
+        add("全部")
+        tabItems.forEach { (_, sourceGroups) ->
+            sourceGroups.forEach { if (it !in this) add(it) }
+        }
+    }
+    val activeGroup = selectedGroup.takeIf { it in groups } ?: "全部"
+    val currentItems = tabItems
+        .filter { (source, sourceGroups) ->
+            (activeGroup == "全部" || activeGroup in sourceGroups) &&
+                source.name.contains(query, ignoreCase = true)
+        }
+        .map { it.first }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -950,8 +1024,23 @@ private fun HomepageQuickSourceSelectDialog(
                     tabs.forEachIndexed { index, (label, _) ->
                         FilterChip(
                             selected = selectedTab == index,
-                            onClick = { selectedTab = index },
+                            onClick = {
+                                selectedTab = index
+                                selectedGroup = "全部"
+                            },
                             label = { Text(label) },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    groups.forEach { group ->
+                        FilterChip(
+                            selected = activeGroup == group,
+                            onClick = { selectedGroup = group },
+                            label = { Text(group) },
                         )
                     }
                 }
@@ -971,19 +1060,21 @@ private fun HomepageQuickSourceSelectDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (source.key in selected.keys) {
-                                        selected.remove(source.key)
+                                    val identity = HomepageQuickSourceStore.identity(source)
+                                    if (identity in selected.keys) {
+                                        selected.remove(identity)
                                     } else {
-                                        selected[source.key] = source
+                                        selected[identity] = source
                                     }
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Checkbox(
-                                checked = source.key in selected.keys,
+                                checked = HomepageQuickSourceStore.identity(source) in selected.keys,
                                 onCheckedChange = { checked ->
-                                    if (checked) selected[source.key] = source
-                                    else selected.remove(source.key)
+                                    val identity = HomepageQuickSourceStore.identity(source)
+                                    if (checked) selected[identity] = source
+                                    else selected.remove(identity)
                                 },
                             )
                             Text(
@@ -1500,9 +1591,4 @@ private suspend fun fetchText(url: String): String = withContext(Dispatchers.IO)
         resp.body?.string().orEmpty()
     }
 }
-
-
-
-
-
 

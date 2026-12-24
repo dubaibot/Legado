@@ -1334,7 +1334,7 @@ private fun ChoiceBar(
                     .background(MaterialTheme.colorScheme.surface)
                     .border(
                         width = 1.dp,
-                        color = if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        color = if (active) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.outlineVariant,
                         shape = RoundedCornerShape(50),
                     )

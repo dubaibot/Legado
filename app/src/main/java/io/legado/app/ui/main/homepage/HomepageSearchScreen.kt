@@ -139,6 +139,7 @@ fun HomepageSearchScreen(
             searchViewModel.isSearchLiveData.removeObserver(searchingObserver)
             searchViewModel.searchScope.stateLiveData.removeObserver(scopeObserver)
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            unifiedViewModel.stop()
             searchViewModel.stop()
             searchViewModel.searchBookLiveData.postValue(emptyList())
         }
@@ -167,9 +168,14 @@ fun HomepageSearchScreen(
         onInitialSearchConsumed()
     }
 
+    val navigateBack: () -> Unit = {
+        searchViewModel.stop()
+        unifiedViewModel.stop()
+        onBack()
+    }
     val leadingContent: @Composable () -> Unit = if (showBack) {
         {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = navigateBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回首页")
             }
         }
@@ -305,7 +311,7 @@ fun HomepageSearchScreen(
         },
         bottomPaddingPx = bottomPaddingPx,
         requestFocusOnStart = requestFocusOnStart,
-        onBack = onBack,
+        onBack = navigateBack,
         leadingContent = leadingContent,
         onHotBook = { card ->
             val sourceGroups = hotViewModel.sourceGroups(card.book)

@@ -23,7 +23,10 @@ object HomepageQuickSourceStore {
         val type: String,
         val key: String,
         val name: String,
+        val iconUri: String? = null,
     )
+
+    fun identity(source: QuickSource): String = "${source.type}:${source.key}"
 
     private const val PREFERENCES_NAME = "homepage_quick_sources"
     private const val KEY = "sources"

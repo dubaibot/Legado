@@ -59,9 +59,11 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
     private var hasMore by mutableStateOf(false)
     private var submitted by mutableStateOf(false)
     private var preferences by mutableStateOf(SearchPreferences())
+    private var requestFocusOnStart by mutableStateOf(false)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         preferences = SearchPreferences.read(this)
+        requestFocusOnStart = intent.getBooleanExtra("requestFocusOnStart", false)
         scope = viewModel.searchScope.toString()
         query = savedInstanceState?.getString("composeQuery") ?: viewModel.searchKey
         submitted = viewModel.searchKey.isNotBlank()
@@ -117,6 +119,7 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
                         unifiedModel = unifiedViewModel,
                         onUnifiedResult = ::openResult,
                         typeBar = typeBar,
+                        requestFocusOnStart = requestFocusOnStart,
                     )
                 }
             }
@@ -194,6 +197,14 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
         outState.putString("composeSourceKey", unifiedViewModel.sourceKey)
         if (unifiedViewModel.submitted) outState.putString("composeUnifiedKey", unifiedViewModel.keyword)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isFinishing) {
+            viewModel.stop()
+            unifiedViewModel.stop()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -295,12 +306,14 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
             searchScope: String? = null,
             searchType: SearchContentType = SearchContentType.BOOK,
             sourceKey: String? = null,
+            requestFocusOnStart: Boolean = false,
         ) {
             context.startActivity<SearchActivity> {
                 putExtra("key", key)
                 putExtra("searchScope", searchScope)
                 putExtra("searchType", searchType.name)
-                putExtra("sourceKey", sourceKey)
+            putExtra("sourceKey", sourceKey)
+            putExtra("requestFocusOnStart", requestFocusOnStart)
             }
         }
 

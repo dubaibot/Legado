@@ -2,12 +2,14 @@ package io.legado.app.ui.main.discovery
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.BorderStroke
@@ -45,7 +47,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +69,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -99,8 +102,8 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
-import io.legado.app.data.entities.RssStar
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.WebCacheManager
@@ -111,11 +114,17 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.lib.theme.eInkGrayscale
+import io.legado.app.ui.main.discovery.explore.DiscoverExploreKindsController
+import io.legado.app.ui.main.discovery.explore.ExploreSettingsDialog
 import io.legado.app.ui.main.homepage.PyHomepageViewModel
+import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
+import io.legado.app.ui.main.homepage.HomepageImportDialog
+import io.legado.app.ui.rss.favorites.RssFavoritesActivity
 import io.legado.app.ui.widget.components.AppBookCover
+import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.putPrefInt
@@ -124,6 +133,46 @@ import splitties.init.appCtx
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+
+private enum class DiscoverLayout(val prefValue: Int, val label: String) {
+    GRID(0, "三列网格"),
+    LIST(1, "单列列表"),
+    CARDS(2, "双列大图");
+
+    fun next(): DiscoverLayout = when (this) {
+        LIST -> CARDS
+        CARDS -> GRID
+        GRID -> LIST
+    }
+
+    companion object {
+        fun fromPref(value: Int): DiscoverLayout = entries.firstOrNull { it.prefValue == value } ?: GRID
+    }
+}
+
+private val DiscoverLayout.columns: Int
+    get() = when (this) {
+        DiscoverLayout.LIST -> 1
+        DiscoverLayout.CARDS -> 2
+        DiscoverLayout.GRID -> 3
+    }
+
+private val DiscoverLayout.horizontalSpacing: Dp
+    get() = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp
+
+private val DiscoverLayout.verticalSpacing: Dp
+    get() = when (this) {
+        DiscoverLayout.LIST -> 6.dp
+        DiscoverLayout.CARDS -> 12.dp
+        DiscoverLayout.GRID -> 4.dp
+    }
+
+private fun DiscoverLayout.contentPadding(bottomPadding: Dp): PaddingValues = PaddingValues(
+    start = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
+    end = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
+    top = 8.dp,
+    bottom = 8.dp + bottomPadding,
+)
 
 @Composable
 fun DiscoverScreen(
@@ -148,7 +197,9 @@ fun DiscoverScreen(
     var showSourceMenu by remember { mutableStateOf(false) }
     var showSettingsMenu by remember { mutableStateOf(false) }
     var showNetworkImportDialog by remember { mutableStateOf(false) }
+    var showHomepageImportDialog by remember { mutableStateOf(false) }
     var showDiagnosisDialog by remember { mutableStateOf(false) }
+    var showExploreSettings by remember { mutableStateOf(false) }
     var networkImportUrl by remember { mutableStateOf("") }
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val currentSource by viewModel.currentSource.collectAsStateWithLifecycle()
@@ -156,20 +207,55 @@ fun DiscoverScreen(
     val loginVisible by viewModel.loginVisible.collectAsStateWithLifecycle()
     val homeSources by pyViewModel.sources.collectAsStateWithLifecycle()
     val selected = currentSource
-    var rssStarred by remember { mutableStateOf(false) }
-    var listLayout by remember { mutableStateOf(appCtx.getPrefInt(PreferKey.discoverLayout, 0) == 1) }
+    var layout by remember {
+        mutableStateOf(DiscoverLayout.fromPref(appCtx.getPrefInt(PreferKey.discoverLayout, 0)))
+    }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val kindsController = remember(selected?.url) {
+        DiscoverExploreKindsController(context as? AppCompatActivity, scope) { url ->
+            bookViewModel.reloadKinds(url)
+        }
+    }
+    DisposableEffect(kindsController) {
+        onDispose { kindsController.saveInfoMaps() }
+    }
+    val settingKinds = remember(bookViewModel.allKinds, selected?.type) {
+        if (selected?.type == DiscoverSourceType.BOOK) {
+            bookViewModel.allKinds.filter {
+                it.type == ExploreKind.Type.select ||
+                    it.type == ExploreKind.Type.text ||
+                    it.type == ExploreKind.Type.toggle ||
+                    (it.type == ExploreKind.Type.button && !it.action.isNullOrBlank())
+            }
+        } else {
+            emptyList()
+        }
+    }
     val pageInfo = when {
         selected?.type == DiscoverSourceType.BOOK -> bookViewModel.page
         selected?.type == DiscoverSourceType.RSS && selected.startHtml.isNullOrBlank() -> rssViewModel.page
         selected?.type == DiscoverSourceType.HOME -> pyViewModel.currentPage
         else -> 0
     }
-
-    LaunchedEffect(selected?.key) {
-        val source = selected
-        rssStarred = source?.type == DiscoverSourceType.RSS &&
-            appDb.rssStarDao.get(source.url, source.url) != null
+    val openPagePicker: () -> Unit = {
+        val current = pageInfo
+        NumberPickerDialog(context)
+            .setTitle("选择页数")
+            .setMinValue(1)
+            .setMaxValue(999)
+            .setValue(current)
+            .show { target ->
+                if (target == current) return@show
+                when (selected?.type) {
+                    DiscoverSourceType.BOOK -> bookViewModel.skipToPage(target)
+                    DiscoverSourceType.RSS -> rssViewModel.skipToPage(target)
+                    DiscoverSourceType.HOME -> if (pyViewModel.selectedCategoryId.isNotEmpty()) {
+                        pyViewModel.loadCategory(pyViewModel.selectedSourceId, pyViewModel.selectedCategoryId, target)
+                    }
+                    else -> Unit
+                }
+            }
     }
 
     LaunchedEffect(homeSources) {
@@ -210,44 +296,9 @@ fun DiscoverScreen(
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (pageInfo > 0) {
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 10.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(topBarColors.contentColor.copy(alpha = 0.12f))
-                            .clickable {
-                                val current = pageInfo
-                                NumberPickerDialog(context)
-                                    .setTitle("选择页数")
-                                    .setMinValue(1)
-                                    .setMaxValue(999)
-                                    .setValue(current)
-                                    .show { target ->
-                                        if (target == current) return@show
-                                        when (selected?.type) {
-                                            DiscoverSourceType.BOOK -> bookViewModel.skipToPage(target)
-                                            DiscoverSourceType.RSS -> rssViewModel.skipToPage(target)
-                                            DiscoverSourceType.HOME -> if (pyViewModel.selectedCategoryId.isNotEmpty()) {
-                                                pyViewModel.loadCategory(pyViewModel.selectedSourceId, pyViewModel.selectedCategoryId, target)
-                                            }
-                                            else -> Unit
-                                        }
-                                    }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            "第${pageInfo}页",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = topBarColors.contentColor,
-                        )
-                    }
-                }
                 Row(
                     modifier = Modifier.weight(1f).clickable { showSourceMenu = true }
-                        .padding(start = if (pageInfo > 0) 6.dp else 12.dp, end = 4.dp),
+                        .padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                         Text(
@@ -262,49 +313,28 @@ fun DiscoverScreen(
                 }
                 if (loginVisible) {
                     IconButton(onClick = { selected?.let(onLoginRequested) }) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(topBarColors.contentColor.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Default.Person,
-                                contentDescription = "登录",
-                                modifier = Modifier.size(18.dp),
-                                tint = topBarColors.contentColor,
-                            )
-                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bottom_person),
+                            contentDescription = "登录",
+                            tint = topBarColors.contentColor,
+                        )
                     }
                 }
                 IconButton(onClick = onSearchRequested) { Icon(Icons.Default.Search, "搜索", tint = topBarColors.contentColor) }
                 if (selected?.type == DiscoverSourceType.RSS) {
-                    val source = selected
                     IconButton(onClick = {
-                        if (rssStarred) {
-                            appDb.rssStarDao.delete(source.url, source.url)
-                            rssStarred = false
-                        } else {
-                            appDb.rssStarDao.insert(
-                                RssStar(
-                                    origin = source.url,
-                                    sort = "",
-                                    title = source.name,
-                                    starTime = System.currentTimeMillis(),
-                                    link = source.url,
-                                    group = source.group?.takeIf { it.isNotBlank() } ?: "默认分组",
-                                    type = 0,
-                                ),
-                            )
-                            rssStarred = true
-                        }
+                        context.startActivity(Intent(context, RssFavoritesActivity::class.java))
                     }) {
                         Icon(
-                            painter = painterResource(if (rssStarred) R.drawable.ic_star else R.drawable.ic_star_border),
-                            contentDescription = stringResource(if (rssStarred) R.string.in_favorites else R.string.out_favorites),
+                            painter = painterResource(R.drawable.ic_star),
+                            contentDescription = stringResource(R.string.favorite),
                             tint = topBarColors.contentColor,
                         )
+                    }
+                }
+                if (selected?.type == DiscoverSourceType.BOOK && settingKinds.isNotEmpty()) {
+                    IconButton(onClick = { showExploreSettings = true }) {
+                        Icon(painterResource(R.drawable.ic_tune), "设置", tint = topBarColors.contentColor)
                     }
                 }
                 Box {
@@ -315,11 +345,17 @@ fun DiscoverScreen(
                         expanded = showSettingsMenu,
                         onDismissRequest = { showSettingsMenu = false },
                     ) {
-                        DropdownMenuItem(text = { Text(if (listLayout) "切换布局（当前：列表）" else "切换布局（当前：网格）") }, onClick = {
+                        if (pageInfo > 0) {
+                            DropdownMenuItem(text = { Text("第${pageInfo}页") }, onClick = {
+                                showSettingsMenu = false
+                                openPagePicker()
+                            })
+                        }
+                        DropdownMenuItem(text = { Text("切换布局（当前：${layout.label}）") }, onClick = {
                             showSettingsMenu = false
-                            val next = !listLayout
-                            listLayout = next
-                            appCtx.putPrefInt(PreferKey.discoverLayout, if (next) 1 else 0)
+                            val next = layout.next()
+                            layout = next
+                            appCtx.putPrefInt(PreferKey.discoverLayout, next.prefValue)
                         })
                         if (selected?.type == DiscoverSourceType.BOOK || selected?.type == DiscoverSourceType.RSS) {
                             DropdownMenuItem(text = { Text("编辑当前源") }, onClick = {
@@ -338,7 +374,7 @@ fun DiscoverScreen(
                         DropdownMenuItem(text = { Text("网络导入") }, onClick = {
                             showSettingsMenu = false
                             networkImportUrl = ""
-                            showNetworkImportDialog = true
+                            showHomepageImportDialog = true
                         })
                         if (diagnosisAvailable) {
                             DropdownMenuItem(text = { Text("诊断当前源") }, onClick = {
@@ -367,10 +403,20 @@ fun DiscoverScreen(
             },
         )
 
+        if (showExploreSettings && selected?.type == DiscoverSourceType.BOOK && settingKinds.isNotEmpty()) {
+            ExploreSettingsDialog(
+                sourceUrl = selected.url,
+                items = settingKinds,
+                controller = kindsController,
+                onRefresh = { bookViewModel.reloadKinds() },
+                onDismiss = { showExploreSettings = false },
+            )
+        }
+
         key(selected?.key) {
             val sourceScope = selected?.key.orEmpty()
             when (selected?.type) {
-                DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, listLayout, onBookTapped)
+                DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, onBookTapped)
                 DiscoverSourceType.RSS -> {
                     if (!selected.startHtml.isNullOrBlank()) {
                         val html = rssViewModel.startHtml
@@ -388,10 +434,10 @@ fun DiscoverScreen(
                             )
                         }
                     } else {
-                        RssContent(rssViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, listLayout, onArticleTapped)
+                        RssContent(rssViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, onArticleTapped)
                     }
                 }
-                DiscoverSourceType.HOME -> HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, listLayout)
+                DiscoverSourceType.HOME -> HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout)
                 null -> EmptyBox("暂无可用源\n点击设置，导入书源、订阅源或首页源")
             }
         }
@@ -500,6 +546,15 @@ fun DiscoverScreen(
             },
         )
     }
+    if (showHomepageImportDialog) {
+        HomepageImportDialog(
+            onDismiss = { showHomepageImportDialog = false },
+            onImported = { _, _, _, _ ->
+                showHomepageImportDialog = false
+                viewModel.refresh()
+            },
+        )
+    }
 }
 
 @Composable
@@ -510,7 +565,7 @@ private fun SourcePickerDialog(
     onDismiss: () -> Unit,
     onSelected: (DiscoverSourceItem) -> Unit,
 ) {
-    val kinds = listOf("BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源")
+    val kinds = listOf("ALL" to "全部", "BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源")
     var selectedKind by remember { mutableStateOf(currentSource?.pickerType ?: "BOOK") }
     val selectedGroups = remember { mutableStateMapOf<String, String>() }
     val queries = remember { mutableStateMapOf<String, String>() }
@@ -520,7 +575,7 @@ private fun SourcePickerDialog(
     if (!visible) return
     val selectedGroup = selectedGroups[selectedKind] ?: "全部"
     val query = queries[selectedKind].orEmpty()
-    val kindSources = sources.filter { it.pickerType == selectedKind }
+    val kindSources = if (selectedKind == "ALL") sources else sources.filter { it.pickerType == selectedKind }
     val sourceGroups = kindSources.associate { source ->
         source.key to source.group?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty().toList()
             .ifEmpty { listOf("未分组") }
@@ -586,7 +641,7 @@ private fun SourcePickerDialog(
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                    if (selected) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.outlineVariant,
                                 ),
                             ) {
@@ -648,7 +703,7 @@ private fun BookContent(
     scrollToTopRequest: Int,
     scrollPositionCache: MutableMap<String, Int>,
     sourceScope: String,
-    listLayout: Boolean,
+    layout: DiscoverLayout,
     onBookTapped: (SearchBook) -> Unit,
 ) {
     val categories = viewModel.categories
@@ -700,20 +755,19 @@ private fun BookContent(
             else -> {
                 val bottomPadding = with(LocalDensity.current) { bottomPaddingPx.toDp() }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(if (listLayout) 1 else 3),
+                    columns = GridCells.Fixed(layout.columns),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (listLayout) 6.dp else 4.dp),
+                    contentPadding = layout.contentPadding(bottomPadding),
+                    horizontalArrangement = Arrangement.spacedBy(layout.horizontalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(layout.verticalSpacing),
                 ) {
                     items(viewModel.books, key = { it.bookUrl }) { book ->
-                        if (listLayout) {
-                            Row(
-                                Modifier.fillMaxWidth().clickable { onBookTapped(book) }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(76.dp, 102.dp).clip(RoundedCornerShape(8.dp))) {
+                        if (layout == DiscoverLayout.LIST) {
+                            DiscoverBookListItem(book, onClick = { onBookTapped(book) })
+                        } else if (layout == DiscoverLayout.CARDS) {
+                            Column(Modifier.fillMaxWidth().clickable { onBookTapped(book) }) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
                                     AppBookCover(
                                         modifier = Modifier.fillMaxSize(),
                                         name = book.name,
@@ -726,19 +780,8 @@ private fun BookContent(
                                         drawAuthorOverlay = false,
                                     )
                                 }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(book.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    book.author?.takeIf { it.isNotBlank() }?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = pageSecondaryTextColor(),
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                                    }
-                                    book.latestChapterTitle?.takeIf { it.isNotBlank() }?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = pageSecondaryTextColor(),
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                                    }
-                                }
+                                Text(book.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             }
                         } else Column(Modifier.fillMaxWidth().clickable { onBookTapped(book) }) {
                             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(8.dp))) {
@@ -794,13 +837,105 @@ private fun BookContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun DiscoverBookListItem(
+    book: SearchBook,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(AppDimens.exploreShowItemPadding),
+    ) {
+        AppBookCover(
+            modifier = Modifier.size(
+                width = AppDimens.exploreShowListCoverWidth,
+                height = AppDimens.exploreShowListCoverHeight,
+            ),
+            name = book.name,
+            author = book.author,
+            coverPath = book.coverUrl,
+            galleryIdentity = book.bookUrl,
+            contentDescription = book.name,
+            sourceOrigin = book.origin,
+            loadOnlyWifi = AppConfig.loadCoverOnlyWifi,
+            drawAuthorOverlay = false,
+        )
+        Column(
+            Modifier.padding(start = AppDimens.exploreShowItemPadding)
+                .height(AppDimens.exploreShowListCoverHeight),
+        ) {
+            Text(
+                text = book.name,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(AppDimens.exploreShowRowSpacing))
+            Text(
+                text = stringResource(R.string.author_show, book.author.orEmpty()),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val labels = book.getKindList()
+            if (labels.isNotEmpty()) {
+                Row(
+                    Modifier.padding(top = AppDimens.exploreShowRowSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(AppDimens.exploreShowLabelSpacing),
+                ) {
+                    labels.forEach { label ->
+                        Text(
+                            text = label,
+                            modifier = Modifier
+                                .background(
+                                    MaterialTheme.colorScheme.primary,
+                                    RoundedCornerShape(AppDimens.exploreShowLabelCornerRadius),
+                                )
+                                .padding(horizontal = AppDimens.exploreShowLabelPaddingHorizontal),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            book.latestChapterTitle?.takeIf { it.isNotBlank() }?.let { latest ->
+                Text(
+                    text = stringResource(R.string.lasted_show, latest),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = book.trimIntro(context),
+                modifier = Modifier.weight(1f, fill = true).padding(top = AppDimens.exploreShowRowSpacing),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 10,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun RssContent(
     viewModel: DiscoverRssViewModel,
     bottomPaddingPx: Int,
     scrollToTopRequest: Int,
     scrollPositionCache: MutableMap<String, Int>,
     sourceScope: String,
-    listLayout: Boolean,
+    layout: DiscoverLayout,
     onArticleTapped: (RssArticle, String, List<RssArticle>, Pair<String, String>?, String?, Int) -> Unit,
 ) {
     val selectedCategory = viewModel.selectedCategory
@@ -861,15 +996,15 @@ private fun RssContent(
             else -> {
                 val bottomPadding = with(LocalDensity.current) { bottomPaddingPx.toDp() }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(if (listLayout) 1 else 3),
+                    columns = GridCells.Fixed(layout.columns),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (listLayout) 6.dp else 4.dp),
+                    contentPadding = layout.contentPadding(bottomPadding),
+                    horizontalArrangement = Arrangement.spacedBy(layout.horizontalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(layout.verticalSpacing),
                 ) {
                     items(articles, key = { "${it.origin}:${it.sort}:${it.link}" }) { article ->
-                        if (listLayout) {
+                        if (layout == DiscoverLayout.LIST) {
                             Row(
                                 Modifier.fillMaxWidth().clickable {
                                     onArticleTapped(
@@ -877,10 +1012,10 @@ private fun RssContent(
                                         viewModel.nextPageUrl, viewModel.page,
                                     )
                                 }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                             ) {
                                 Box(
-                                    Modifier.size(76.dp, 102.dp).clip(RoundedCornerShape(8.dp))
+                                    Modifier.size(88.dp).clip(RoundedCornerShape(10.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (!article.image.isNullOrBlank()) {
@@ -897,11 +1032,48 @@ private fun RssContent(
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(article.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        textAlign = TextAlign.Start)
                                     article.pubDate?.takeIf { it.isNotBlank() }?.let { published ->
                                         Text(published, style = MaterialTheme.typography.bodySmall, color = pageSecondaryTextColor(),
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                                            modifier = Modifier.padding(top = 4.dp))
                                     }
+                                    val summary = remember(article.description) {
+                                        article.description.orEmpty().replace(Regex("<[^>]+>"), " ")
+                                            .replace(Regex("\\s+"), " ").trim()
+                                    }
+                                    if (summary.isNotEmpty()) {
+                                        Text(summary, style = MaterialTheme.typography.bodySmall, color = pageSecondaryTextColor(),
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                                    }
+                                }
+                            }
+                        } else if (layout == DiscoverLayout.CARDS) {
+                            Column(Modifier.fillMaxWidth().clickable {
+                                onArticleTapped(
+                                    article, article.origin, articles.toList(), selectedCategory,
+                                    viewModel.nextPageUrl, viewModel.page,
+                                )
+                            }) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                ) {
+                                    if (!article.image.isNullOrBlank()) {
+                                        SourceVideoImage(article.image.orEmpty(), article.title)
+                                    } else {
+                                        Text(
+                                            article.title.take(2),
+                                            modifier = Modifier.align(Alignment.Center),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = pageSecondaryTextColor(),
+                                        )
+                                    }
+                                }
+                                Text(article.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                article.pubDate?.takeIf { it.isNotBlank() }?.let { published ->
+                                    Text(published, style = MaterialTheme.typography.bodySmall, color = pageSecondaryTextColor(),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
                         } else Column(Modifier.fillMaxWidth().clickable {
@@ -963,7 +1135,7 @@ private fun HomeContent(
     scrollToTopRequest: Int,
     scrollPositionCache: MutableMap<String, Int>,
     sourceScope: String,
-    listLayout: Boolean,
+    layout: DiscoverLayout,
 ) {
     val homeData = viewModel.homeData
     val categories = listOf("推荐" to "") + homeData?.categories.orEmpty().map { it.name to it.id }
@@ -975,8 +1147,16 @@ private fun HomeContent(
     var paginationError by remember(viewModel.selectedSourceId, viewModel.selectedCategoryId, viewModel.selectedFilters) {
         mutableStateOf<String?>(null)
     }
+    var showEmptyContent by remember(categoryKey) { mutableStateOf(false) }
     var retryRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(scrollToTopRequest) { gridState.scrollToItem(0) }
+    LaunchedEffect(categoryKey, homeData, videos.size, viewModel.homeError) {
+        showEmptyContent = false
+        if (homeData != null && videos.isEmpty() && viewModel.homeError == null) {
+            kotlinx.coroutines.delay(3000)
+            showEmptyContent = true
+        }
+    }
     // 离开分类的瞬间网格会被重建，只有此刻还能读到旧分类的准确下标，因此在这里记录
     DisposableEffect(categoryKey) {
         onDispose {
@@ -1019,27 +1199,28 @@ private fun HomeContent(
         when {
             videos.isEmpty() && viewModel.homeError != null -> EmptyBox("加载失败，请重试", retry)
             homeData == null && videos.isEmpty() -> Box(Modifier.fillMaxSize())
-            videos.isEmpty() -> EmptyBox("该源暂无内容")
+            videos.isEmpty() && showEmptyContent -> EmptyBox("该源暂无内容")
+            videos.isEmpty() -> Box(Modifier.fillMaxSize())
             else -> {
                 val bottomPadding = with(LocalDensity.current) { bottomPaddingPx.toDp() }
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(if (listLayout) 1 else 3),
+                    columns = GridCells.Fixed(layout.columns),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + bottomPadding),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (listLayout) 6.dp else 4.dp),
+                    contentPadding = layout.contentPadding(bottomPadding),
+                    horizontalArrangement = Arrangement.spacedBy(layout.horizontalSpacing),
+                    verticalArrangement = Arrangement.spacedBy(layout.verticalSpacing),
                 ) {
                     items(videos, key = { it.id }) { video ->
-                        if (listLayout) {
+                        if (layout == DiscoverLayout.LIST) {
                             Row(
                                 Modifier.fillMaxWidth().clickable {
                                     viewModel.playVideoDirectly(viewModel.selectedSourceId, video.id, video.title)
                                 }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                             ) {
                                 Box(
-                                    Modifier.size(76.dp, 102.dp).clip(RoundedCornerShape(8.dp))
+                                    Modifier.size(88.dp).clip(RoundedCornerShape(10.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (video.pic.isNotEmpty()) {
@@ -1051,8 +1232,29 @@ private fun HomeContent(
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(video.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        textAlign = TextAlign.Start)
+                                    video.remarks.takeIf { it.isNotBlank() }?.let { remarks ->
+                                        Text(remarks, style = MaterialTheme.typography.bodySmall, color = pageSecondaryTextColor(),
+                                            modifier = Modifier.padding(top = 4.dp))
+                                    }
                                 }
+                            }
+                        } else if (layout == DiscoverLayout.CARDS) {
+                            Column(Modifier.fillMaxWidth().clickable {
+                                viewModel.playVideoDirectly(viewModel.selectedSourceId, video.id, video.title)
+                            }) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                ) {
+                                    if (video.pic.isNotEmpty()) {
+                                        SourceVideoImage(video.pic, video.title)
+                                    } else {
+                                        Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
+                                    }
+                                }
+                                Text(video.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             }
                         } else Column(Modifier.fillMaxWidth().clickable {
                             viewModel.playVideoDirectly(viewModel.selectedSourceId, video.id, video.title)
@@ -1092,14 +1294,38 @@ private fun CategoryBar(
     selected: Pair<String, String>?,
     onSelected: (Pair<String, String>?) -> Unit,
 ) {
+    var showPicker by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        CategoryChip("全部", selected == null) { onSelected(null) }
-        categories.forEach { category ->
-            CategoryChip(category.first, category == selected) { onSelected(category) }
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            categories.forEach { category ->
+                CategoryChip(category.first, category == selected) { onSelected(category) }
+            }
         }
+        IconButton(onClick = { showPicker = true }, modifier = Modifier.size(32.dp)) {
+            Icon(
+                painter = painterResource(R.drawable.ic_arrow_drop_down),
+                contentDescription = "选择分类",
+                tint = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+    }
+    if (showPicker) {
+        AppTagGridDialog(
+            title = "选择分类",
+            options = categories.map { it.first },
+            selectedIndex = categories.indexOfFirst { it == selected },
+            onSelect = { index ->
+                showPicker = false
+                categories.getOrNull(index)?.let { onSelected(it) }
+            },
+            onDismissRequest = { showPicker = false },
+        )
     }
 }
 
@@ -1112,7 +1338,7 @@ private fun PickerChip(name: String, selected: Boolean, onClick: () -> Unit) {
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 1.dp,
-                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.outlineVariant,
                 shape,
             )

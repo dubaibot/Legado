@@ -45,10 +45,12 @@ import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.PlayHistoryStore
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
@@ -64,8 +66,10 @@ import io.legado.app.help.GlideImageGetter
 import io.legado.app.help.TextViewTagHandler
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.book.addType
+import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
+import io.legado.app.model.webBook.WebBook
 import io.legado.app.help.player.PlaybackErrorPolicy
 // add-dlna-cast：DLNA/UPnP 投屏（菜单入口 + 本地播放器控制通道 + 会话状态）
 import io.legado.app.help.dlna.CastPhase
@@ -133,12 +137,19 @@ import io.noties.markwon.Markwon
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.html.HtmlPlugin
 import io.noties.markwon.image.glide.GlideImagesPlugin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlayerViewModel>(),
     SettingsDialog.CallBack, RssFavoritesDialog.Callback, VideoSettingsPanel.SettingsPanelCallback {
@@ -1582,41 +1593,121 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         }
     }
 
-    /** 换源 Tab：遍历其他源搜索当前片名，填充换源列表 */
+    /** 换源 Tab：搜索视频类书源和 py 源当前片名，填充换源列表 */
     private fun loadSourceSwitch() {
-        val currentPluginId = VideoPlay.pyEpisodesPluginId ?: return
         val keyword = VideoPlay.showTitle ?: VideoPlay.videoTitle ?: return
         if (keyword.isBlank()) return
+        val currentPluginId = VideoPlay.pyEpisodesPluginId
+        val currentBookOrigin = VideoPlay.book?.origin
         lifecycleScope.launch {
             try {
-                val results = mutableListOf<VideoItem>()
-                val names = mutableListOf<String>()
-                withContext(IO) {
-                    VideoSourceRegistry.listSources().forEach { info ->
-                        if (info.id == currentPluginId) return@forEach
-                        val src = VideoSourceRegistry.createSource(info) ?: return@forEach
-                        try {
-                            val items = src.search(keyword, 1)
-                            if (items.isNotEmpty()) {
-                                val first = items.first()
-                                results.add(first)
-                                names.add(info.name)
+                val entries = withContext(IO) {
+                    coroutineScope {
+                        val permits = Semaphore(AppConfig.searchThreadCount.coerceIn(1, 32))
+                        val pyJobs = VideoSourceRegistry.listSources()
+                            .filter { it.id != currentPluginId }
+                            .map { info ->
+                                async {
+                                    permits.withPermit {
+                                        try {
+                                            withTimeoutOrNull(30_000L) {
+                                                val src = VideoSourceRegistry.createSource(info)
+                                                    ?: return@withTimeoutOrNull null
+                                                src.search(keyword, 1).firstOrNull()?.let { item ->
+                                                    VideoSourceSwitchEntry(
+                                                        item = item.copy(sourceId = info.id),
+                                                        sourceName = info.name,
+                                                    )
+                                                }
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            AppLog.put("loadSourceSwitch search failed: ${info.id}", e)
+                                            null
+                                        }
+                                    }
+                                }
                             }
-                        } catch (e: Exception) {
-                            AppLog.put("loadSourceSwitch search failed: ${info.id}", e)
-                        }
+                        val bookJobs = appDb.bookSourceDao.allEnabledPart
+                            .filter {
+                                it.hasSearchUrl &&
+                                    it.bookSourceType == BookSourceType.video &&
+                                    it.bookSourceUrl != currentBookOrigin
+                            }
+                            .map { part ->
+                                async {
+                                    permits.withPermit {
+                                        try {
+                                            withTimeoutOrNull(30_000L) {
+                                                val source = appDb.bookSourceDao
+                                                    .getBookSource(part.bookSourceUrl)
+                                                    ?: return@withTimeoutOrNull null
+                                                val book = WebBook.searchBookAwait(source, keyword, 1)
+                                                    .firstOrNull() ?: return@withTimeoutOrNull null
+                                                VideoSourceSwitchEntry(
+                                                    item = VideoItem(
+                                                        id = book.bookUrl,
+                                                        title = book.name,
+                                                        url = book.bookUrl,
+                                                        pic = book.coverUrl.orEmpty(),
+                                                        remarks = listOfNotNull(
+                                                            book.author.takeIf { it.isNotBlank() },
+                                                            book.kind?.takeIf { it.isNotBlank() },
+                                                        ).joinToString(" · "),
+                                                        sourceId = source.bookSourceUrl,
+                                                    ),
+                                                    sourceName = source.bookSourceName,
+                                                    bookUrl = book.bookUrl,
+                                                )
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            AppLog.put(
+                                                "loadSourceSwitch book search failed: ${part.bookSourceUrl}",
+                                                e,
+                                            )
+                                            null
+                                        }
+                                    }
+                                }
+                            }
+                        (pyJobs + bookJobs).awaitAll().filterNotNull()
                     }
                 }
-                if (results.isNotEmpty()) {
+                if (entries.isNotEmpty()) {
                     binding.sourceSwitchList.layoutManager = LinearLayoutManager(this@VideoPlayerActivity)
-                    val adapter = VideoSourceSwitchAdapter(results, names) { item, _ ->
-                        playVideoFromSource(item.sourceId.ifBlank { currentPluginId }, item)
+                    val adapter = VideoSourceSwitchAdapter(entries) { entry ->
+                        val bookUrl = entry.bookUrl
+                        if (bookUrl != null) {
+                            openBookSourceVideo(bookUrl)
+                        } else {
+                            val pluginId = entry.item.sourceId.ifBlank { currentPluginId.orEmpty() }
+                            if (pluginId.isNotEmpty()) playVideoFromSource(pluginId, entry.item)
+                        }
                     }
                     binding.sourceSwitchList.adapter = adapter
                     sourceSwitchLoaded = true
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.put("loadSourceSwitch failed", e)
+            }
+        }
+    }
+
+    /** 换源点击视频书源结果：以书源视频合并布局重新打开播放页 */
+    private fun openBookSourceVideo(bookUrl: String) {
+        lifecycleScope.launch {
+            val inBookshelf = withContext(IO) {
+                appDb.bookDao.getBook(bookUrl)?.isNotShelf == false
+            }
+            startActivity<VideoPlayerActivity> {
+                putExtra("bookUrl", bookUrl)
+                putExtra("inBookshelf", inBookshelf)
+                putExtra(PreferKey.layoutModeOverride, 1)
             }
         }
     }

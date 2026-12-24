@@ -9,7 +9,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -102,6 +105,7 @@ fun BookSearchScreen(
     var showRecommendations by rememberSaveable { mutableStateOf(false) }
     var searchStopped by rememberSaveable { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val showSearchOptions = searchExpanded && !searching && !submitted
     LaunchedEffect(searching) {
         if (searching) {
             showRecommendations = false
@@ -109,17 +113,14 @@ fun BookSearchScreen(
         }
     }
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
-    BackHandler(enabled = searchExpanded || onBack != null) {
-        if (searchExpanded) {
-            searchExpanded = false
-            focus.clearFocus(force = true)
-        } else {
-            onBack?.invoke()
-        }
-    }
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
     LaunchedEffect(requestFocusOnStart) {
-        if (requestFocusOnStart) focusRequester.requestFocus()
+        if (requestFocusOnStart) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
     }
     val selectedGroups = if (scope.contains("::")) emptyList() else scope.split(',').filter(String::isNotBlank)
     val orderedGroups = groups.sortedBy { if (it in selectedGroups) 0 else 1 }
@@ -223,7 +224,7 @@ fun BookSearchScreen(
                 modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 8.dp + bottomPaddingDp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item(key = "groups", span = { GridItemSpan(maxLineSpan) }) {
-                    if (searchExpanded) Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.clickable { onPreferences(preferences.copy(precision = !preferences.precision)) }) {
@@ -239,8 +240,8 @@ fun BookSearchScreen(
                                 Text("高级筛选", style = MaterialTheme.typography.labelMedium)
                             }
                         }
-                        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) { typeBar() }
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.fillMaxWidth().padding(top = 2.dp)) { typeBar() }
+                        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (!isBook) {
@@ -280,7 +281,7 @@ fun BookSearchScreen(
                         }
                         }
                     }
-                if (searchExpanded) item(key = "history", span = { GridItemSpan(maxLineSpan) }) {
+                if (showSearchOptions) item(key = "history", span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         SectionHeading("搜索历史", "清空") { dialog = "clear" }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -301,14 +302,6 @@ fun BookSearchScreen(
                             }
                         }
                         if (history.isEmpty()) Text("暂无搜索历史", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (searchExpanded) item(key = "collapseSearchOptions", span = { GridItemSpan(maxLineSpan) }) {
-                    TextButton(
-                        onClick = { searchExpanded = false; focus.clearFocus() },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("收起筛选、分组和搜索历史")
                     }
                 }
                 if (!submitted) item(key = "homepageShelf", span = { GridItemSpan(maxLineSpan) }) {
@@ -360,9 +353,18 @@ fun BookSearchScreen(
                         }
                     }
                     item(key = "hotAddresses", span = { GridItemSpan(maxLineSpan) }) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            hotViewModel.selections.forEach { selection ->
+                        val tabListState = rememberLazyListState()
+                        val activeIndex = hotViewModel.selections.indexOf(hotViewModel.activeSelection)
+                        LaunchedEffect(activeIndex) {
+                            if (activeIndex >= 0) tabListState.animateScrollToItem(activeIndex)
+                        }
+                        LazyRow(
+                            state = tabListState,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(hotViewModel.selections) { selection ->
                                 val sourceName = hotViewModel.selectionSourceName(selection)
                                 val title = if (hotViewModel.isExtraSelection(selection) ||
                                     hotViewModel.selections.count { it.title == selection.title } > 1)
@@ -396,13 +398,13 @@ fun BookSearchScreen(
                         items(extraList.size, key = { "hotExtra:$it:${extraList[it].url}" },
                             span = { GridItemSpan(lanes / 3) }) { index ->
                             val card = extraList[index]
-                            HotExtraCardView(card, index + 1, onClick = { onHotExtraCard(card) })
+                            HotExtraCardView(card, onClick = { onHotExtraCard(card) })
                         }
                     } else {
                         items(bookList.size, key = { "hot:$it:${bookList[it].book.primaryStr()}" },
                             span = { GridItemSpan(lanes / 3) }) { index ->
                             val card = bookList[index]
-                            HotBookCard(card, index + 1, onClick = { onHotBook(card) })
+                            HotBookCard(card, onClick = { onHotBook(card) })
                         }
                     }
                 }
@@ -539,19 +541,11 @@ private fun SectionHeading(title: String, action: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun HotBookCard(card: HotCard, rank: Int, onClick: () -> Unit) {
+internal fun HotBookCard(card: HotCard, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box {
-                BookCover(card.book, Modifier.fillMaxWidth().aspectRatio(.72f))
-                if (rank <= 3) Surface(color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = MaterialTheme.shapes.small) {
-                    Text("$rank", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
-            }
+            BookCover(card.book, Modifier.fillMaxWidth().aspectRatio(.72f))
             Text(card.book.name, style = MaterialTheme.typography.labelLarge,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(card.book.author.ifBlank { "佚名" }, style = MaterialTheme.typography.bodySmall,
@@ -562,31 +556,23 @@ internal fun HotBookCard(card: HotCard, rank: Int, onClick: () -> Unit) {
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-internal fun HotExtraCardView(card: HotExtraCard, rank: Int, onClick: () -> Unit) {
+internal fun HotExtraCardView(card: HotExtraCard, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box {
-                Box(Modifier.fillMaxWidth().aspectRatio(.72f)
-                    .clip(RoundedCornerShape(AppDimens.bookCoverCornerRadius))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                    if (card.coverUrl.isNotBlank()) {
-                        GlideImage(
-                            model = card.coverUrl,
-                            contentDescription = card.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(Icons.Default.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (rank <= 3) Surface(color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = MaterialTheme.shapes.small) {
-                    Text("$rank", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Box(Modifier.fillMaxWidth().aspectRatio(.72f)
+                .clip(RoundedCornerShape(AppDimens.bookCoverCornerRadius))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                if (card.coverUrl.isNotBlank()) {
+                    GlideImage(
+                        model = card.coverUrl,
+                        contentDescription = card.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(Icons.Default.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Text(card.title, style = MaterialTheme.typography.labelLarge,
@@ -814,7 +800,7 @@ private fun SettingCheck(title: String, checked: Boolean, onChange: (Boolean) ->
 @Composable
 internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf(viewModel.selections) }
-    var selectedKind by rememberSaveable { mutableStateOf("BOOK") }
+    var selectedKind by rememberSaveable { mutableStateOf("ALL") }
     val selectedGroups = remember { mutableStateMapOf<String, String>() }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var sourceQuery by rememberSaveable { mutableStateOf("") }
@@ -842,7 +828,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
             }
         }
     }
-    val kindOptions = allOptions.filter { it.kind == selectedKind }
+    val kindOptions = allOptions.filter { selectedKind == "ALL" || it.kind == selectedKind }
     val groups = buildList {
         add("全部")
         kindOptions.forEach { option -> option.groups.forEach { if (it !in this) add(it) } }
@@ -895,7 +881,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                     }, shape = RoundedCornerShape(16.dp))
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("BOOK" to "书源", "RSS" to "订阅源",
+                    listOf("ALL" to "全部", "BOOK" to "书源", "RSS" to "订阅源",
                         "PY" to "py源").forEach { (kind, label) ->
                         SearchPill(selectedKind == kind, label) {
                             selectedKind = kind

@@ -31,6 +31,8 @@ import io.legado.app.databinding.ItemFilletCompleteTextBinding
 import io.legado.app.databinding.ItemFilletSelectorSingleBinding
 import io.legado.app.databinding.ItemFilletTextBinding
 import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.help.source.exploreInfoMapList
+import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.ui.login.SourceLoginJsExtensions
 import io.legado.app.ui.widget.dialog.TextDialog
 import io.legado.app.ui.widget.text.AccentTextView
@@ -69,7 +71,7 @@ class ExploreKindRenderer(
 
     companion object {
         fun saveInfoMaps() {
-            ExploreAdapter.exploreInfoMapList.snapshot()
+            exploreInfoMapList.snapshot()
                 .filter { (_, infoMap) -> infoMap.needSave }
                 .forEach { (_, infoMap) ->
                     infoMap.saveNow()
@@ -94,9 +96,7 @@ class ExploreKindRenderer(
         }
         val source by lazy { appDb.bookSourceDao.getBookSource(sourceUrl) }
         val infoMap by lazy {
-            ExploreAdapter.exploreInfoMapList[sourceUrl] ?: InfoMap(sourceUrl).also {
-                ExploreAdapter.exploreInfoMapList.put(sourceUrl, it)
-            }
+            obtainExploreInfoMap(sourceUrl)
         }
         val sourceJsExtensions by lazy {
             SourceLoginJsExtensions(context as? AppCompatActivity, source,

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.stackTraceStr
@@ -19,6 +20,8 @@ import kotlinx.coroutines.withContext
 
 class DiscoverBookViewModel : ViewModel() {
     var categories by mutableStateOf<List<Pair<String, String>>>(emptyList())
+        private set
+    var allKinds by mutableStateOf<List<ExploreKind>>(emptyList())
         private set
     var selectedCategory by mutableStateOf<Pair<String, String>?>(null)
         private set
@@ -46,6 +49,7 @@ class DiscoverBookViewModel : ViewModel() {
         pageJob?.cancel()
         sourceUrl = url
         categories = emptyList()
+        allKinds = emptyList()
         selectedCategory = null
         books = emptyList()
         error = null
@@ -57,13 +61,13 @@ class DiscoverBookViewModel : ViewModel() {
             try {
                 val source = withContext(IO) { appDb.bookSourceDao.getBookSource(url) }
                     ?: throw IllegalStateException("书源不存在")
-                val options = withContext(IO) {
-                    source.exploreKinds()
-                        .filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
-                        .filterNot { it.title.startsWith("ERROR:") }
-                        .map { it.title to it.url.orEmpty() }
-                }
+                val kinds = withContext(IO) { source.exploreKinds() }
                 if (version != requestVersion) return@launch
+                allKinds = kinds
+                val options = kinds
+                    .filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
+                    .filterNot { it.title.startsWith("ERROR:") }
+                    .map { it.title to it.url.orEmpty() }
                 categories = options
                 isLoading = false
                 val firstCategory = options.firstOrNull()
@@ -146,6 +150,50 @@ class DiscoverBookViewModel : ViewModel() {
                 books = result
                 page = target
                 isLoading = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (version == requestVersion) {
+                    error = e.stackTraceStr
+                    isLoading = false
+                }
+            }
+        }
+    }
+
+    /**
+     * 清掉分类缓存后重新求值，用于设置弹窗改动筛选条件或书源脚本请求刷新。
+     */
+    fun reloadKinds(url: String = sourceUrl) {
+        if (url.isBlank() || url != sourceUrl) return
+        sourceJob?.cancel()
+        categoryJob?.cancel()
+        pageJob?.cancel()
+        val version = ++requestVersion
+        viewModelScope.launch {
+            try {
+                val source = withContext(IO) { appDb.bookSourceDao.getBookSource(url) }
+                    ?: throw IllegalStateException("书源不存在")
+                withContext(IO) { source.clearExploreKindsCache() }
+                val kinds = withContext(IO) { source.exploreKinds() }
+                if (version != requestVersion) return@launch
+                allKinds = kinds
+                val options = kinds
+                    .filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
+                    .filterNot { it.title.startsWith("ERROR:") }
+                    .map { it.title to it.url.orEmpty() }
+                categories = options
+                val current = selectedCategory
+                val matched = current?.let { c -> options.firstOrNull { it.second == c.second } }
+                val target = matched ?: options.firstOrNull()
+                if (target == null) {
+                    selectedCategory = null
+                    books = emptyList()
+                    error = "该书源暂无可用分类"
+                    isLoading = false
+                } else {
+                    selectCategory(target, force = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
