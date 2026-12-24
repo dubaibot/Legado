@@ -6,6 +6,9 @@
  */
 package io.legado.app.ui.main.homepage
 
+import android.content.Context
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,8 +16,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.ui.widget.dialog.TextDialog
+import io.legado.app.utils.showDialogFragment
 
-const val HOMEPAGE_WIDGET_GUIDE_URL = "https://ae58ac68819463369.app.workbuddy.host/"
+private const val HOMEPAGE_WIDGET_GUIDE_ASSET = "web/help/md/homepageWidgetGuide.md"
+
+/** 内置首页组件说明文档：读取 assets 中的 Markdown 并在应用内文本阅读弹窗展示 */
+fun showHomepageWidgetGuide(context: Context) {
+    val activity = context as? AppCompatActivity ?: return
+    val content = runCatching {
+        context.assets.open(HOMEPAGE_WIDGET_GUIDE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+    }.getOrNull().orEmpty()
+    if (content.isBlank()) {
+        Toast.makeText(context, "说明文档读取失败", Toast.LENGTH_SHORT).show()
+        return
+    }
+    activity.showDialogFragment(
+        TextDialog(
+            title = "首页组件说明文档",
+            content = content,
+            mode = TextDialog.Mode.MD,
+            helpDocName = "homepageWidgetGuide",
+        ),
+    )
+}
 
 @Composable
 fun HomepageWidgetSlot(

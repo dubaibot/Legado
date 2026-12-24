@@ -54,6 +54,13 @@ object HelpDocManager {
             )
         ),
         HelpDocGroup(
+            "首页组件",
+            listOf(
+                HelpDoc("homepageWidgetGuide", "首页组件自定义开发指南"),
+                HelpDoc("homepageUiFixes", "发现页间距与弹窗胶囊修改说明")
+            )
+        ),
+        HelpDocGroup(
             "其他文档",
             listOf(
                 HelpDoc("部分功能需要安卓特定版本", "安卓特定版本功能"),

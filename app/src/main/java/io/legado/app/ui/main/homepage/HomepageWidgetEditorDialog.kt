@@ -409,16 +409,7 @@ fun HomepageWidgetEditorDialog(
                                 text = { Text("说明文档") },
                                 onClick = {
                                     showMore = false
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                Uri.parse(HOMEPAGE_WIDGET_GUIDE_URL),
-                                            ).apply {
-                                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            },
-                                        )
-                                    }.onFailure { onMessage("无法打开说明文档") }
+                                    showHomepageWidgetGuide(context)
                                 },
                             )
                         }

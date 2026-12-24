@@ -176,17 +176,13 @@ private val GridTitleLineHeight = 16.sp
 
 @Composable
 private fun DiscoverLayout.resolvedVerticalSpacing(): Dp {
-    return if (this == DiscoverLayout.GRID) {
-        with(LocalDensity.current) { GridTitleLineHeight.toDp() * 2 }
-    } else {
-        verticalSpacing
-    }
+    return verticalSpacing
 }
 
 private fun DiscoverLayout.contentPadding(bottomPadding: Dp): PaddingValues = PaddingValues(
     start = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
     end = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
-    top = 8.dp,
+    top = 4.dp,
     bottom = 8.dp + bottomPadding,
 )
 
@@ -1381,7 +1377,7 @@ private fun CategoryBar(
 ) {
     var showPicker by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -1445,7 +1441,7 @@ private fun CategoryChip(name: String, selected: Boolean, onClick: () -> Unit) {
         Modifier.clip(RoundedCornerShape(50))
             .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Text(name.ifBlank { "全部" }, style = MaterialTheme.typography.labelMedium,
             color = if (selected) MaterialTheme.colorScheme.onPrimary else pageSecondaryTextColor())

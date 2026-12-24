@@ -1103,20 +1103,20 @@ private fun HomepageQuickSourceSelectDialog(
                         ) {
                             Text(
                                 text = label,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
                                     pageSecondaryTextColor()
                                 },
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                             )
                         }
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     groups.forEach { group ->
@@ -1132,13 +1132,13 @@ private fun HomepageQuickSourceSelectDialog(
                         ) {
                             Text(
                                 text = group,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
                                     pageSecondaryTextColor()
                                 },
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                             )
                         }
@@ -1248,17 +1248,7 @@ private fun HomepageWidgetEditDialog(
                         color = pageSecondaryTextColor(),
                     )
                     TextButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(HOMEPAGE_WIDGET_GUIDE_URL)).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    },
-                                )
-                            }.onFailure {
-                                Toast.makeText(context, "无法打开说明文档", Toast.LENGTH_SHORT).show()
-                            }
-                        },
+                        onClick = { showHomepageWidgetGuide(context) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     ) { Text("说明文档") }
                 }
