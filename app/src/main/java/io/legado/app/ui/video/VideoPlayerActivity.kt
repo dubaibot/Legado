@@ -183,6 +183,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     private var currentTab = 0  // 0=简介 1=推荐 2=换源
     private var recommendLoaded = false
     private var sourceSwitchLoaded = false
+    private var sourceSwitchJob: Job? = null
 
     // R3 沉浸竖滑风格：ViewPager2 相关
     // video-player-dual-layout D1：初值由持久化 layoutMode 决定（0=沉浸式 ViewPager，1=传统 legacy）
@@ -493,6 +494,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         val isRssArticleIntent = !rssList.isNullOrEmpty() && !rssRecord.isNullOrBlank() &&
             rssList.any { it.link == rssRecord }
         VideoPlay.resetForNewIntent(preserveRssArticlesContext = isRssArticleIntent)
+        // 新播放会话：推荐/换源 Tab 缓存同步失效，避免展示上一部影片的数据
+        recommendLoaded = false
+        resetSourceSwitchState()
         // 4. 重新走初始化流程（与首次启动一致）
         initPlayerOverlay()
         initFromIntent(newIntent)
@@ -1593,10 +1597,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
 
     /** 换源 Tab：搜索视频类书源和 py 源当前片名，结果按源完成即增量显示 */
     private fun loadSourceSwitch() {
-        val keyword = VideoPlay.showTitle ?: VideoPlay.videoTitle ?: return
+        val keyword = VideoPlay.currentShowTitle()?.trim().orEmpty()
         if (keyword.isBlank()) return
         val currentPluginId = VideoPlay.pyEpisodesPluginId
         val currentBookOrigin = VideoPlay.book?.origin
+        sourceSwitchJob?.cancel()
         sourceSwitchLoaded = true
         val entries = mutableListOf<VideoSourceSwitchEntry>()
         binding.sourceSwitchList.layoutManager = LinearLayoutManager(this@VideoPlayerActivity)
@@ -1610,7 +1615,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             }
         }
         binding.sourceSwitchList.adapter = adapter
-        lifecycleScope.launch {
+        sourceSwitchJob = lifecycleScope.launch {
             try {
                 val pyInfos = withContext(IO) {
                     VideoSourceRegistry.listSources().filter { it.id != currentPluginId }
@@ -1703,6 +1708,14 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 AppLog.put("loadSourceSwitch failed", e)
             }
         }
+    }
+
+    /** 切换影片/新意图时清空换源结果，避免沿用上一部影片的检索列表 */
+    private fun resetSourceSwitchState() {
+        sourceSwitchJob?.cancel()
+        sourceSwitchJob = null
+        sourceSwitchLoaded = false
+        binding.sourceSwitchList.adapter = null
     }
 
     /** 换源点击视频书源结果：以书源视频合并布局重新打开播放页 */
@@ -2873,6 +2886,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         // 显式激活链：setCurrentItem(0) 当 currentItem 已在 0 时不会触发 onPageSelected，
         // 必须显式 deactivate（复位 isActivated）→ activate（重新起播），不依赖页面回调
         observeEvent<Int>(EventBus.VIDEO_BOOK_UNIT_SWITCHED) {
+            // 切换影片后推荐/换源列表需按新片名重新检索
+            recommendLoaded = false
+            resetSourceSwitchState()
             // video-player-dual-layout：传统布局无 Fragment——刷新信息区与「下一部」可见性（R5）
             if (!useViewPagerMode) {
                 bindLegacyInfo()
@@ -2884,6 +2900,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 // 只刷新信息区未起播，播放器继续播旧章节，且 isLoading 悬挂致布局切换连锁异常）：
                 // 切换影片完成后显式走 startLegacyPlayback 用 playerView 起播新章节（book 分支 startPlay）
                 startLegacyPlayback()
+                if (currentTab == 2) loadSourceSwitch()
                 return@observeEvent
             }
             currentFragment?.deactivatePlayer()
@@ -2906,6 +2923,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             )
             currentFragment?.updateVideoTitle(composeTitle)
             upView()
+            if (currentTab == 2) loadSourceSwitch()
             // video-source-multiline-l0-preload AD-02：切换完成后步进预取新位置"前方一部"目录
             // （保证用户上滑后总滑向已预取的下一部；非书源 guard 跳过）
             VideoPlay.prefetchNextNeighbor()

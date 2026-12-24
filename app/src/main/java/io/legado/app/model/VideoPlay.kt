@@ -900,11 +900,17 @@ object VideoPlay : CoroutineScope by MainScope(){
     /** LogVar 弹幕异步加载请求键（show|episode；防同会话重复请求 + 防过期集数迟到写回） */
     private var danmakuLoadKey: String? = null
 
-    /** LogVar 弹幕检索上下文：书源用 book.name，py/订阅源用 showTitle，兜底 videoTitle */
-    private fun danmakuShowTitle(): String? =
+    /**
+     * 当前影片名：书源用 book.name，py/订阅源用 showTitle，兜底 videoTitle。
+     * 选集/剧集起播后 videoTitle 会被覆写为集名，换源检索等需要片名的场景必须走本方法。
+     */
+    fun currentShowTitle(): String? =
         book?.name?.takeIf { it.isNotBlank() }
             ?: showTitle?.takeIf { it.isNotBlank() }
             ?: videoTitle?.takeIf { it.isNotBlank() }
+
+    /** LogVar 弹幕检索上下文：书源用 book.name，py/订阅源用 showTitle，兜底 videoTitle */
+    private fun danmakuShowTitle(): String? = currentShowTitle()
 
     /** 当前集名：书源=章节名，订阅/py=当前集名，单 URL 播放无集名 */
     private fun danmakuEpisodeTitle(): String? =
