@@ -13,6 +13,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.webView.WebJsExtensions.Companion.JS_INJECTION
 import io.legado.app.help.webView.WebJsExtensions.Companion.basicJs
+import io.legado.app.help.webView.WebJsExtensions.Companion.ensureStartHtmlModalCompat
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.model.analyzeRule.AnalyzeUrl
@@ -375,16 +376,21 @@ private suspend fun RssSource.processStartHtml(): String {
     document.head().prependChild(bridgeScript)
     val htmlWithBridge = document.outerHtml()
     val style = startStyle?.takeIf { it.isNotBlank() } ?: this.style
-    if (style.isNullOrBlank()) return htmlWithBridge
-    val styleEnd = htmlWithBridge.indexOf("</style>", ignoreCase = true)
-    if (styleEnd >= 0) {
-        val insertAt = styleEnd + "</style>".length
-        return htmlWithBridge.substring(0, insertAt) + "<style>$style</style>" + htmlWithBridge.substring(insertAt)
-    }
-    val headEnd = htmlWithBridge.indexOf("</head>", ignoreCase = true)
-    return if (headEnd >= 0) {
-        htmlWithBridge.substring(0, headEnd) + "<style>$style</style>" + htmlWithBridge.substring(headEnd)
+    val result = if (style.isNullOrBlank()) {
+        htmlWithBridge
     } else {
-        "<head><style>$style</style></head>$htmlWithBridge"
+        val styleEnd = htmlWithBridge.indexOf("</style>", ignoreCase = true)
+        if (styleEnd >= 0) {
+            val insertAt = styleEnd + "</style>".length
+            htmlWithBridge.substring(0, insertAt) + "<style>$style</style>" + htmlWithBridge.substring(insertAt)
+        } else {
+            val headEnd = htmlWithBridge.indexOf("</head>", ignoreCase = true)
+            if (headEnd >= 0) {
+                htmlWithBridge.substring(0, headEnd) + "<style>$style</style>" + htmlWithBridge.substring(headEnd)
+            } else {
+                "<head><style>$style</style></head>$htmlWithBridge"
+            }
+        }
     }
+    return ensureStartHtmlModalCompat(result)
 }

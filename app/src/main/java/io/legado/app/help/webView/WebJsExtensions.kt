@@ -193,8 +193,8 @@ class WebJsExtensions(
     }
     @JavascriptInterface
     @JvmOverloads
-    fun post(urlStr: String, body: String, header: String, timeout: Int? = 9000): String {
-        val headers = GSON.fromJsonObject<Map<String, String>>(header).getOrNull() ?: emptyMap()
+    fun post(urlStr: String, body: String, header: String? = null, timeout: Int? = 9000): String {
+        val headers = header?.let { GSON.fromJsonObject<Map<String, String>>(it).getOrNull() }.orEmpty()
         return super.post(urlStr, body, headers, timeout).body()
     }
     @JavascriptInterface
@@ -419,6 +419,26 @@ class WebJsExtensions(
                 window.$nameBasic.onCloseRequested();
             };
             })();""".trimIndent()
+        }
+
+        /**
+         * 兼容部分 Android WebView 对「display:none → flex 同帧切换 + transform 滑入动画」
+         * 的处理缺陷：遮罩（.modal.active）已显示，但面板因 transform 仍停在视口外，
+         * 表现为「页面变暗、弹窗不出现」。同时补齐老 WebView 不支持 inset 简写的定位属性。
+         * 仅当页面确实使用这类弹窗结构时注入，避免影响其它 startHtml 页面。
+         */
+        fun ensureStartHtmlModalCompat(html: String): String {
+            if (!html.contains("modal__panel") || !html.contains("translateY(100%)")) return html
+            val css = "<style>" +
+                ".modal{top:0;right:0;bottom:0;left:0}" +
+                ".modal.active .modal__panel{transform:none!important;-webkit-transform:none!important;transition:none!important}" +
+                "</style>"
+            val headEnd = html.indexOf("</head>", ignoreCase = true)
+            return if (headEnd >= 0) {
+                html.substring(0, headEnd) + css + html.substring(headEnd)
+            } else {
+                css + html
+            }
         }
     }
 }

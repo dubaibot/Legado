@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebChromeClient
@@ -107,6 +108,8 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.PreferKey
+import io.legado.app.constant.AppLog
+import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.webView.WebJsExtensions
@@ -1508,6 +1511,7 @@ private fun RssStartHtmlContent(
                         webView = this
                         settings.javaScriptEnabled = source.enableJs || !pageUrl.isNullOrBlank()
                         settings.domStorageEnabled = true
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         userAgent?.let { settings.userAgentString = it }
                         settings.cacheMode = if (source.cacheFirst) WebSettings.LOAD_CACHE_ELSE_NETWORK else WebSettings.LOAD_DEFAULT
                         addJavascriptInterface(WebCacheManager, nameCache)
@@ -1574,6 +1578,17 @@ private fun RssStartHtmlContent(
 
                             override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult): Boolean =
                                 WebViewJsDialogHelper.prompt(view, source.sourceName, message.orEmpty(), defaultValue, result)
+
+                            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                                if (source.showWebLog) {
+                                    val messageLevel = consoleMessage.messageLevel().name
+                                    val message = consoleMessage.message()
+                                    AppLog.put("${source.getTag()}${messageLevel}: $message",
+                                        NoStackTraceException("\n${message}\n- Line ${consoleMessage.lineNumber()} of ${consoleMessage.sourceId()}"))
+                                    return true
+                                }
+                                return false
+                            }
                         }
                         addJavascriptInterface(BasicRssBridge(this, closePage), nameBasic)
                         addJavascriptInterface(bridge, nameJava)

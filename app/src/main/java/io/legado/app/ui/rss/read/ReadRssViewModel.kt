@@ -20,6 +20,7 @@ import io.legado.app.help.TTS
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.webView.WebJsExtensions.Companion.JS_URL
+import io.legado.app.help.webView.WebJsExtensions.Companion.ensureStartHtmlModalCompat
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.utils.ACache
@@ -311,7 +312,7 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
             htmlBuilder.append(content)
         }
         val styleEndIndex = htmlBuilder.indexOf("</style>")
-        return if (styleEndIndex >= 0) {
+        val result = if (styleEndIndex >= 0) {
             if (!style.isNullOrBlank()) {
                 htmlBuilder.insert(styleEndIndex + 8, "<style>$style</style>").toString()
             } else {
@@ -327,6 +328,7 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
                 htmlBuilder.insert(0, "<style>$finalStyle</style>").toString()
             }
         }
+        return ensureStartHtmlModalCompat(result)
     }
 
     private fun loadStartHtml(startHtml: String) {
