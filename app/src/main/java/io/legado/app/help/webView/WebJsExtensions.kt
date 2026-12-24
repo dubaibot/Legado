@@ -435,7 +435,7 @@ object WebViewJsDialogHelper {
             runCatching { result.cancel() }
             return false
         }
-        return showDialog(context, title, message, null, isConfirm = false, onDone = { value ->
+        return showDialog(context, title, message, null, isConfirm = false, isPrompt = false, onDone = { value ->
             if (value != null) result.confirm() else result.cancel()
         })
     }
@@ -445,7 +445,7 @@ object WebViewJsDialogHelper {
             runCatching { result.cancel() }
             return false
         }
-        return showDialog(context, title, message, null, isConfirm = true, onDone = { value ->
+        return showDialog(context, title, message, null, isConfirm = true, isPrompt = false, onDone = { value ->
             if (value != null) result.confirm() else result.cancel()
         })
     }
@@ -455,7 +455,7 @@ object WebViewJsDialogHelper {
             runCatching { result.cancel() }
             return false
         }
-        return showDialog(context, title, message, defaultValue, isConfirm = true, onDone = { value ->
+        return showDialog(context, title, message, defaultValue, isConfirm = true, isPrompt = true, onDone = { value ->
             if (value != null) result.confirm(value) else result.cancel()
         })
     }
@@ -466,6 +466,7 @@ object WebViewJsDialogHelper {
         message: String,
         defaultValue: String?,
         isConfirm: Boolean,
+        isPrompt: Boolean,
         onDone: (String?) -> Unit,
     ): Boolean {
         var finished = false
@@ -480,8 +481,8 @@ object WebViewJsDialogHelper {
             if (!title.isNullOrBlank()) builder.setTitle(title)
             builder.setMessage(message)
             var input: EditText? = null
-            if (defaultValue != null) {
-                val edit = EditText(context).apply { setText(defaultValue) }
+            if (isPrompt) {
+                val edit = EditText(context).apply { if (!defaultValue.isNullOrEmpty()) setText(defaultValue) }
                 input = edit
                 val container = FrameLayout(context).apply {
                     val h = (20 * context.resources.displayMetrics.density).toInt()

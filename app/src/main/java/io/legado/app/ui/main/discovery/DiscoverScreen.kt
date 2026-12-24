@@ -791,14 +791,15 @@ private fun BookContent(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        if (currentGroupValue != null) {
+        // 首行分组栏只有一个分组胶囊时不显示，避免留占位空白
+        if (currentGroupValue != null && groups.size > 1) {
             ModernTagBar(
                 items = groups,
                 selectedIndex = groups.indexOf(currentGroupValue),
                 onSelect = { index -> selectGroup(groups.getOrNull(index)) },
                 onExpand = { showGroupPicker = true },
                 showExpand = groups.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
-                verticalPadding = 1.dp,
+                verticalPadding = 2.dp,
             )
         }
         ModernTagBar(
@@ -810,8 +811,8 @@ private fun BookContent(
                 }
             },
             onExpand = { showTagPicker = true },
-                showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
-                verticalPadding = 1.dp,
+            showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
+            verticalPadding = 2.dp,
         )
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,

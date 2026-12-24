@@ -19,6 +19,8 @@ body{display:flex;flex-direction:column;overflow:hidden;}
 .cm-editor.cm-focused{outline:none;}
 #cm-placeholder{position:absolute;top:10px;left:54px;right:12px;pointer-events:none;color:#9a95a6;font-size:13px;line-height:1.5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-line;}
 .boot-error{padding:24px 18px;color:#b3261e;font-size:14px;line-height:1.6;}
+.boot-notice{flex:none;padding:8px 12px;background:#fff8e1;color:#6d5600;font-size:12px;line-height:1.5;border-bottom:1px solid #ece2b8;}
+.fallback-editor{position:absolute;inset:0;width:100%;height:100%;border:0;outline:none;resize:none;box-sizing:border-box;padding:12px;background:#ffffff;color:#1b1b1f;font-size:14px;line-height:1.55;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;tab-size:2;}
 </style>
 </head>
 <body>
@@ -31,7 +33,7 @@ body{display:flex;flex-direction:column;overflow:hidden;}
   <div id="editor-host"></div>
   <div id="cm-placeholder"></div>
 </div>
-<script src="../code-editor/codemirror.bundle.js"></script>
+<script src="../code-editor/codemirror.bundle.js" onerror="window.__HPE_BUNDLE_ERROR='codemirror.bundle.js 加载失败'"></script>
 <script>
 (function () {
   "use strict";
@@ -46,19 +48,16 @@ body{display:flex;flex-direction:column;overflow:hidden;}
   function errorToAndroid(message) {
     try { if (window.Android && window.Android.onError) window.Android.onError(String(message || "编辑器错误")); } catch (e) {}
   }
-  if (!CM || !CM.EditorView) {
-    placeholderEl.style.display = "none";
-    host.innerHTML = '<div class="boot-error">代码编辑器内核加载失败（CodeMirror 未就绪）。<br>请检查系统 WebView 版本并尝试升级 Android System WebView 后重启应用。</div>';
-    errorToAndroid("CodeMirror 加载失败");
-    return;
-  }
   var files = { html: "", css: "", js: "" };
   var active = "html";
   var notifyTimer = 0;
   var suppressNotify = false;
   var view = null;
+  var fallbackInput = null;
+  var fallbackMode = !CM || !CM.EditorView;
 
   function updatePlaceholder() {
+    if (fallbackMode) return;
     try {
       var empty = view ? view.state.doc.length === 0 : true;
       placeholderEl.textContent = PLACEHOLDERS[active] || "";
@@ -91,6 +90,52 @@ body{display:flex;flex-direction:column;overflow:hidden;}
       } catch (e) { errorToAndroid(e && e.message ? e.message : e); }
     }, 180);
   }
+  function enableFallbackMode() {
+    fallbackMode = true;
+    view = null;
+    host.innerHTML = "";
+    placeholderEl.style.display = "none";
+    var notice = document.createElement("div");
+    notice.className = "boot-notice";
+    notice.textContent = "高级代码编辑器不可用，已切换为基础文本编辑模式（功能相同，无语法高亮）。可升级 Android System WebView 后恢复高级编辑器。";
+    host.appendChild(notice);
+    fallbackInput = document.createElement("textarea");
+    fallbackInput.className = "fallback-editor";
+    fallbackInput.spellcheck = false;
+    fallbackInput.setAttribute("autocapitalize", "off");
+    fallbackInput.setAttribute("autocorrect", "off");
+    fallbackInput.addEventListener("input", function () {
+      files[active] = fallbackInput.value;
+      if (!suppressNotify) notify();
+    });
+    fallbackInput.addEventListener("keydown", function (event) {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        var start = fallbackInput.selectionStart;
+        var end = fallbackInput.selectionEnd;
+        fallbackInput.setRangeText("  ", start, end, "end");
+        files[active] = fallbackInput.value;
+        if (!suppressNotify) notify();
+      }
+    });
+    host.appendChild(fallbackInput);
+  }
+
+  function openFallbackDoc(lang, keepIncomingFiles) {
+    if (!fallbackInput) enableFallbackMode();
+    if (!keepIncomingFiles) files[active] = fallbackInput.value;
+    active = lang;
+    updateTabs();
+    suppressNotify = true;
+    try {
+      fallbackInput.value = files[lang] || "";
+      fallbackInput.placeholder = PLACEHOLDERS[active] || "";
+    } finally {
+      suppressNotify = false;
+    }
+    try { fallbackInput.focus(); } catch (e) {}
+  }
+
   function buildState(lang, doc) {
     var exts = [
       CM.lineNumbers(),
@@ -130,6 +175,10 @@ body{display:flex;flex-direction:column;overflow:hidden;}
     }
   }
   function openDoc(lang, keepIncomingFiles) {
+    if (fallbackMode) {
+      openFallbackDoc(lang, keepIncomingFiles);
+      return;
+    }
     if (view && !keepIncomingFiles) files[active] = view.state.doc.toString();
     active = lang;
     updateTabs();
@@ -169,14 +218,32 @@ body{display:flex;flex-direction:column;overflow:hidden;}
     } catch (e) { errorToAndroid(e && e.message ? e.message : e); }
   };
   window.__HPE_getDocs = function () {
-    if (view) files[active] = view.state.doc.toString();
+    if (fallbackMode) {
+      if (fallbackInput) files[active] = fallbackInput.value;
+    } else if (view) {
+      files[active] = view.state.doc.toString();
+    }
     return JSON.stringify(files);
   };
 
   try {
+    if (fallbackMode) {
+      enableFallbackMode();
+    }
     openDoc("html");
     if (window.Android && window.Android.onReady) window.Android.onReady();
   } catch (e) {
+    if (!fallbackMode) {
+      try {
+        enableFallbackMode();
+        openDoc("html");
+        if (window.Android && window.Android.onReady) window.Android.onReady();
+        return;
+      } catch (fallbackError) {
+        errorToAndroid(fallbackError && fallbackError.message ? fallbackError.message : fallbackError);
+        return;
+      }
+    }
     errorToAndroid(e && e.message ? e.message : e);
   }
   window.onerror = function (message) { errorToAndroid(message); return false; };

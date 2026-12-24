@@ -699,8 +699,18 @@ private fun HomepageHomeContent(
     if (showHotSettingsDialog) {
         HotSourcesDialog(hotViewModel) { showHotSettingsDialog = false }
     }
-    if (showLogDialog) {
-        (context as? AppCompatActivity)?.showDialogFragment<AppLogDialog>()
+    LaunchedEffect(showLogDialog) {
+        if (showLogDialog) {
+            (context as? AppCompatActivity)?.let { activity ->
+                if (activity.supportFragmentManager.findFragmentByTag(
+                        AppLogDialog::class.simpleName
+                    ) == null
+                ) {
+                    activity.showDialogFragment<AppLogDialog>()
+                }
+            }
+            showLogDialog = false
+        }
     }
 }
 

@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -68,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.gson.JsonParser
+import io.legado.app.constant.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -135,6 +138,7 @@ fun HomepageWidgetEditorDialog(
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     var editorReady by remember(widget.id) { mutableStateOf(false) }
+    var editorLoadRevision by remember(widget.id) { mutableStateOf(0) }
     var injectVersion by remember(widget.id) { mutableStateOf(0) }
     var editorWebView by remember(widget.id) { mutableStateOf<WebView?>(null) }
     val editorHandler = remember { Handler(Looper.getMainLooper()) }
@@ -143,6 +147,14 @@ fun HomepageWidgetEditorDialog(
     fun inject(files: HomepageWidgetFiles) {
         draft = files
         injectVersion++
+    }
+
+    fun retryEditorLoad() {
+        previewError = null
+        editorReady = false
+        editorLoadRevision++
+        editorWebView?.stopLoading()
+        editorWebView?.loadUrl("file:///android_asset/web/homepage-widget/editor.html")
     }
 
     LaunchedEffect(draft) {
@@ -245,6 +257,9 @@ fun HomepageWidgetEditorDialog(
             onReady = {
                 editorReady = true
                 injectVersion++
+                if (previewError?.startsWith("代码编辑器加载超时") == true) {
+                    previewError = null
+                }
             },
             onChange = { base64 ->
                 runCatching {
@@ -272,13 +287,42 @@ fun HomepageWidgetEditorDialog(
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
             settings.textZoom = 100
             setBackgroundColor(android.graphics.Color.WHITE)
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    consoleMessage?.let {
+                        if (it.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            AppLog.put(
+                                "首页组件编辑器 JS 错误: ${it.message()} " +
+                                    "(${it.sourceId()}:${it.lineNumber()})"
+                            )
+                        }
+                    }
+                    return super.onConsoleMessage(consoleMessage)
+                }
+            }
             addJavascriptInterface(bridge, "Android")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean = true
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {
+                    super.onReceivedError(view, request, error)
+                    val description = error?.description?.toString().orEmpty()
+                    when {
+                        request?.isForMainFrame == true -> {
+                            previewError = "编辑器页面加载失败：$description"
+                        }
+                        request?.url?.toString()?.contains("codemirror.bundle.js") == true -> {
+                            previewError = "CodeMirror 内核加载失败：$description"
+                        }
+                    }
+                }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     // editor.html 内联脚本会主动调用 Android.onReady() 触发 __HPE_setDocs。
@@ -292,11 +336,13 @@ fun HomepageWidgetEditorDialog(
         editorWebViewInstance.loadUrl("file:///android_asset/web/homepage-widget/editor.html")
     }
 
-    LaunchedEffect(editorReady) {
+    LaunchedEffect(editorReady, editorLoadRevision) {
         if (!editorReady) {
-            delay(6000)
-            if (!editorReady) {
-                previewError = "代码编辑器加载超时：请升级 Android System WebView 后重试"
+            // 首次创建 WebView 在部分机型上需要初始化 Chromium 进程，6 秒容易误报；
+            // 真正的资源/脚本错误会由 onReceivedError / Android.onError 直接给出，不被超时覆盖。
+            delay(12000)
+            if (!editorReady && previewError == null) {
+                previewError = "代码编辑器加载超时：请点右侧重试，或升级 Android System WebView 后重开编辑页"
             }
         }
     }
@@ -500,6 +546,9 @@ fun HomepageWidgetEditorDialog(
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (error.contains("编辑器") || error.contains("CodeMirror")) {
+                                TextButton(onClick = { retryEditorLoad() }) { Text("重试") }
+                            }
                             TextButton(onClick = { previewError = null }) { Text("关闭") }
                         }
                     }

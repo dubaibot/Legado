@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,13 +34,16 @@ import io.legado.app.ui.theme.pageSecondaryTextColor
  * 注意：不使用带 onClick 的 Material3 Surface 和 IconButton，因为它们内部默认强制
  * 最小 48dp 触摸目标高度，会导致 verticalPadding 调小后整行仍被撑到 48dp 以上。
  *
+ * 胶囊样式与 py 首页分类栏 CategoryChip 完全一致（圆角 50、12dp 水平内边距、
+ * 4dp 垂直内边距、labelMedium、主色/ surfaceVariant 填充），整行上下 2.dp 内边距，
+ * 与顶栏和书籍卡片之间的间距也和 py 一致。
+ *
  * @param items 标签文案
  * @param selectedIndex 选中下标；-1 表示无选中
  * @param onSelect 点击标签回调
  * @param showExpand 是否显示末尾的展开按钮
  * @param onExpand 展开按钮点击回调
- * @param verticalPadding 上下内边距，默认 8.dp；多行标签栏场景可传入更小值收紧间距
- * @param chipHeight 胶囊固定高度，默认 28.dp
+ * @param verticalPadding 上下内边距，默认 2.dp（与 py 分类栏一致）
  */
 @Composable
 fun ModernTagBar(
@@ -51,14 +53,13 @@ fun ModernTagBar(
     showExpand: Boolean,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
-    verticalPadding: Dp = 8.dp,
-    chipHeight: Dp = 28.dp,
+    verticalPadding: Dp = 2.dp,
 ) {
     if (items.isEmpty()) return
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = verticalPadding),
+            .padding(start = 8.dp, top = verticalPadding, end = 4.dp, bottom = verticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LazyRow(
@@ -70,14 +71,13 @@ fun ModernTagBar(
                 val selected = index == selectedIndex
                 Box(
                     modifier = Modifier
-                        .height(chipHeight)
                         .clip(RoundedCornerShape(50))
                         .background(
                             if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
                         .clickable { onSelect(index) }
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -97,7 +97,7 @@ fun ModernTagBar(
         if (showExpand) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onExpand),
                 contentAlignment = Alignment.Center,
@@ -105,7 +105,6 @@ fun ModernTagBar(
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_drop_down),
                     contentDescription = stringResource(R.string.expand),
-                    modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onBackground
                 )
             }
