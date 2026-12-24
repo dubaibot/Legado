@@ -314,7 +314,7 @@ fun DiscoverScreen(
                 if (loginVisible) {
                     IconButton(onClick = { selected?.let(onLoginRequested) }) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_bottom_person),
+                            painter = painterResource(R.drawable.ic_bottom_person_e),
                             contentDescription = "登录",
                             tint = topBarColors.contentColor,
                         )
