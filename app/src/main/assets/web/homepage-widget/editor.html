@@ -39,6 +39,7 @@ body{display:flex;flex-direction:column;overflow:hidden;}
   var files = { html: "", css: "", js: "" };
   var active = "html";
   var notifyTimer = 0;
+  var suppressNotify = false;
   var view = null;
 
   function b64Encode(str) {
@@ -88,7 +89,7 @@ body{display:flex;flex-direction:column;overflow:hidden;}
       CM.syntaxHighlighting(CM.defaultHighlightStyle, { fallback: true }),
       CM.EditorView.lineWrapping,
       CM.EditorView.updateListener.of(function (update) {
-        if (update.docChanged) {
+        if (update.docChanged && !suppressNotify) {
           files[active] = view.state.doc.toString();
           notify();
         }
@@ -103,17 +104,22 @@ body{display:flex;flex-direction:column;overflow:hidden;}
       tabs[i].classList.toggle("active", tabs[i].getAttribute("data-lang") === active);
     }
   }
-  function openDoc(lang) {
-    if (view) files[active] = view.state.doc.toString();
+  function openDoc(lang, keepIncomingFiles) {
+    if (view && !keepIncomingFiles) files[active] = view.state.doc.toString();
     active = lang;
     updateTabs();
-    if (!view) {
-      view = new CM.EditorView({
-        state: buildState(lang, files[lang] || ""),
-        parent: host
-      });
-    } else {
-      view.setState(buildState(lang, files[lang] || ""));
+    suppressNotify = true;
+    try {
+      if (!view) {
+        view = new CM.EditorView({
+          state: buildState(lang, files[lang] || ""),
+          parent: host
+        });
+      } else {
+        view.setState(buildState(lang, files[lang] || ""));
+      }
+    } finally {
+      suppressNotify = false;
     }
     try { view.focus(); } catch (e) {}
   }
@@ -133,8 +139,7 @@ body{display:flex;flex-direction:column;overflow:hidden;}
         css: parsed && typeof parsed.css === "string" ? parsed.css : "",
         js: parsed && typeof parsed.js === "string" ? parsed.js : ""
       };
-      if (view) files[active] = view.state.doc.toString();
-      openDoc(active);
+      openDoc(active, true);
     } catch (e) { errorToAndroid(e && e.message ? e.message : e); }
   };
   window.__HPE_getDocs = function () {

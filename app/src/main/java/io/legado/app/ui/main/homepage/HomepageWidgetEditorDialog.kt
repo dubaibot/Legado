@@ -289,8 +289,8 @@ fun HomepageWidgetEditorDialog(
                 ): Boolean = true
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    editorReady = false
-                    view?.evaluateJavascript("window.__HPE_getDocs && window.__HPE_getDocs();", null)
+                    // editor.html 内联脚本会主动调用 Android.onReady() 触发 __HPE_setDocs；
+                    // 此处不再重置 editorReady 或回读文档，避免与 onReady 消息产生时序竞争覆盖草稿。
                 }
             }
             loadUrl("https://appassets.androidplatform.net/assets/web/homepage-widget/editor.html")

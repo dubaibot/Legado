@@ -132,23 +132,31 @@
     api.openLink(href);
   }, false);
 
-  try {
-    window.__HP_apply(boot.css || "", boot.html || "");
-    if (boot.js) {
-      var scriptEl = document.createElement("script");
-      scriptEl.textContent = boot.js;
-      document.head.appendChild(scriptEl);
+  function initRuntime() {
+    try {
+      window.__HP_apply(boot.css || "", boot.html || "");
+      if (boot.js) {
+        var scriptEl = document.createElement("script");
+        scriptEl.textContent = boot.js;
+        document.head.appendChild(scriptEl);
+      }
+    } catch (e) {
+      reportError(e);
     }
-  } catch (e) {
-    reportError(e);
-  }
-  scheduleMeasure();
+    scheduleMeasure();
 
-  var rootEl = document.getElementById("hp-root");
-  if (window.ResizeObserver) {
-    resizeObserver = new ResizeObserver(scheduleMeasure);
-    if (rootEl) resizeObserver.observe(rootEl);
-    if (document.body) resizeObserver.observe(document.body);
+    var rootEl = document.getElementById("hp-root");
+    if (window.ResizeObserver) {
+      resizeObserver = new ResizeObserver(scheduleMeasure);
+      if (rootEl) resizeObserver.observe(rootEl);
+      if (document.body) resizeObserver.observe(document.body);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initRuntime);
+  } else {
+    initRuntime();
   }
 })();
 </script>
