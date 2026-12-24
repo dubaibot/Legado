@@ -66,8 +66,8 @@ class DiscoverRssViewModel : ViewModel() {
     private var nextPageJob: Job? = null
     private var order = System.currentTimeMillis()
 
-    fun selectStartHtml(url: String) {
-        if (sourceUrl == url && startHtml != null) return
+    fun selectStartHtml(url: String, force: Boolean = false) {
+        if (!force && sourceUrl == url && startHtml != null) return
         sourceJob?.cancel()
         articlesJob?.cancel()
         articlesFlowJob?.cancel()

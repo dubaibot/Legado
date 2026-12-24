@@ -370,12 +370,19 @@ fun DiscoverScreen(
                                 openPagePicker()
                             })
                         }
-                        DropdownMenuItem(text = { Text("切换布局") }, onClick = {
-                            showSettingsMenu = false
-                            val next = layout.next()
-                            layout = next
-                            appCtx.putPrefInt(PreferKey.discoverLayout, next.prefValue)
-                        })
+                        if (inlineStartHtmlSelected) {
+                            DropdownMenuItem(text = { Text("刷新") }, onClick = {
+                                showSettingsMenu = false
+                                selected?.let { rssViewModel.selectStartHtml(it.url, force = true) }
+                            })
+                        } else {
+                            DropdownMenuItem(text = { Text("切换布局") }, onClick = {
+                                showSettingsMenu = false
+                                val next = layout.next()
+                                layout = next
+                                appCtx.putPrefInt(PreferKey.discoverLayout, next.prefValue)
+                            })
+                        }
                         if (selected?.type == DiscoverSourceType.BOOK || selected?.type == DiscoverSourceType.RSS) {
                             DropdownMenuItem(text = { Text("编辑当前源") }, onClick = {
                                 showSettingsMenu = false
