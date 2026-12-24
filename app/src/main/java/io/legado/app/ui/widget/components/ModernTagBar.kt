@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.pageSecondaryTextColor
@@ -32,6 +33,7 @@ import io.legado.app.ui.theme.pageSecondaryTextColor
  * @param onSelect 点击标签回调
  * @param showExpand 是否显示末尾的展开按钮
  * @param onExpand 展开按钮点击回调
+ * @param verticalPadding 上下内边距，默认 8.dp；多行标签栏场景可传入更小值收紧间距
  */
 @Composable
 fun ModernTagBar(
@@ -41,12 +43,13 @@ fun ModernTagBar(
     showExpand: Boolean,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    verticalPadding: Dp = 8.dp,
 ) {
     if (items.isEmpty()) return
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LazyRow(

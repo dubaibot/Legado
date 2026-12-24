@@ -56,8 +56,7 @@ object HelpDocManager {
         HelpDocGroup(
             "首页组件",
             listOf(
-                HelpDoc("homepageWidgetGuide", "首页组件自定义开发指南"),
-                HelpDoc("homepageUiFixes", "发现页间距与弹窗胶囊修改说明")
+                HelpDoc("homepageWidgetGuide", "首页组件说明文档")
             )
         ),
         HelpDocGroup(

@@ -1,4 +1,4 @@
-# 首页组件自定义开发指南
+# 首页组件说明文档
 
 > 适用分支：`origin/261223-feat-homepage-rm-drama`（已落地可编程首页组件运行时）
 >
@@ -334,83 +334,9 @@ JS 运行在本地沙箱，只挂载 `window.Android` 白名单 Bridge，**不�
 |---|---|
 | 保存后没变化 | 确认改的是对应组件标签页，点过右上角「保存」；若组件被设为不显示，先在组件管理里打开 |
 | 预览空白 / 提示「脚本错误」 | 看编辑器底部红色错误条，修正后会自动清除；`__HP.on("error", cb)` 可订阅错误信息 |
-| 首页组件直接变回原生样式 | 见第 10 节「已知问题」：当前分支任何 `console.error` 或运行时 error 都会触发回退，且需重新编辑保存才恢复 |
+| 首页组件直接变回原生样式 | 自定义脚本发生未捕获异常时会自动回退到原生组件；可在编辑器预览中排查并消除报错后重新保存 |
 | 组件高度不对、底部被裁切 | 检查根容器是否写了固定 `height` 或 `overflow: hidden`；可显式调用 `__HP.setHeight(document.getElementById("root").scrollHeight)` |
 | 出现双层滚动条 | 不要在根元素上写 `height: 100vh` 或 `overflow-y: auto`，让首页外层统一滚动 |
 | 封面裂图 | `coverUrl` 可能为空或失效，用 `<div>` 首字占位，或给 `<img>` 加 `onerror` 兜底 |
 | 代码写乱想重来 | 「历史记录」回滚最近 5 次；「恢复默认」退回原生组件 |
 | 切后台耗电 | 避免常驻 `setInterval` / 无限 `requestAnimationFrame`，动画优先用 CSS |
-
----
-
-## 10. 已知问题（针对当前分支源码）
-
-以下问题已在源码审查中发现，**不影响你按本指南写新代码**，但会影响当前分支的运行效果，建议开发者先按下方补丁修复：
-
-### 10.1 P0：`runtime.html` 初始化早于 `<div id="hp-root">` 创建
-
-`assets/web/homepage-widget/runtime.html` 把初始化脚本放在 `<head>`，而 `#hp-root` 在 `<body>` 中且位于脚本之后。HTML 解析到 `<head>` 时 `#hp-root` 还不存在，导致 `window.__HP_apply(boot.css, boot.html)` 写入失败、用户 `app.js` 取不到任何 DOM 节点，**自定义组件会渲染为空白**。
-
-修复方式：把 `runtime.html` 末尾的初始化块（约 135~152 行）包进 DOM 就绪回调：
-
-```js
-function initRuntime() {
-  try {
-    window.__HP_apply(boot.css || "", boot.html || "");
-    if (boot.js) {
-      var scriptEl = document.createElement("script");
-      scriptEl.textContent = boot.js;
-      document.body.appendChild(scriptEl);
-    }
-  } catch (e) {
-    reportError(e);
-  }
-  scheduleMeasure();
-  var rootEl = document.getElementById("hp-root");
-  if (window.ResizeObserver) {
-    resizeObserver = new ResizeObserver(scheduleMeasure);
-    if (rootEl) resizeObserver.observe(rootEl);
-    if (document.body) resizeObserver.observe(document.body);
-  }
-}
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initRuntime);
-} else {
-  initRuntime();
-}
-```
-
-本目录配套发布的 `runtime.html` 已采用此修复。
-
-### 10.2 P1：任何 `console.error` / 运行时 error 都会让首页组件回退原生
-
-`HomepageWidgetSlot.kt` 传入 `fallbackOnError = true`，`CustomWidgetView.kt` 在 `level == "error"` 时调用 `currentRenderFailed()`，且 `renderFailed` 一直保持到 `revision` 变化。建议只对初始化或渲染进程崩溃回退，普通脚本报错仅上报编辑器错误面板（预览模式已是 `fallbackOnError = false`）。
-
-### 10.3 P1：`forEach` 内直接调用 `remember`
-
-`HomepageScreen.kt` 在 `widgetConfigs.forEach` 中直接调用 `remember(widget.id, widgetRevision)` 读取文件与样式，显隐/排序变化会造成 remember 槽位错位。应在外层包 `key(widget.id) { ... }`。
-
-### 10.4 其他
-
-- `HomepageWidgetHtmlBuilder.buildStandalone()` 中把 CSS 的 `</style` 替换成 `<\/style` 不是合法 CSS 转义，可能破坏导出样式；建议改为 `<\/style` 仅在 JS 字符串中处理，或对 CSS 做 HTML 转义。
-- `CustomWidgetView` 高度被 `coerceIn(80, 4000)` 钳制，低于 80dp 的组件会被撑高，初始 120dp 可能短暂闪烁。
-- 封面若为 `http://`，可能受 WebView 混合内容策略拦截；建议为组件 WebView 设置 `mixedContentMode = MIXED_CONTENT_ALWAYS_ALLOW`。
-- 说明文档已内置到应用（`assets/web/help/md/homepageWidgetGuide.md` 与 `homepageUiFixes.md`），通过首页组件编辑入口在应用内阅读；文档更新后需同步替换对应资产文件。
-
----
-
-## 11. 原生实现文件索引（供开发者参考）
-
-| 文件 | 职责 |
-|---|---|
-| `ui/main/homepage/HomepageWidgetStore.kt` | 多文件读写、meta、历史快照、旧 `data-title`/`data-columns` 迁移 |
-| `ui/main/homepage/HomepageWidgetImportExport.kt` | 单文件 HTML / zip 导入导出 |
-| `ui/main/homepage/HomepageWidgetContextBuilder.kt` | 构建第 3 节的数据契约 JSON |
-| `ui/main/homepage/HomepageWidgetHtmlBuilder.kt` | 把 `runtime.html` 与 `__HP_BOOT__` 合并为完整页面 |
-| `ui/main/homepage/HomepageWidgetPresets.kt` | 加载内置预设 |
-| `ui/main/homepage/CustomWidgetView.kt` | `WebView` + `HomepageWidgetBridge` 白名单桥接、高度回传、错误处理 |
-| `ui/main/homepage/HomepageWidgetSlot.kt` | 决定走自定义 WebView 还是原生组件，提供内置说明文档阅读入口 |
-| `ui/main/homepage/HomepageWidgetEditorDialog.kt` | 全屏编辑器 + 预览 + 预设 / 历史 / 导入导出 / 恢复默认 |
-| `assets/web/homepage-widget/runtime.html` | 沙箱运行时与 `window.__HP` |
-| `assets/web/homepage-widget/editor.html` | CodeMirror 6 三标签编辑器 |
-| `assets/web/homepage-widget/presets/` | 3 套内置预设与 `presets.json` |

@@ -182,7 +182,7 @@ private fun DiscoverLayout.resolvedVerticalSpacing(): Dp {
 private fun DiscoverLayout.contentPadding(bottomPadding: Dp): PaddingValues = PaddingValues(
     start = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
     end = if (this == DiscoverLayout.CARDS) 10.dp else 8.dp,
-    top = 4.dp,
+    top = 2.dp,
     bottom = 8.dp + bottomPadding,
 )
 
@@ -783,6 +783,7 @@ private fun BookContent(
                 onSelect = { index -> selectGroup(groups.getOrNull(index)) },
                 onExpand = { showGroupPicker = true },
                 showExpand = groups.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
+                verticalPadding = 2.dp,
             )
         }
         ModernTagBar(
@@ -795,6 +796,7 @@ private fun BookContent(
             },
             onExpand = { showTagPicker = true },
             showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
+            verticalPadding = 1.dp,
         )
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
@@ -834,7 +836,7 @@ private fun BookContent(
                                     )
                                 }
                                 Text(book.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                             }
                         } else Column(Modifier.fillMaxWidth().clickable { onBookTapped(book) }) {
                             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(8.dp))) {
@@ -872,7 +874,8 @@ private fun BookContent(
                                     }
                                 }
                             }
-                            Text(book.name, style = MaterialTheme.typography.bodySmall.copy(lineHeight = GridTitleLineHeight), maxLines = 2,
+                            Text(book.name, style = MaterialTheme.typography.bodySmall.copy(lineHeight = GridTitleLineHeight),
+                                minLines = 2, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
