@@ -1,41 +1,25 @@
 package io.legado.app.ui.main.homepage
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.util.Base64
-import android.webkit.ConsoleMessage
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -46,31 +30,30 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.google.gson.JsonParser
-import io.legado.app.constant.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -79,38 +62,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private class WidgetEditorBridge(
-    private val handler: Handler,
-    private val onReady: () -> Unit,
-    private val onChange: (String) -> Unit,
-    private val onError: (String) -> Unit,
-) {
-    @Volatile
-    private var destroyed = false
+private val widgetEditorTabs = listOf("HTML", "CSS", "JS")
 
-    fun destroy() { destroyed = true }
-
-    @JavascriptInterface
-    fun onReady() {
-        if (destroyed) return
-        handler.post { if (!destroyed) onReady() }
-    }
-
-    @JavascriptInterface
-    fun onChange(base64: String?) {
-        if (destroyed || base64.isNullOrBlank()) return
-        handler.post { if (!destroyed) onChange(base64) }
-    }
-
-    @JavascriptInterface
-    fun onError(message: String?) {
-        if (destroyed) return
-        val text = message.orEmpty().take(500)
-        handler.post { if (!destroyed) onError(text) }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun HomepageWidgetEditorDialog(
     widget: HomepageWidget,
@@ -124,37 +77,74 @@ fun HomepageWidgetEditorDialog(
     val configuration = LocalConfiguration.current
     val initialFiles = remember(widget.id) { HomepageWidgetStore.loadFiles(context, widget.id) }
     var draft by remember(widget.id) { mutableStateOf(initialFiles) }
+    var lastSaved by remember(widget.id) { mutableStateOf(initialFiles) }
     val meta = remember(widget.id) { initialFiles.meta }
     var previewFiles by remember(widget.id) { mutableStateOf(initialFiles) }
     var previewRevision by remember(widget.id) { mutableStateOf(0) }
     var previewEnabled by remember { mutableStateOf(true) }
     var previewError by remember { mutableStateOf<String?>(null) }
+    var editorTab by remember { mutableStateOf(0) }
     var showMore by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
     var showPresets by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var historyEntries by remember { mutableStateOf<List<HomepageWidgetHistoryEntry>>(emptyList()) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
 
-    var editorReady by remember(widget.id) { mutableStateOf(false) }
-    var editorLoadRevision by remember(widget.id) { mutableStateOf(0) }
-    var injectVersion by remember(widget.id) { mutableStateOf(0) }
-    var editorWebView by remember(widget.id) { mutableStateOf<WebView?>(null) }
-    val editorHandler = remember { Handler(Looper.getMainLooper()) }
-    val currentDraft by rememberUpdatedState(draft)
-
-    fun inject(files: HomepageWidgetFiles) {
-        draft = files
-        injectVersion++
+    fun notify(message: String, toast: Boolean = true) {
+        statusMessage = message
+        onMessage(message)
+        if (toast) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    fun retryEditorLoad() {
-        previewError = null
-        editorReady = false
-        editorLoadRevision++
-        editorWebView?.stopLoading()
-        editorWebView?.loadUrl("file:///android_asset/web/homepage-widget/editor.html")
+    suspend fun persist(files: HomepageWidgetFiles): Result<Unit> {
+        HomepageWidgetStore.validateFiles(files)?.let {
+            return Result.failure(IllegalArgumentException(it))
+        }
+        saving = true
+        val result = withContext(Dispatchers.IO) {
+            HomepageWidgetStore.saveFiles(context, widget.id, files.copy(meta = meta))
+        }.map { }
+        saving = false
+        if (result.isSuccess) {
+            lastSaved = files
+            previewFiles = files
+            previewRevision++
+            previewError = null
+            onWidgetChanged()
+        }
+        return result
+    }
+
+    fun inject(
+        files: HomepageWidgetFiles,
+        message: String? = null,
+        saveImmediately: Boolean = true,
+    ) {
+        draft = files
+        previewFiles = files
+        previewRevision++
+        if (saveImmediately) {
+            scope.launch {
+                persist(files).onSuccess {
+                    message?.let { notify(it) }
+                }.onFailure { notify(it.message ?: "保存失败") }
+            }
+        } else {
+            lastSaved = files
+            previewError = null
+            onWidgetChanged()
+            message?.let { notify(it) }
+        }
+    }
+
+    LaunchedEffect(statusMessage) {
+        if (statusMessage != null) {
+            delay(2500)
+            statusMessage = null
+        }
     }
 
     LaunchedEffect(draft) {
@@ -163,11 +153,28 @@ fun HomepageWidgetEditorDialog(
         previewRevision++
     }
 
-    LaunchedEffect(injectVersion, editorReady) {
-        if (editorReady) {
-            val payload = "{ \"html\":${quote(draft.html)},\"css\":${quote(draft.css)},\"js\":${quote(draft.js)} }"
-            val json = Base64.encodeToString(payload.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            editorWebView?.evaluateJavascript("window.__HPE_setDocs('$json');", null)
+    // 文本编辑停止 900ms 后自动保存并应用，无需手动点保存
+    LaunchedEffect(draft) {
+        delay(900)
+        if (draft == lastSaved || saving) return@LaunchedEffect
+        persist(draft).onSuccess {
+            notify("已自动保存", toast = false)
+        }.onFailure {
+            notify(it.message ?: "自动保存失败")
+        }
+    }
+
+    val currentCode = when (editorTab) {
+        1 -> draft.css
+        2 -> draft.js
+        else -> draft.html
+    }
+
+    fun updateCurrentCode(value: String) {
+        draft = when (editorTab) {
+            1 -> draft.copy(css = value)
+            2 -> draft.copy(js = value)
+            else -> draft.copy(html = value)
         }
     }
 
@@ -182,10 +189,8 @@ fun HomepageWidgetEditorDialog(
                 }
             }
             result.onSuccess {
-                inject(it.copy(meta = meta))
-                previewError = null
-                onMessage("已导入 HTML")
-            }.onFailure { onMessage(it.message ?: "导入失败") }
+                inject(it.copy(meta = meta), "已导入 HTML 并自动保存")
+            }.onFailure { notify(it.message ?: "导入失败") }
         }
     }
 
@@ -200,10 +205,8 @@ fun HomepageWidgetEditorDialog(
                 }
             }
             result.onSuccess {
-                inject(it)
-                previewError = null
-                onMessage("已导入压缩包")
-            }.onFailure { onMessage(it.message ?: "导入失败") }
+                inject(it, "已导入压缩包并自动保存")
+            }.onFailure { notify(it.message ?: "导入失败") }
         }
     }
 
@@ -215,8 +218,8 @@ fun HomepageWidgetEditorDialog(
         if (uri == null || bytes == null) return@rememberLauncherForActivityResult
         scope.launch {
             HomepageWidgetImportExport.writeUriBytes(context, uri, bytes)
-                .onSuccess { onMessage("已导出 HTML") }
-                .onFailure { onMessage(it.message ?: "导出失败") }
+                .onSuccess { notify("已导出 HTML") }
+                .onFailure { notify(it.message ?: "导出失败") }
         }
     }
 
@@ -228,134 +231,8 @@ fun HomepageWidgetEditorDialog(
         if (uri == null || bytes == null) return@rememberLauncherForActivityResult
         scope.launch {
             HomepageWidgetImportExport.writeUriBytes(context, uri, bytes)
-                .onSuccess { onMessage("已导出压缩包") }
-                .onFailure { onMessage(it.message ?: "导出失败") }
-        }
-    }
-
-    fun save() {
-        HomepageWidgetStore.validateFiles(draft)?.let {
-            onMessage(it)
-            return
-        }
-        saving = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                HomepageWidgetStore.saveFiles(context, widget.id, draft.copy(meta = meta))
-            }
-            saving = false
-            result.onSuccess {
-                onWidgetChanged()
-                onDismiss()
-            }.onFailure { onMessage(it.message ?: "保存失败") }
-        }
-    }
-
-    val bridge = remember(widget.id) {
-        WidgetEditorBridge(
-            handler = editorHandler,
-            onReady = {
-                editorReady = true
-                injectVersion++
-                if (previewError?.startsWith("代码编辑器加载超时") == true) {
-                    previewError = null
-                }
-            },
-            onChange = { base64 ->
-                runCatching {
-                    val json = String(Base64.decode(base64, Base64.DEFAULT), Charsets.UTF_8)
-                    val obj = JsonParser.parseString(json).asJsonObject
-                    fun str(name: String) = obj.get(name)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    draft = currentDraft.copy(
-                        html = str("html"),
-                        css = str("css"),
-                        js = str("js"),
-                    )
-                }.onFailure { previewError = it.message }
-            },
-            onError = { previewError = it },
-        )
-    }
-
-    val editorWebViewInstance = remember(widget.id) {
-        WebView(context).apply {
-            // 与官方规则编辑器 CodeEditorWebViewPool 对齐：使用 file:///android_asset 本地加载，
-            // 禁用缓存防止 APK 升级后仍命中旧版 editor.html；保持 allowFileAccess 默认开启以读取本地子脚本。
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowContentAccess = true
-            settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            settings.textZoom = 100
-            setBackgroundColor(android.graphics.Color.WHITE)
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                    consoleMessage?.let {
-                        if (it.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                            AppLog.put(
-                                "首页组件编辑器 JS 错误: ${it.message()} " +
-                                    "(${it.sourceId()}:${it.lineNumber()})"
-                            )
-                        }
-                    }
-                    return super.onConsoleMessage(consoleMessage)
-                }
-            }
-            addJavascriptInterface(bridge, "Android")
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                ): Boolean = true
-
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?,
-                ) {
-                    super.onReceivedError(view, request, error)
-                    val description = error?.description?.toString().orEmpty()
-                    when {
-                        request?.isForMainFrame == true -> {
-                            previewError = "编辑器页面加载失败：$description"
-                        }
-                        request?.url?.toString()?.contains("codemirror.bundle.js") == true -> {
-                            previewError = "CodeMirror 内核加载失败：$description"
-                        }
-                    }
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    // editor.html 内联脚本会主动调用 Android.onReady() 触发 __HPE_setDocs。
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(editorWebViewInstance) {
-        editorWebView = editorWebViewInstance
-        editorWebViewInstance.loadUrl("file:///android_asset/web/homepage-widget/editor.html")
-    }
-
-    LaunchedEffect(editorReady, editorLoadRevision) {
-        if (!editorReady) {
-            // 首次创建 WebView 在部分机型上需要初始化 Chromium 进程，6 秒容易误报；
-            // 真正的资源/脚本错误会由 onReceivedError / Android.onError 直接给出，不被超时覆盖。
-            delay(12000)
-            if (!editorReady && previewError == null) {
-                previewError = "代码编辑器加载超时：请点右侧重试，或升级 Android System WebView 后重开编辑页"
-            }
-        }
-    }
-
-    DisposableEffect(widget.id) {
-        onDispose {
-            bridge.destroy()
-            editorReady = false
-            runCatching {
-                editorWebViewInstance.stopLoading()
-                editorWebViewInstance.removeJavascriptInterface("Android")
-                editorWebViewInstance.destroy()
-            }
+                .onSuccess { notify("已导出压缩包") }
+                .onFailure { notify(it.message ?: "导出失败") }
         }
     }
 
@@ -372,12 +249,9 @@ fun HomepageWidgetEditorDialog(
                     modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭")
-                    }
                     Text(
                         text = "编辑「${widget.title}」",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -460,29 +334,38 @@ fun HomepageWidgetEditorDialog(
                             )
                         }
                     }
-                    TextButton(onClick = { save() }, enabled = !saving) {
-                        Text(if (saving) "保存中" else "保存")
-                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                statusMessage?.let { message ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = message,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
 
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val landscape = maxWidth > maxHeight || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                     if (previewEnabled && landscape) {
                         Row(Modifier.fillMaxSize()) {
-                            Box(
-                                Modifier
+                            WidgetCodeEditor(
+                                modifier = Modifier
                                     .weight(1f)
                                     .fillMaxSize()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
-                            ) {
-                                AndroidView(
-                                    factory = { editorWebViewInstance },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                selectedTab = editorTab,
+                                onTabChange = { editorTab = it },
+                                code = currentCode,
+                                onCodeChange = { updateCurrentCode(it) },
+                                saving = saving,
+                            )
                             Box(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
                                 WidgetPreview(
                                     widgetId = widget.id,
@@ -495,19 +378,17 @@ fun HomepageWidgetEditorDialog(
                         }
                     } else {
                         Column(Modifier.fillMaxSize()) {
-                            Box(
-                                Modifier
+                            WidgetCodeEditor(
+                                modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
-                            ) {
-                                AndroidView(
-                                    factory = { editorWebViewInstance },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                selectedTab = editorTab,
+                                onTabChange = { editorTab = it },
+                                code = currentCode,
+                                onCodeChange = { updateCurrentCode(it) },
+                                saving = saving,
+                            )
                             if (previewEnabled) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Box(
@@ -540,15 +421,12 @@ fun HomepageWidgetEditorDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "脚本错误：$error",
+                                text = "预览脚本错误：$error",
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (error.contains("编辑器") || error.contains("CodeMirror")) {
-                                TextButton(onClick = { retryEditorLoad() }) { Text("重试") }
-                            }
                             TextButton(onClick = { previewError = null }) { Text("关闭") }
                         }
                     }
@@ -571,11 +449,9 @@ fun HomepageWidgetEditorDialog(
                             onClick = {
                                 val loaded = HomepageWidgetPresets.loadFiles(context, preset.id)
                                 if (loaded == null) {
-                                    onMessage("预设加载失败")
+                                    notify("预设加载失败")
                                 } else {
-                                    inject(loaded.copy(meta = meta))
-                                    previewError = null
-                                    onMessage("已应用预设：${preset.name}")
+                                    inject(loaded.copy(meta = meta), "已应用预设：${preset.name}（已自动保存）")
                                 }
                                 showPresets = false
                             },
@@ -618,12 +494,9 @@ fun HomepageWidgetEditorDialog(
                                     }
                                     result.onSuccess {
                                         val restored = HomepageWidgetStore.loadFiles(context, widget.id)
-                                        inject(restored.copy(meta = meta))
-                                        previewError = null
-                                        onWidgetChanged()
+                                        inject(restored.copy(meta = meta), "已回滚到历史版本", saveImmediately = false)
                                         historyEntries = HomepageWidgetStore.listHistory(context, widget.id)
-                                        onMessage("已回滚到历史版本")
-                                    }.onFailure { onMessage(it.message ?: "回滚失败") }
+                                    }.onFailure { notify(it.message ?: "回滚失败") }
                                 }
                                 showHistory = false
                             },
@@ -659,13 +532,74 @@ fun HomepageWidgetEditorDialog(
                 TextButton(onClick = {
                     showResetConfirm = false
                     HomepageWidgetStore.reset(context, widget.id)
-                    onWidgetChanged()
-                    onDismiss()
+                    val defaults = HomepageWidgetStore.loadFiles(context, widget.id)
+                    inject(defaults.copy(meta = meta), "已恢复默认", saveImmediately = false)
                 }) { Text("恢复默认") }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) { Text("取消") }
             },
+        )
+    }
+}
+
+@Composable
+private fun WidgetCodeEditor(
+    modifier: Modifier,
+    selectedTab: Int,
+    onTabChange: (Int) -> Unit,
+    code: String,
+    onCodeChange: (String) -> Unit,
+    saving: Boolean,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
+    ) {
+        TabRow(selectedTabIndex = selectedTab) {
+            widgetEditorTabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { onTabChange(index) },
+                    text = { Text(title) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "原生文本编辑 · ${code.length} 字符",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (saving) "自动保存中…" else "输入后自动保存并应用",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedTextField(
+            value = code,
+            onValueChange = onCodeChange,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            placeholder = {
+                Text(
+                    when (selectedTab) {
+                        1 -> "/* 在此输入 CSS，可留空 */"
+                        2 -> "// 在此输入 JS，可留空"
+                        else -> "<!-- 在此输入 HTML，可留空 -->"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
+            },
+            singleLine = false,
+            maxLines = Int.MAX_VALUE,
+            shape = RoundedCornerShape(8.dp),
         )
     }
 }
@@ -707,5 +641,3 @@ private fun WidgetPreview(
         onError = onError,
     )
 }
-
-private fun quote(text: String): String = com.google.gson.Gson().toJson(text)
