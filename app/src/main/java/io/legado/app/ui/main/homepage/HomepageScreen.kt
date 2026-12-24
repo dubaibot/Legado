@@ -596,7 +596,7 @@ private fun HomepageHomeContent(
                     when (widget.id) {
                         "shelf" -> HistoryAndShelfCard(
                             recentBooks = uiState.shelfBooks,
-                            title = style.title ?: "我的书架",
+                            title = style.title?.takeUnless { it == "我的书架" } ?: "阅读记录",
                             onBookClick = onShelfBookClick,
                             onShelfClick = onEnterShelf,
                             onHistoryClick = onOpenReadRecord,
@@ -837,22 +837,37 @@ private fun HomepageQuickEntries(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var quickSources by remember {
+    val quickSourceRevision = HomepageQuickSourceStore.revision
+    var quickSources by remember(quickSourceRevision) {
         mutableStateOf(HomepageQuickSourceStore.load(context))
     }
     var showSelectDialog by remember { mutableStateOf(false) }
     var showAllDialog by remember { mutableStateOf(false) }
     var imageTarget by remember { mutableStateOf<HomepageQuickSourceStore.QuickSource?>(null) }
+    val iconScope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val target = imageTarget ?: return@rememberLauncherForActivityResult
-        val updated = quickSources.map {
-            if (HomepageQuickSourceStore.identity(it) == HomepageQuickSourceStore.identity(target)) {
-                it.copy(iconUri = uri?.toString())
-            } else it
+        if (uri == null) {
+            imageTarget = null
+            return@rememberLauncherForActivityResult
         }
-        quickSources = updated
-        HomepageQuickSourceStore.save(context, updated)
-        imageTarget = null
+        iconScope.launch(Dispatchers.IO) {
+            val imported = HomepageQuickSourceStore.importIcon(context, uri, target.iconUri)
+            withContext(Dispatchers.Main) {
+                val updated = HomepageQuickSourceStore.load(context).map {
+                    if (HomepageQuickSourceStore.identity(it) == HomepageQuickSourceStore.identity(target)) {
+                        it.copy(iconUri = imported ?: it.iconUri)
+                    } else it
+                }
+                if (imported != null) {
+                    HomepageQuickSourceStore.save(context, updated)
+                    quickSources = updated
+                } else {
+                    Toast.makeText(context, "图标导入失败，请换一张图片重试", Toast.LENGTH_SHORT).show()
+                }
+                imageTarget = null
+            }
+        }
     }
     LaunchedEffect(openEditor) {
         if (openEditor) {

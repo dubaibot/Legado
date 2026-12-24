@@ -2,7 +2,7 @@
 body { background: transparent; color: var(--hp-text); font-family: system-ui, -apple-system, sans-serif; }
 .hp-widget { padding: 10px 16px 12px; }
 .hp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.hp-head h2 { margin: 0; font-size: 19px; font-weight: 700; color: var(--hp-text); }
+.hp-head h2 { margin: 0; font-size: 19px; font-weight: 700; color: var(--hp-text); cursor: pointer; }
 .hp-link { border: 0; background: transparent; color: var(--hp-muted); font-size: 13px; padding: 4px 0; }
 .hp-grid { display: grid; gap: 12px; grid-template-columns: repeat(var(--hp-cols, 3), minmax(0, 1fr)); }
 .hp-book { border: 0; padding: 0; background: transparent; text-align: left; color: inherit; font: inherit; overflow: hidden; }

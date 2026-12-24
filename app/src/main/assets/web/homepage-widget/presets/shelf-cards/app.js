@@ -20,7 +20,7 @@
     var cols = Math.max(1, Math.min(6, Number(meta.columns) || 3));
     document.documentElement.style.setProperty("--hp-cols", String(cols));
     var title = document.getElementById("hp-title");
-    if (title && meta.title) title.textContent = meta.title;
+    if (title) title.textContent = (meta.title && meta.title !== "我的书架") ? meta.title : "阅读记录";
     books = (ctx.shelf && ctx.shelf.length ? ctx.shelf : (ctx.recentBooks || []));
     var host = document.getElementById("hp-books");
     if (!host) return;
@@ -40,6 +40,8 @@
       if (book) __HP.openBook(book);
     }
   });
+  var titleBtn = document.getElementById("hp-title");
+  if (titleBtn) titleBtn.addEventListener("click", function () { __HP.openHistory(); });
   var shelfBtn = document.getElementById("hp-shelf-btn");
   if (shelfBtn) shelfBtn.addEventListener("click", function () { __HP.openShelf(); });
   applyTheme(__HP.getContext().theme);

@@ -426,19 +426,29 @@ fun DiscoverScreen(
             when (selected?.type) {
                 DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, onBookTapped)
                 DiscoverSourceType.RSS -> {
-                    if (!selected.startHtml.isNullOrBlank()) {
+                    val isSinglePage = selected.singleUrl && selected.startHtml.isNullOrBlank()
+                    if (!selected.startHtml.isNullOrBlank() || isSinglePage) {
                         val html = rssViewModel.startHtml
                         val source = rssViewModel.startHtmlSource
-                        if (html == null || source == null || source.sourceUrl != selected.url) {
+                        val singlePageUrl = rssViewModel.singleUrlPageUrl
+                            ?.takeIf { rssViewModel.startHtmlSource?.sourceUrl == selected.url }
+                        val ready = source != null && source.sourceUrl == selected.url &&
+                            if (isSinglePage) singlePageUrl != null else html != null
+                        if (!ready) {
                             if (rssViewModel.error != null) {
-                                EmptyBox("加载失败，请重试") { rssViewModel.selectStartHtml(selected.url) }
+                                EmptyBox("加载失败，请重试") {
+                                    if (isSinglePage) rssViewModel.selectSource(selected.url, force = true)
+                                    else rssViewModel.selectStartHtml(selected.url)
+                                }
                             } else {
                                 PageLoadingIndicator()
                             }
                         } else {
                             RssStartHtmlContent(
-                                source, html, rssViewModel.startHtmlUserAgent, rssViewModel.startHtmlCookie,
+                                source!!, if (isSinglePage) "" else html.orEmpty(),
+                                rssViewModel.startHtmlUserAgent, rssViewModel.startHtmlCookie,
                                 onClose = { viewModel.backSource() },
+                                pageUrl = if (isSinglePage) singlePageUrl else null,
                             )
                         }
                     } else {
@@ -588,7 +598,7 @@ private fun SourcePickerDialog(
         source.key to source.group?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty().toList()
             .ifEmpty { listOf("未分组") }
     }
-    val groups = listOf("全部") + sourceGroups.values.flatten().distinct()
+    val groups = listOf("全部", "未分组") + sourceGroups.values.flatten().distinct().filter { it != "未分组" }
     val visibleGroup = selectedGroup.takeIf { it in groups } ?: "全部"
     val filteredSources = kindSources.filter { source ->
         (visibleGroup == "全部" || visibleGroup in sourceGroups.getValue(source.key)) &&
@@ -647,11 +657,7 @@ private fun SourcePickerDialog(
                                 modifier = Modifier.fillMaxWidth().clickable { onSelected(source) },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outlineVariant,
-                                ),
+                                border = BorderStroke(1.dp, Color.Black),
                             ) {
                                 Text(
                                     source.name,
@@ -660,7 +666,8 @@ private fun SourcePickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -795,8 +802,8 @@ private fun BookContent(
                 }
             },
             onExpand = { showTagPicker = true },
-            showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
-            verticalPadding = 0.5.dp,
+                showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
+                verticalPadding = 1.dp,
         )
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
@@ -1464,8 +1471,9 @@ private fun RssStartHtmlContent(
     userAgent: String?,
     cookie: String?,
     onClose: () -> Unit,
+    pageUrl: String? = null,
 ) {
-    key(source.sourceUrl, html, userAgent, cookie) {
+    key(source.sourceUrl, html, userAgent, cookie, pageUrl) {
         var webView by remember { mutableStateOf<WebView?>(null) }
         var isResumed by remember { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -1489,7 +1497,7 @@ private fun RssStartHtmlContent(
                 factory = { viewContext ->
                     WebView(viewContext).apply {
                         webView = this
-                        settings.javaScriptEnabled = source.enableJs
+                        settings.javaScriptEnabled = source.enableJs || !pageUrl.isNullOrBlank()
                         settings.domStorageEnabled = true
                         userAgent?.let { settings.userAgentString = it }
                         settings.cacheMode = if (source.cacheFirst) WebSettings.LOAD_CACHE_ELSE_NETWORK else WebSettings.LOAD_DEFAULT
@@ -1508,19 +1516,27 @@ private fun RssStartHtmlContent(
                         addJavascriptInterface(bridge, nameJava)
                         addJavascriptInterface(source, nameSource)
                         val view = this
+                        val targetUrl = if (!pageUrl.isNullOrBlank()) pageUrl else source.sourceUrl
+                        fun performLoad() {
+                            if (webView !== view) return
+                            if (!pageUrl.isNullOrBlank()) {
+                                val headers = userAgent?.let { mapOf("User-Agent" to it) }.orEmpty()
+                                if (headers.isEmpty()) view.loadUrl(pageUrl) else view.loadUrl(pageUrl, headers)
+                            } else {
+                                view.loadDataWithBaseURL(source.sourceUrl, html, "text/html", "utf-8", source.sourceUrl)
+                            }
+                        }
                         if (cookie.isNullOrBlank()) {
-                            loadDataWithBaseURL(source.sourceUrl, html, "text/html", "utf-8", source.sourceUrl)
+                            performLoad()
                         } else {
                             val manager = CookieManager.getInstance()
                             val cookies = cookie.split(';').map(String::trim).filter(String::isNotEmpty)
                             fun loadWhenReady(remaining: Int) {
                                 if (remaining == 0) {
                                     manager.flush()
-                                    if (webView === view) {
-                                        view.loadDataWithBaseURL(source.sourceUrl, html, "text/html", "utf-8", source.sourceUrl)
-                                    }
+                                    performLoad()
                                 } else {
-                                    manager.setCookie(source.sourceUrl, cookies[cookies.lastIndex - remaining + 1]) {
+                                    manager.setCookie(targetUrl, cookies[cookies.lastIndex - remaining + 1]) {
                                         loadWhenReady(remaining - 1)
                                     }
                                 }

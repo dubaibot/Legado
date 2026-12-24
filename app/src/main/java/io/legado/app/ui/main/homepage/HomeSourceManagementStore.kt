@@ -27,9 +27,11 @@ object HomeSourceManagementStore {
     private val preferences get() = appCtx.getSharedPreferences("homepage_source_management", Context.MODE_PRIVATE)
 
     fun sources(): List<Source> {
-        val visible = VideoSourceRegistry.listSources().map {
-            Source(it.id, it.name, it.type.name, isEnabled("${it.type.name}:${it.id}"))
-        }
+        val visible = VideoSourceRegistry.listSources()
+            .filter { it.id != "test_video" }
+            .map {
+                Source(it.id, it.name, it.type.name, isEnabled("${it.type.name}:${it.id}"))
+            }
         return visible.sortedBy { source ->
             val orderedKeys = JSONArray(preferences.getString("order:PY", null) ?: "[]")
             (0 until orderedKeys.length()).indexOfFirst { orderedKeys.getString(it) == source.key }

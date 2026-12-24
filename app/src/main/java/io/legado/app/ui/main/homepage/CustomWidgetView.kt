@@ -222,6 +222,7 @@ fun CustomWidgetView(
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             settings.javaScriptEnabled = true
+            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             settings.domStorageEnabled = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false

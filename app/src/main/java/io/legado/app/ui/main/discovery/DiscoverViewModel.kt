@@ -33,6 +33,7 @@ data class DiscoverSourceItem(
     val hasExplore: Boolean,
     val startHtml: String? = null,
     val sortUrl: String? = null,
+    val singleUrl: Boolean = false,
     val pickerType: String = if (type == DiscoverSourceType.HOME) "PY" else type.name,
     val key: String = "$type:$id",
 )
@@ -132,6 +133,7 @@ class DiscoverViewModel : ViewModel() {
                         hasExplore = false,
                         startHtml = it.startHtml,
                         sortUrl = it.sortUrl,
+                        singleUrl = it.singleUrl,
                     )
                 }
                 bookItems + rssItems + homeItems()

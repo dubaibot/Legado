@@ -662,8 +662,18 @@ class SourceManageActivity : BaseComposeActivity() {
             }
         }
 
+        val wrapWithSelection: (() -> Unit) -> () -> Unit = { action ->
+            {
+                if (selectedRows.isEmpty()) {
+                    Toast.makeText(context, "请先勾选源（可点左下角全选）", Toast.LENGTH_SHORT).show()
+                } else {
+                    action()
+                }
+            }
+        }
         AppManagementScaffold(
             title = stringResource(R.string.source_manage),
+            alwaysShowSelectionBar = true,
             selectedCount = selectedRows.size,
             totalCount = rows.size,
             searchQuery = query,
@@ -809,30 +819,30 @@ class SourceManageActivity : BaseComposeActivity() {
                 }
             },
             bottomActions = listOf(
-                AppManagementAction("启用", onClick = { setEnabled(selectedRows, true) }),
-                AppManagementAction("禁用", onClick = { setEnabled(selectedRows, false) }),
-                AppManagementAction("设置分组", onClick = {
+                AppManagementAction("启用", onClick = wrapWithSelection { setEnabled(selectedRows, true) }),
+                AppManagementAction("禁用", onClick = wrapWithSelection { setEnabled(selectedRows, false) }),
+                AppManagementAction("设置分组", onClick = wrapWithSelection {
                     if (!groupOperationBusy) { newGroup = ""; groupTargets = selectedRows }
                 }),
-                AppManagementAction("添加分组", onClick = {
+                AppManagementAction("添加分组", onClick = wrapWithSelection {
                     if (!groupOperationBusy) { newGroup = ""; addGroupTargets = selectedRows }
                 }),
-                AppManagementAction("移除分组", onClick = {
+                AppManagementAction("移除分组", onClick = wrapWithSelection {
                     if (!groupOperationBusy) removeGroupTargets = selectedRows
                 }),
-                AppManagementAction(stringResource(R.string.selection_to_top), onClick = {
+                AppManagementAction(stringResource(R.string.selection_to_top), onClick = wrapWithSelection {
                     moveRowsToEdge(selectedRows, true)
                 }),
-                AppManagementAction(stringResource(R.string.selection_to_bottom), onClick = {
+                AppManagementAction(stringResource(R.string.selection_to_bottom), onClick = wrapWithSelection {
                     moveRowsToEdge(selectedRows, false)
                 }),
                 AppManagementAction(stringResource(R.string.check_selected_interval), onClick = {
                     if (!groupOperationBusy) selected = ArrayList(expandSelection(rows, selectedKeys))
                 }),
-                AppManagementAction(stringResource(R.string.export_selection), onClick = {
+                AppManagementAction(stringResource(R.string.export_selection), onClick = wrapWithSelection {
                     exportRows(selectedRows, false)
                 }),
-                AppManagementAction(stringResource(R.string.share_selected_source), onClick = {
+                AppManagementAction(stringResource(R.string.share_selected_source), onClick = wrapWithSelection {
                     exportRows(selectedRows, true)
                 }),
                 AppManagementAction("校验所选源", onClick = {
@@ -849,7 +859,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 AppManagementAction("校验全部（新界面）", onClick = {
                     if (!groupOperationBusy) context.startActivity<CheckSourceActivity>()
                 }),
-                AppManagementAction("删除", danger = true, onClick = {
+                AppManagementAction("删除", danger = true, onClick = wrapWithSelection {
                     if (!groupOperationBusy) deletion = selectedRows
                 }),
             ),

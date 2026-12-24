@@ -4,15 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-html,body{margin:0;padding:0;height:100%;background:#faf9fd;color:#1b1b1f;font-family:system-ui,-apple-system,sans-serif;}
+html,body{margin:0;padding:0;height:100%;background:#ffffff;color:#1b1b1f;font-family:system-ui,-apple-system,sans-serif;}
 body{display:flex;flex-direction:column;overflow:hidden;}
-.tabs{display:flex;gap:6px;padding:8px 10px;background:#f0edf7;border-bottom:1px solid #ddd8e8;flex:none;}
+.tabs{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f0edf7;border-bottom:1px solid #ddd8e8;flex:none;}
 .tab{border:0;border-radius:16px;padding:6px 14px;font-size:13px;font-weight:600;background:transparent;color:#666;cursor:pointer;}
 .tab.active{background:#6750a4;color:#fff;}
-#editor-host{flex:1;min-height:0;overflow:hidden;}
-.cm-editor{height:100%;font-size:13px;}
-.cm-editor .cm-scroller{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.5;}
+.editor-tip{margin-left:auto;font-size:11px;color:#777;}
+#editor-wrap{position:relative;flex:1;min-height:0;overflow:hidden;background:#ffffff;}
+#editor-host{position:absolute;inset:0;overflow:hidden;background:#ffffff;}
+.cm-editor{height:100%;font-size:14px;background:#ffffff;}
+.cm-editor .cm-scroller{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.55;}
+.cm-editor .cm-gutters{background:#f7f6fb;border-right:1px solid #e7e3f0;color:#8a8496;}
+.cm-editor .cm-activeLineGutter{background:#ede9f6;}
 .cm-editor.cm-focused{outline:none;}
+#cm-placeholder{position:absolute;top:10px;left:54px;right:12px;pointer-events:none;color:#9a95a6;font-size:13px;line-height:1.5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-line;}
+.boot-error{padding:24px 18px;color:#b3261e;font-size:14px;line-height:1.6;}
 </style>
 </head>
 <body>
@@ -21,18 +27,28 @@ body{display:flex;flex-direction:column;overflow:hidden;}
   <button type="button" class="tab" data-lang="css">CSS</button>
   <button type="button" class="tab" data-lang="js">JS</button>
 </div>
-<div id="editor-host"></div>
+<div id="editor-wrap">
+  <div id="editor-host"></div>
+  <div id="cm-placeholder"></div>
+</div>
 <script src="../code-editor/codemirror.bundle.js"></script>
 <script>
 (function () {
   "use strict";
   var CM = window.CodeMirrorBundle;
   var host = document.getElementById("editor-host");
+  var placeholderEl = document.getElementById("cm-placeholder");
+  var PLACEHOLDERS = {
+    html: "在这里编写 HTML 结构代码…\n例如：<section>…</section>",
+    css: "在这里编写 CSS 样式代码…\n例如：.title { color: #6750a4; }",
+    js: "在这里编写 JavaScript 逻辑代码…\n例如：__HP.on(\"data\", function (ctx) { … })"
+  };
   function errorToAndroid(message) {
     try { if (window.Android && window.Android.onError) window.Android.onError(String(message || "编辑器错误")); } catch (e) {}
   }
   if (!CM || !CM.EditorView) {
-    host.textContent = "CodeMirror 加载失败";
+    placeholderEl.style.display = "none";
+    host.innerHTML = '<div class="boot-error">代码编辑器内核加载失败（CodeMirror 未就绪）。<br>请检查系统 WebView 版本并尝试升级 Android System WebView 后重启应用。</div>';
     errorToAndroid("CodeMirror 加载失败");
     return;
   }
@@ -41,6 +57,14 @@ body{display:flex;flex-direction:column;overflow:hidden;}
   var notifyTimer = 0;
   var suppressNotify = false;
   var view = null;
+
+  function updatePlaceholder() {
+    try {
+      var empty = view ? view.state.doc.length === 0 : true;
+      placeholderEl.textContent = PLACEHOLDERS[active] || "";
+      placeholderEl.style.display = empty ? "block" : "none";
+    } catch (e) {}
+  }
 
   function b64Encode(str) {
     var bytes = new TextEncoder().encode(str);
@@ -89,6 +113,7 @@ body{display:flex;flex-direction:column;overflow:hidden;}
       CM.syntaxHighlighting(CM.defaultHighlightStyle, { fallback: true }),
       CM.EditorView.lineWrapping,
       CM.EditorView.updateListener.of(function (update) {
+        updatePlaceholder();
         if (update.docChanged && !suppressNotify) {
           files[active] = view.state.doc.toString();
           notify();
@@ -121,6 +146,7 @@ body{display:flex;flex-direction:column;overflow:hidden;}
     } finally {
       suppressNotify = false;
     }
+    updatePlaceholder();
     try { view.focus(); } catch (e) {}
   }
 

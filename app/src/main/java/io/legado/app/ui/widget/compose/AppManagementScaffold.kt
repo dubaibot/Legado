@@ -69,6 +69,7 @@ fun AppManagementScaffold(
     onBack: (() -> Unit)? = null,
     onSelectAll: (() -> Unit)? = null,
     onInvertSelection: (() -> Unit)? = null,
+    alwaysShowSelectionBar: Boolean = false,
     content: @Composable (AppManagementPalette) -> Unit
 ) {
     LegadoComposeTheme {
@@ -95,7 +96,8 @@ fun AppManagementScaffold(
             palette = palette,
             actions = bottomActions,
             onSelectAll = onSelectAll,
-            onInvertSelection = onInvertSelection
+            onInvertSelection = onInvertSelection,
+            alwaysVisible = alwaysShowSelectionBar
         )
     }
     }
@@ -274,9 +276,10 @@ private fun AppManagementSelectionBottomBar(
     palette: AppManagementPalette,
     actions: List<AppManagementAction>,
     onSelectAll: (() -> Unit)?,
-    onInvertSelection: (() -> Unit)?
+    onInvertSelection: (() -> Unit)?,
+    alwaysVisible: Boolean = false
 ) {
-    AnimatedVisibility(visible = selectedCount > 0) {
+    AnimatedVisibility(visible = alwaysVisible || selectedCount > 0) {
         val mainAction = actions.lastOrNull { it.danger } ?: actions.lastOrNull()
         val moreActions = if (mainAction == null) actions else actions.filterNot { it === mainAction }
         Row(

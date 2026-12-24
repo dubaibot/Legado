@@ -821,7 +821,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                 add(HotSourceOption("RSS", "rss:${it.sourceUrl}", it.sourceName,
                     groupsOf(it.sourceGroup)))
             }
-            viewModel.videoSources.forEach { info ->
+            viewModel.videoSources.filter { it.id != "test_video" }.forEach { info ->
                 add(HotSourceOption("PY", "py:${info.id}", info.name,
                     groupsOf(pyAssignments["PY:${info.id}"])))
             }
@@ -830,6 +830,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
     val kindOptions = allOptions.filter { selectedKind == "ALL" || it.kind == selectedKind }
     val groups = buildList {
         add("全部")
+        add("未分组")
         kindOptions.forEach { option -> option.groups.forEach { if (it !in this) add(it) } }
     }
     val selectedGroup = selectedGroups[selectedKind]?.takeIf { it in groups } ?: "全部"
@@ -864,7 +865,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
             }
         }
     }
-    val selectedBlue = Color(0xFF448AFF)
+    val selectedBlue = MaterialTheme.colorScheme.primary
     AlertDialog(onDismissRequest = onDismiss, title = { Text("推荐设置") },
         text = {
             Column {
@@ -878,7 +879,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                             Icon(Icons.Default.Close, "清空搜索")
                         }
                     }, shape = RoundedCornerShape(16.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("ALL" to "全部", "BOOK" to "书源", "RSS" to "订阅源",
                         "PY" to "py源").forEach { (kind, label) ->
@@ -888,7 +889,7 @@ internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Un
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     groups.forEach { group ->
                         SearchPill(selectedGroup == group, group) {

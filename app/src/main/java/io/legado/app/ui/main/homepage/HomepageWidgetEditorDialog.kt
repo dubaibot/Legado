@@ -7,7 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -26,7 +28,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -60,9 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.webkit.WebViewAssetLoader
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -258,47 +262,43 @@ fun HomepageWidgetEditorDialog(
         )
     }
 
-    val assetLoader = remember {
-        WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
-            .build()
-    }
-
     val editorWebViewInstance = remember(widget.id) {
         WebView(context).apply {
+            // 与官方规则编辑器 CodeEditorWebViewPool 对齐：使用 file:///android_asset 本地加载，
+            // 禁用缓存防止 APK 升级后仍命中旧版 editor.html；保持 allowFileAccess 默认开启以读取本地子脚本。
             settings.javaScriptEnabled = true
-            settings.domStorageEnabled = false
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            @Suppress("DEPRECATION")
-            settings.allowFileAccessFromFileURLs = false
-            @Suppress("DEPRECATION")
-            settings.allowUniversalAccessFromFileURLs = false
-            setBackgroundColor(android.graphics.Color.parseColor("#FAF9FD"))
+            settings.domStorageEnabled = true
+            settings.allowContentAccess = true
+            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            settings.textZoom = 100
+            setBackgroundColor(android.graphics.Color.WHITE)
+            webChromeClient = WebChromeClient()
             addJavascriptInterface(bridge, "Android")
             webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                ): android.webkit.WebResourceResponse? =
-                    request?.url?.let { assetLoader.shouldInterceptRequest(it) }
-
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean = true
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    // editor.html 内联脚本会主动调用 Android.onReady() 触发 __HPE_setDocs；
-                    // 此处不再重置 editorReady 或回读文档，避免与 onReady 消息产生时序竞争覆盖草稿。
+                    // editor.html 内联脚本会主动调用 Android.onReady() 触发 __HPE_setDocs。
                 }
             }
-            loadUrl("https://appassets.androidplatform.net/assets/web/homepage-widget/editor.html")
         }
     }
 
     LaunchedEffect(editorWebViewInstance) {
         editorWebView = editorWebViewInstance
+        editorWebViewInstance.loadUrl("file:///android_asset/web/homepage-widget/editor.html")
+    }
+
+    LaunchedEffect(editorReady) {
+        if (!editorReady) {
+            delay(6000)
+            if (!editorReady) {
+                previewError = "代码编辑器加载超时：请升级 Android System WebView 后重试"
+            }
+        }
     }
 
     DisposableEffect(widget.id) {
@@ -424,13 +424,19 @@ fun HomepageWidgetEditorDialog(
                     val landscape = maxWidth > maxHeight || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                     if (previewEnabled && landscape) {
                         Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f).fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
+                            ) {
                                 AndroidView(
                                     factory = { editorWebViewInstance },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
-                            Box(Modifier.width(1.dp).fillMaxSize().padding(vertical = 0.dp)) {}
                             Box(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
                                 WidgetPreview(
                                     widgetId = widget.id,
@@ -446,7 +452,10 @@ fun HomepageWidgetEditorDialog(
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .fillMaxWidth(),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
                             ) {
                                 AndroidView(
                                     factory = { editorWebViewInstance },

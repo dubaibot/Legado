@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--App-->
-    <string name="app_name">阅读</string>
-    <string name="app_name_a">阅读·A</string>
-    <string name="app_name_s">阅读 Plus</string>
-    <string name="receiving_shared_label">阅读·搜索</string>
+    <string name="app_name">Read</string>
+    <string name="app_name_a">Read·A</string>
+    <string name="app_name_s">Read Plus</string>
+    <string name="receiving_shared_label">Read·搜索</string>
     <string name="tip_perm_request_storage">Legado needs storage access to find and read books. please go "App Settings" to allow "Storage permission".</string>
 
     <!--Other-->
@@ -1355,13 +1355,13 @@
     <string name="video_setting">视频设置</string>
     <string name="video_setting_summary">自动播放、全屏播放等配置</string>
     <string name="history">历史记录</string>
-    <string name="app_name_sigma">阅读 D</string>
-    <string name="about_description_sigma">\u3000\u3000阅读 D 继承自 Legado，在原版阅读基础上融合影视源、短剧与弹幕播放，是集阅读与观影于一体的开源应用。</string>
-    <string name="contributors_summary_sigma">gedoor（Legado 原作者）及 Legado 开源社区贡献者，阅读 D 基于 Legado 延续开发</string>
+    <string name="app_name_sigma">Read</string>
+    <string name="about_description_sigma">\u3000\u3000Read 继承自 Legado，在原版阅读基础上融合影视源、短剧与弹幕播放，是集阅读与观影于一体的开源应用。</string>
+    <string name="contributors_summary_sigma">gedoor（Legado 原作者）及 Legado 开源社区贡献者，Read 基于 Legado 延续开发</string>
     <string name="app_share_description_sigma">
-        阅读 D 下载地址：\nhttps://github.com/dubaibot/Legado/releases
+        Read 下载地址：\nhttps://github.com/dubaibot/Legado/releases
     </string>
-    <string name="project_home">项目主页</string>
+    <string name="project_home">项目仓库</string>
     <string name="project_home_summary">GitHub：dubaibot/Legado</string>
     <string name="source_manage_all_desc">统一管理书源、订阅源、影视源与首页插件</string>
     <string name="sure_cache_book">是否确认开始缓存？</string>
@@ -3474,7 +3474,7 @@ Placeholders:
 
 <string name="cache_manage_no_cache">No cache to upload</string>
 
-    <string name="ai_import_default_skill">Install default 阅读 D skill</string>
+    <string name="ai_import_default_skill">Install default Read skill</string>
 
     <string name="search_thread_count_summary">Concurrency for book/RSS search, source change, cover change, manga search, reading page search, bookshelf search, source verification (current %s, default 32, max 128)</string>
 
@@ -6292,7 +6292,7 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
 
     <string name="perm_toast_enabled">Toast Enabled</string>
 
-    <string name="app_name_debug" translatable="false">阅读</string>
+    <string name="app_name_debug" translatable="false">Read</string>
 
     <string name="highlight_rule_book_title_desc">Highlight titles and work names inside 《》</string>
 

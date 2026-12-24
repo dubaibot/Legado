@@ -15,6 +15,7 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.JS_INJECTION
 import io.legado.app.help.webView.WebJsExtensions.Companion.basicJs
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameUrl
 import io.legado.app.model.rss.Rss
+import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
@@ -38,6 +39,9 @@ class DiscoverRssViewModel : ViewModel() {
     var error by mutableStateOf<String?>(null)
         private set
     var startHtml by mutableStateOf<String?>(null)
+        private set
+    /** 单URL订阅源解析出的目标网页地址（非空时由发现页内嵌 WebView 直接加载） */
+    var singleUrlPageUrl by mutableStateOf<String?>(null)
         private set
     var startHtmlSource by mutableStateOf<RssSource?>(null)
         private set
@@ -71,6 +75,7 @@ class DiscoverRssViewModel : ViewModel() {
         source = null
         startHtmlSource = null
         startHtml = null
+        singleUrlPageUrl = null
         startHtmlUserAgent = null
         startHtmlCookie = null
         categories = emptyList()
@@ -121,6 +126,7 @@ class DiscoverRssViewModel : ViewModel() {
         source = null
         startHtmlSource = null
         startHtml = null
+        singleUrlPageUrl = null
         startHtmlUserAgent = null
         startHtmlCookie = null
         categories = emptyList()
@@ -136,6 +142,23 @@ class DiscoverRssViewModel : ViewModel() {
             try {
                 val loaded = withContext(IO) { appDb.rssSourceDao.getByKey(url) }
                     ?: throw IllegalStateException("订阅源不存在")
+                if (loaded.singleUrl) {
+                    val (targetUrl, userAgent, cookie) = withContext(IO) {
+                        Triple(
+                            resolveSingleTargetUrl(loaded),
+                            loaded.getHeaderMap()["User-Agent"] ?: AppConfig.userAgent,
+                            CookieStore.getCookie(loaded.sourceUrl),
+                        )
+                    }
+                    if (version != requestVersion) return@launch
+                    source = loaded
+                    startHtmlSource = loaded
+                    singleUrlPageUrl = targetUrl
+                    startHtmlUserAgent = userAgent
+                    startHtmlCookie = cookie
+                    isLoading = false
+                    return@launch
+                }
                 val sorts = withContext(IO) { loaded.sortUrls() }
                 if (version != requestVersion) return@launch
                 source = loaded
@@ -272,7 +295,7 @@ class DiscoverRssViewModel : ViewModel() {
     }
 
     fun retry() {
-        if (source == null) selectSource(sourceUrl, force = true)
+        if (source == null || singleUrlPageUrl != null) selectSource(sourceUrl, force = true)
         else selectCategory(selectedCategory, force = true)
     }
 
@@ -310,6 +333,20 @@ class DiscoverRssViewModel : ViewModel() {
         }
     }
 
+}
+
+/** 解析单URL订阅源的真实目标地址：优先 sortUrl，为空取 sourceUrl，执行内嵌 JS 并处理 :: 分隔 */
+private suspend fun resolveSingleTargetUrl(source: RssSource): String = withContext(IO) {
+    val raw = source.sortUrl?.takeIf { it.isNotBlank() } ?: source.sourceUrl
+    var resolved = runCatching { AnalyzeUrl(raw, source = source).url.trim() }
+        .getOrDefault(raw.trim())
+    if (resolved.contains("::")) {
+        resolved = resolved.split("::")[1].trim()
+    }
+    require(resolved.startsWith("http", ignoreCase = true)) {
+        "单URL地址解析结果无效: $resolved"
+    }
+    resolved
 }
 
 private suspend fun RssSource.processStartHtml(): String {

@@ -5,6 +5,10 @@
  */
 package io.legado.app.help.storage
 
+import android.net.Uri
+import android.util.Base64
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.legado.app.help.python.PyLoader
 import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
@@ -43,7 +47,7 @@ object HomepageBackupHelper {
     fun pluginsSize(): Long = dirSize(pluginsDir())
 
     fun quickSourcesSize(): Long =
-        GSON.toJson(HomepageQuickSourceStore.load(appCtx)).length.toLong()
+        quickSourcesPayload().toByteArray(Charsets.UTF_8).size.toLong()
 
     fun searchHotSize(): Long = GSON.toJson(searchHotPayload()).length.toLong()
 
@@ -58,7 +62,32 @@ object HomepageBackupHelper {
     fun stageQuickSources(targetRoot: File) {
         val file = File(targetRoot, QUICK_SOURCES_FILE_NAME)
         file.parentFile?.mkdirs()
-        file.writeText(GSON.toJson(HomepageQuickSourceStore.load(appCtx)))
+        file.writeText(quickSourcesPayload())
+    }
+
+    /**
+     * 打包快捷入口源列表与自定义图标图片（Base64 内嵌）。
+     * iconUri 在包内写为纯文件名，避免跨设备 / 不同应用包名下绝对路径失效。
+     */
+    private fun quickSourcesPayload(): String {
+        val icons = JsonObject()
+        val sources = HomepageQuickSourceStore.load(appCtx).map { source ->
+            val iconFile = HomepageQuickSourceStore.localIconFile(appCtx, source.iconUri)
+            if (iconFile != null) {
+                val safeName = File(iconFile.name).name
+                val encoded = runCatching {
+                    Base64.encodeToString(iconFile.readBytes(), Base64.NO_WRAP)
+                }.getOrNull()
+                if (!encoded.isNullOrBlank()) {
+                    icons.addProperty(safeName, encoded)
+                    source.copy(iconUri = safeName)
+                } else source
+            } else source
+        }
+        return JsonObject().apply {
+            add("sources", GSON.toJsonTree(sources))
+            add("icons", icons)
+        }.toString()
     }
 
     fun stageSearchHot(targetRoot: File) {
@@ -80,27 +109,60 @@ object HomepageBackupHelper {
     fun restoreQuickSources(backupRoot: File) {
         val file = File(backupRoot, QUICK_SOURCES_FILE_NAME)
         if (!file.exists()) return
-        val list = runCatching {
-            val array = JsonParser.parseString(file.readText()).asJsonArray
-            array.mapNotNull { element ->
+        val root = runCatching { JsonParser.parseString(file.readText()) }.getOrNull() ?: return
+        val array: JsonArray
+        val iconsObj: JsonObject?
+        if (root.isJsonArray) {
+            // 兼容旧版仅含源数组、无内嵌图标的备份
+            array = root.asJsonArray
+            iconsObj = null
+        } else if (root.isJsonObject) {
+            val obj = root.asJsonObject
+            array = runCatching { obj.getAsJsonArray("sources") }.getOrNull() ?: return
+            iconsObj = runCatching { obj.getAsJsonObject("icons") }.getOrNull()
+        } else return
+
+        val restoredIcons = mutableMapOf<String, File>()
+        if (iconsObj != null) {
+            val dir = HomepageQuickSourceStore.iconDir(appCtx).apply { mkdirs() }
+            iconsObj.entrySet().forEach { (rawName, element) ->
+                val safeName = File(rawName).name
+                if (safeName.isBlank() || safeName != rawName || !element.isJsonPrimitive) return@forEach
+                val bytes = runCatching {
+                    Base64.decode(element.asString, Base64.DEFAULT)
+                }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@forEach
                 runCatching {
-                    val obj = element.asJsonObject
-                    val type = obj.get("type")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    val key = obj.get("key")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    val name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-                    if (type.isBlank() || key.isBlank()) {
-                        null
-                    } else {
-                        HomepageQuickSourceStore.QuickSource(
-                            type = type,
-                            key = key,
-                            name = name,
-                            iconUri = obj.get("iconUri")?.takeIf { it.isJsonPrimitive }?.asString,
-                        )
-                    }
-                }.getOrNull()
+                    val target = File(dir, safeName)
+                    target.writeBytes(bytes)
+                    restoredIcons[safeName] = target
+                }
             }
-        }.getOrNull() ?: return
+        }
+
+        val list = array.mapNotNull { element ->
+            runCatching {
+                val obj = element.asJsonObject
+                val type = obj.get("type")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                val key = obj.get("key")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                val name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                if (type.isBlank() || key.isBlank()) {
+                    null
+                } else {
+                    val rawIcon = obj.get("iconUri")?.takeIf { it.isJsonPrimitive }?.asString
+                        ?.takeIf { it.isNotBlank() }
+                    val iconName = rawIcon?.let {
+                        runCatching { Uri.parse(it).lastPathSegment }.getOrNull() ?: it.substringAfterLast('/')
+                    }?.let { File(it).name }
+                    val resolvedIcon = iconName?.let { f -> restoredIcons[f]?.let { Uri.fromFile(it).toString() } } ?: rawIcon
+                    HomepageQuickSourceStore.QuickSource(
+                        type = type,
+                        key = key,
+                        name = name,
+                        iconUri = resolvedIcon,
+                    )
+                }
+            }.getOrNull()
+        }
         HomepageQuickSourceStore.save(appCtx, list)
     }
 

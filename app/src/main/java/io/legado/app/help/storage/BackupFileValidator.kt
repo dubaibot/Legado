@@ -162,6 +162,11 @@ object BackupFileValidator {
             if (fileName == HomepageBackupHelper.SEARCH_HOT_FILE_NAME) {
                 return validateLooseJsonObjectFile(fileName, jsonText)
             }
+            if (fileName == HomepageBackupHelper.QUICK_SOURCES_FILE_NAME &&
+                !jsonText.trimStart().startsWith("[")
+            ) {
+                return validateQuickSourcesObjectFile(fileName, jsonText)
+            }
 
             // servers.json 可能被加密存储，需要先尝试解密
             var actualJsonText = jsonText
@@ -216,6 +221,34 @@ object BackupFileValidator {
                 state = ValidationState.VALID,
                 message = "格式正确",
             )
+        } catch (e: Exception) {
+            ValidationResult(
+                fileName = fileName,
+                state = ValidationState.ERROR,
+                message = "JSON 解析失败",
+                details = "解析 $fileName 时出错: ${e.message}",
+                exception = e,
+            )
+        }
+    }
+
+    private fun validateQuickSourcesObjectFile(fileName: String, jsonText: String): ValidationResult {
+        return try {
+            val obj = JSONObject(jsonText)
+            if (obj.optJSONArray("sources") == null) {
+                ValidationResult(
+                    fileName = fileName,
+                    state = ValidationState.ERROR,
+                    message = "JSON 格式错误",
+                    details = "$fileName 缺少 sources 数组",
+                )
+            } else {
+                ValidationResult(
+                    fileName = fileName,
+                    state = ValidationState.VALID,
+                    message = "格式正确",
+                )
+            }
         } catch (e: Exception) {
             ValidationResult(
                 fileName = fileName,

@@ -177,7 +177,7 @@ filesDir/homepage_widgets/<widgetId>/
 **index.html**
 ```html
 <section class="mini-shelf" id="root">
-  <h2>我的书架 <button type="button" data-act="shelf">全部 ›</button></h2>
+  <h2><span data-act="history">阅读记录</span> <button type="button" data-act="shelf">全部 ›</button></h2>
   <ul id="list"></ul>
 </section>
 ```
@@ -194,6 +194,7 @@ filesDir/homepage_widgets/<widgetId>/
   display: flex; justify-content: space-between; align-items: center;
   font-size: 16px; margin: 0 0 10px;
 }
+.mini-shelf h2 span { cursor: pointer; }
 .mini-shelf button {
   border: 0; background: none; color: var(--hp-primary, #8a6d3b); font-size: 12px; cursor: pointer;
 }
@@ -245,6 +246,7 @@ filesDir/homepage_widgets/<widgetId>/
     if (root) root.addEventListener("click", function (e) {
       var li = e.target.closest("li[data-index]");
       if (li) __HP.openBook(books[Number(li.getAttribute("data-index"))]);
+      if (e.target.closest("[data-act='history']")) __HP.openHistory();
       if (e.target.closest("[data-act='shelf']")) __HP.openShelf();
     });
   }

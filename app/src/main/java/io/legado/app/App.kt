@@ -52,7 +52,6 @@ import io.legado.app.help.http.TaskCookieContext
 import io.legado.app.help.http.TaskCookieStore
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.python.HomeBridge
-import io.legado.app.help.python.PyBuiltinPlugins
 import io.legado.app.help.python.PyLoader
 import io.legado.app.help.python.PythonEnv
 import io.legado.app.help.rhino.NativeBaseSource
@@ -294,14 +293,10 @@ class App : Application() {
             HomeBridge.refreshAllMeta()
             LogUtils.d("PythonEnv", "plugins loaded: ${PyLoader.listInstalled().size}")
 
-            // 首次启动无插件时自动安装测试影视源
-            if (PyLoader.listInstalled().isEmpty()) {
-                PyLoader.install(
-                    "test_video",
-                    PyBuiltinPlugins.testVideoPlugin,
-                    PyBuiltinPlugins.testVideoMeta
-                )
-                LogUtils.d("PythonEnv", "test video plugin auto-installed")
+            // 不再自动安装测试影视源；清理历史版本自动安装残留的测试插件
+            if (PyLoader.listInstalled().any { it.meta.id == "test_video" }) {
+                PyLoader.uninstall("test_video")
+                LogUtils.d("PythonEnv", "legacy test video plugin removed")
             }
         } catch (e: Exception) {
             LogUtils.d("PythonEnv", "smoke error: ${e.message}")

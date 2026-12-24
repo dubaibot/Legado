@@ -1,9 +1,9 @@
 <div align="center">
-<img width="125" height="125" src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="reading-d"/>
+<img width="125" height="125" src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Read"/>
 <br>
-阅读 D
+Read
 <br>
-阅读 D 是一个基于 <a href="https://github.com/gedoor/legado" target="_blank">Legado（阅读 3.0）</a> 的开源 Android 应用，在原版小说阅读能力之上，融合了影视源、短剧与弹幕播放。
+Read 是一个基于 <a href="https://github.com/gedoor/legado" target="_blank">Legado（阅读 3.0）</a> 的开源 Android 应用，在原版小说阅读能力之上，融合了影视源、短剧与弹幕播放。
 </div>
 
 ## 软件定位
@@ -40,7 +40,7 @@
 ## 下载与安装
 
 - GitHub Releases：<https://github.com/dubaibot/Legado/releases>
-- CI 构建产物：Actions 中的 `Build ReadingD APK` 工作流，下载 `readingD-apk` Artifacts
+- CI 构建产物：Actions 中的 `Build Read APK` 工作流，下载 `read-apk` Artifacts
 - 安装包按 ABI 拆分，提供 universal、arm64-v8a 与 armeabi-v7a 版本，可按设备选择以减小体积
 
 ## 快速开始
@@ -69,7 +69,7 @@
 
 ## 免责声明
 
-阅读 D 依赖系统 WebView 提供网页访问能力，通过用户自定义的第三方源返回内容，应用对第三方源返回的内容不负责，亦不承担任何法律责任。任何第三方源均由他人制作或提供，应用作者对其合法性不负责。第三方源提供的试读内容不代表应用赞同其内容或立场，请自行判断并承担使用风险。
+Read 依赖系统 WebView 提供网页访问能力，通过用户自定义的第三方源返回内容，应用对第三方源返回的内容不负责，亦不承担任何法律责任。任何第三方源均由他人制作或提供，应用作者对其合法性不负责。第三方源提供的试读内容不代表应用赞同其内容或立场，请自行判断并承担使用风险。
 
 任何单位或个人认为第三方源内容可能涉嫌侵犯其信息网络传播权，应及时向应用提出书面通知，并提供身份证明、权属证明及详细侵权情况证明。应用在收到上述法律文件后，将依法尽快处理相关内容。
 

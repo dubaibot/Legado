@@ -38,7 +38,7 @@ import io.legado.app.ui.theme.subtitleLarge
 fun HistoryAndShelfCard(
     recentBooks: List<HomepageBookItemUi>,
     onBookClick: (SearchBook) -> Unit,
-    title: String = "我的书架",
+    title: String = "阅读记录",
     onShelfClick: (() -> Unit)? = null,
     onHistoryClick: (() -> Unit)? = null,
     recommendColumns: Int = 2,
@@ -52,12 +52,12 @@ fun HistoryAndShelfCard(
         ) {
             Text(
                 title,
-                modifier = if (onShelfClick != null) Modifier.clickable(onClick = onShelfClick) else Modifier,
+                modifier = if (onHistoryClick != null) Modifier.clickable(onClick = onHistoryClick) else Modifier,
                 style = MaterialTheme.typography.subtitleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            if (onHistoryClick != null) {
-                HomepageLinkAction(text = "记录", onClick = onHistoryClick)
+            if (onShelfClick != null) {
+                HomepageLinkAction(text = "全部", onClick = onShelfClick)
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
