@@ -576,7 +576,7 @@ private fun HomepageHomeContent(
                         painter = painterResource(R.drawable.ic_import),
                         contentDescription = "导入",
                         tint = topBarColors.contentColor,
-                        modifier = Modifier.size(actionIconSize),
+                        modifier = Modifier.size(width = 28.dp, height = 24.dp),
                     )
                 }
                 Box {

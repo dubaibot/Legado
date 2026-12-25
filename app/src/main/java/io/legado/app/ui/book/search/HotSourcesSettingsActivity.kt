@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import io.legado.app.base.BaseComposeActivity
 
 /**
- * 推荐设置独立页入口：持有 [SearchHotViewModel]，供首页「添加推荐分类」与搜索页「推荐设置」跳转。
+ * 选择推荐分类独立页入口：持有 [SearchHotViewModel]，供首页「添加推荐分类」与搜索页「选择推荐分类」跳转。
  */
 class HotSourcesSettingsActivity : BaseComposeActivity() {
     private val hotViewModel: SearchHotViewModel by viewModels()
@@ -20,7 +20,6 @@ class HotSourcesSettingsActivity : BaseComposeActivity() {
         HotSourcesSettingsScreen(
             viewModel = hotViewModel,
             onBack = ::finish,
-            onSaved = ::finish,
         )
     }
 

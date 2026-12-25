@@ -203,7 +203,7 @@ fun BookSearchScreen(
                             Icon(Icons.Default.MoreVert, "更多选项")
                         }
                         DropdownMenu(menu, { menu = false }) {
-                            listOf("书源管理", "推荐设置", "视图设置", "搜索日志")
+                            listOf("书源管理", "选择推荐分类", "视图设置", "搜索日志")
                                 .forEachIndexed { index, title ->
                                     DropdownMenuItem(text = { Text(title) },
                                         onClick = {

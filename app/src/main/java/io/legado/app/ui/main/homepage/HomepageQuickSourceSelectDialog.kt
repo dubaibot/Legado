@@ -1,8 +1,9 @@
 package io.legado.app.ui.main.homepage
 
+import android.os.Build
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,9 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,8 +35,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,8 +56,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.R
@@ -64,13 +70,17 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.titleTextColor
 import io.legado.app.lib.theme.view.ThemeCheckBox
+import io.legado.app.ui.book.search.SearchPill
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
 import io.legado.app.ui.widget.compose.LegadoComposeTheme
 import io.legado.app.ui.widget.compose.LegadoMiuixActionButton
 import io.legado.app.ui.widget.compose.LegadoMiuixCard
 import io.legado.app.ui.widget.compose.rememberAppManagementPalette
+import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.splitNotBlank
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private data class QuickSourceEntry(
     val source: HomepageQuickSourceStore.QuickSource,
@@ -141,28 +151,34 @@ fun HomepageQuickSourceSelectDialog(
                 }
             }
             val selected = remember {
-                mutableStateMapOf<String, HomepageQuickSourceStore.QuickSource>().apply {
-                    HomepageQuickSourceStore.load().forEach {
-                        put(HomepageQuickSourceStore.identity(it), it)
-                    }
+                mutableStateListOf<HomepageQuickSourceStore.QuickSource>().apply {
+                    addAll(HomepageQuickSourceStore.load())
                 }
             }
+            val selectedKeySet = selected.map { HomepageQuickSourceStore.identity(it) }.toSet()
             var selectedTab by rememberSaveable { mutableStateOf("ALL") }
             var selectedGroup by rememberSaveable { mutableStateOf("全部") }
             var query by rememberSaveable { mutableStateOf("") }
 
             fun toggle(source: HomepageQuickSourceStore.QuickSource, checked: Boolean? = null) {
                 val identity = HomepageQuickSourceStore.identity(source)
-                val nextChecked = checked ?: (identity !in selected.keys)
+                val nextChecked = checked ?: (identity !in selectedKeySet)
+                val existingIndex = selected.indexOfFirst {
+                    HomepageQuickSourceStore.identity(it) == identity
+                }
                 if (nextChecked) {
-                    selected[identity] = source
-                } else {
-                    selected.remove(identity)
+                    if (existingIndex < 0) selected.add(source)
+                } else if (existingIndex >= 0) {
+                    selected.removeAt(existingIndex)
                 }
             }
 
-            val sortedItems = rawItems.sortedByDescending {
-                HomepageQuickSourceStore.identity(it.source) in selected.keys
+            val sortedItems = run {
+                val order = selected.map { HomepageQuickSourceStore.identity(it) }
+                rawItems.sortedBy { entry ->
+                    val idx = order.indexOf(HomepageQuickSourceStore.identity(entry.source))
+                    if (idx >= 0) idx else Int.MAX_VALUE
+                }
             }
             val tabItems = if (selectedTab == "ALL") {
                 sortedItems
@@ -191,7 +207,21 @@ fun HomepageQuickSourceSelectDialog(
             val currentKeys = currentItems.map {
                 HomepageQuickSourceStore.identity(it.source)
             }.toSet()
-            val allCurrentSelected = currentKeys.isNotEmpty() && currentKeys.all { it in selected.keys }
+            val allCurrentSelected = currentKeys.isNotEmpty() && currentKeys.all { it in selectedKeySet }
+            val listState = rememberLazyListState()
+            val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+                val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
+                val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+                val fromIndex = selected.indexOfFirst {
+                    HomepageQuickSourceStore.identity(it) == fromKey
+                }
+                val toIndex = selected.indexOfFirst {
+                    HomepageQuickSourceStore.identity(it) == toKey
+                }
+                if (fromIndex >= 0 && toIndex >= 0) {
+                    selected.add(toIndex, selected.removeAt(fromIndex))
+                }
+            }
 
             val topBarColor = if (AppConfig.immersiveManageBar) {
                 context.backgroundColor
@@ -199,6 +229,37 @@ fun HomepageQuickSourceSelectDialog(
                 context.primaryColor
             }
             val topBarContentColor = Color(context.titleTextColor)
+            val view = LocalView.current
+            DisposableEffect(view, topBarColor) {
+                var parent: android.view.ViewParent? = view.parent
+                var dialogWindow: android.view.Window? = null
+                while (parent != null) {
+                    if (parent is DialogWindowProvider) {
+                        dialogWindow = parent.window
+                        break
+                    }
+                    parent = parent.parent
+                }
+                dialogWindow?.let { w ->
+                    w.setDimAmount(0f)
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    WindowCompat.setDecorFitsSystemWindows(w, false)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        w.attributes = w.attributes.apply { fitInsetsTypes = 0 }
+                    }
+                    w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                    @Suppress("DEPRECATION")
+                    w.statusBarColor = topBarColor
+                    @Suppress("DEPRECATION")
+                    w.navigationBarColor = palette.settings.bottomBar
+                    WindowCompat.getInsetsController(w, w.decorView).run {
+                        isAppearanceLightStatusBars = ColorUtils.isColorLight(topBarColor)
+                        isAppearanceLightNavigationBars =
+                            ColorUtils.isColorLight(palette.settings.bottomBar)
+                    }
+                }
+                onDispose { }
+            }
 
             Surface(
                 modifier = Modifier.fillMaxSize(),
@@ -238,7 +299,7 @@ fun HomepageQuickSourceSelectDialog(
                                     .padding(horizontal = 12.dp),
                             )
                             TextButton(
-                                onClick = { onConfirm(selected.values.toList()) },
+                                onClick = { onConfirm(selected.toList()) },
                             ) {
                                 Text(
                                     text = "确定",
@@ -251,7 +312,7 @@ fun HomepageQuickSourceSelectDialog(
                         LegadoMiuixCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                             color = Color(palette.settings.row),
                             contentColor = palette.settings.primaryText,
                             cornerRadius = palette.miuix.actionRadius ?: 12.dp,
@@ -315,19 +376,31 @@ fun HomepageQuickSourceSelectDialog(
                         }
                     }
 
-                    QuickSourceChoiceBar(
-                        items = quickSourceTabs,
-                        selected = selectedTab,
-                        onSelected = {
-                            selectedTab = it
-                            selectedGroup = "全部"
-                        },
-                    )
-                    QuickSourceChoiceBar(
-                        items = groups.map { it to it },
-                        selected = activeGroup,
-                        onSelected = { selectedGroup = it },
-                    )
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            quickSourceTabs.forEach { (key, label) ->
+                                SearchPill(selectedTab == key, label) {
+                                    selectedTab = key
+                                    selectedGroup = "全部"
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 6.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            groups.forEach { group ->
+                                SearchPill(activeGroup == group, group) {
+                                    selectedGroup = group
+                                }
+                            }
+                        }
+                    }
 
                     if (currentItems.isEmpty()) {
                         Box(
@@ -341,8 +414,9 @@ fun HomepageQuickSourceSelectDialog(
                         }
                     } else {
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(
@@ -350,18 +424,18 @@ fun HomepageQuickSourceSelectDialog(
                                 key = { HomepageQuickSourceStore.identity(it.source) },
                             ) { entry ->
                                 val identity = HomepageQuickSourceStore.identity(entry.source)
-                                val checked = identity in selected.keys
-                                LegadoMiuixCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Color(palette.settings.row),
-                                    contentColor = palette.settings.primaryText,
-                                    cornerRadius = palette.miuix.actionRadius ?: 12.dp,
-                                    insidePadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
+                                val checked = identity in selectedKeySet
+                                ReorderableItem(reorderState, key = identity) { isDragging ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { toggle(entry.source) },
+                                            .clickable { toggle(entry.source) }
+                                            .zIndex(if (isDragging) 1f else 0f)
+                                            .then(
+                                                if (checked) Modifier.longPressDraggableHandle()
+                                                else Modifier
+                                            )
+                                            .padding(vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         AndroidView(
@@ -425,12 +499,13 @@ fun HomepageQuickSourceSelectDialog(
                                 .weight(1f)
                                 .clickable {
                                     if (allCurrentSelected) {
-                                        currentKeys.forEach { selected.remove(it) }
-                                    } else {
-                                        currentItems.forEach {
-                                            selected[HomepageQuickSourceStore.identity(it.source)] =
-                                                it.source
+                                        currentKeys.forEach { key ->
+                                            selected.removeAll {
+                                                HomepageQuickSourceStore.identity(it) == key
+                                            }
                                         }
+                                    } else {
+                                        currentItems.forEach { toggle(it.source, true) }
                                     }
                                 }
                                 .padding(vertical = 9.dp),
@@ -441,11 +516,7 @@ fun HomepageQuickSourceSelectDialog(
                             onClick = {
                                 currentItems.forEach {
                                     val identity = HomepageQuickSourceStore.identity(it.source)
-                                    if (identity in selected.keys) {
-                                        selected.remove(identity)
-                                    } else {
-                                        selected[identity] = it.source
-                                    }
+                                    toggle(it.source, identity !in selectedKeySet)
                                 }
                             },
                             minWidth = 64.dp,
@@ -471,49 +542,6 @@ fun HomepageQuickSourceSelectDialog(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickSourceChoiceBar(
-    items: List<Pair<String, String>>,
-    selected: String,
-    onSelected: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEach { (key, label) ->
-            val active = key == selected
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surface
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        shape = RoundedCornerShape(50),
-                    )
-                    .clickable { onSelected(key) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface,
-                )
             }
         }
     }

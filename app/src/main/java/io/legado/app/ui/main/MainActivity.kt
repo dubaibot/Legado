@@ -298,10 +298,12 @@ class MainActivity :
      *
      * 主界面重建一律走「清任务 + 全新启动」（见 [recreate]，theme-styles.md §7.8.1）；
      * 这里把系统送来的恢复态也纳入同一条路径：先以 null 走完基础初始化（不恢复任何状态），
-     * 再换一个全新启动的实例。[EXTRA_FRESH_RESTART] 保证新实例不再重复重启。
+     * 再换一个全新启动的实例。不能按 [EXTRA_FRESH_RESTART] 豁免：restartFresh() 拉起的新实例
+     * 后续仍可能因配置变化或低内存带着 savedInstanceState 重建，豁免会让恢复态冲突复现。
+     * 不会死循环——restartFresh() 拉起的新实例 savedInstanceState 为空且自带 recreatePending 防重入。
      */
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (savedInstanceState != null && !intent.getBooleanExtra(EXTRA_FRESH_RESTART, false)) {
+        if (savedInstanceState != null) {
             super.onCreate(null)
             restartFresh()
             return
@@ -328,6 +330,7 @@ class MainActivity :
         val restoredIndex = realPositions.indexOf(lastTabFragmentId)
         if (restoredIndex in 0 until bottomMenuCount) {
             binding.viewPagerMain.setCurrentItem(restoredIndex, false)
+            binding.viewPagerMain.offscreenPageLimit = fullOffscreenPageLimit
         } else {
             upHomePage()
         }
@@ -920,6 +923,7 @@ class MainActivity :
             var fragment = super.instantiateItem(container, position) as Fragment
             if (fragment.isCreated && getItemPosition(fragment) == POSITION_NONE) {
                 destroyItem(container, position, fragment)
+                supportFragmentManager.executePendingTransactions()
                 fragment = super.instantiateItem(container, position) as Fragment
             }
             fragmentMap[getId(position)] = fragment

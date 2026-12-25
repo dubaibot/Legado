@@ -384,7 +384,7 @@ fun DiscoverScreen(
                         modifier = Modifier.size(actionContainerSize),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_star),
+                            painter = painterResource(R.drawable.ic_star_border),
                             contentDescription = stringResource(R.string.favorite),
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -779,7 +779,7 @@ private fun BookContent(
                     }
                 },
                 onExpand = { showGroupPicker = true },
-                verticalPadding = 2.dp,
+                verticalPadding = 6.dp,
             )
         }
         if (!groupCollapsed) {
@@ -792,7 +792,7 @@ private fun BookContent(
                     }
                 },
                 onExpand = { showTagPicker = true },
-                verticalPadding = 2.dp,
+                verticalPadding = 6.dp,
             )
         }
         PullToRefreshBox(

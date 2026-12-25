@@ -389,10 +389,7 @@ class VideoPlayService : BaseService() {
             .setContentIntent(
                 activityPendingIntent<VideoPlayerActivity>("activity") {
                     putExtra("isNew", false)
-                    putExtra(VideoPlayerActivity.EXTRA_RESTORE_FULLSCREEN, true)
-                    if (layoutModeOverride in 0..1) {
-                        putExtra(PreferKey.layoutModeOverride, layoutModeOverride)
-                    }
+                    putExtra(PreferKey.layoutModeOverride, 1)
                 }
             )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -580,11 +577,10 @@ class VideoPlayService : BaseService() {
         val fullscreenIntent = Intent(this, VideoPlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra("isNew", false)
-            putExtra(VideoPlayerActivity.EXTRA_RESTORE_FULLSCREEN, true)
-            putExtra(PreferKey.layoutModeOverride, 0)
+            putExtra(PreferKey.layoutModeOverride, 1)
         }
         playerView.needDestroy = false
-        VideoPlay.layoutMode = 0
+        VideoPlay.layoutMode = 1
         startActivity(fullscreenIntent)
     }
 

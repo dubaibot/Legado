@@ -209,21 +209,23 @@ class VideoPlayer: StandardGSYVideoPlayer {
     private fun updateSkipButtons() {
         introSkip?.apply {
             visibility = VISIBLE
-            setTextColor(if (VideoPlay.introSkipSeconds > 0) android.graphics.Color.BLUE else android.graphics.Color.WHITE)
+            val color = if (VideoPlay.introSkipSeconds > 0) android.graphics.Color.BLUE else android.graphics.Color.WHITE
+            setTextColor(color)
+            setCompoundDrawableTintList(ColorStateList.valueOf(color))
             contentDescription = context.getString(R.string.video_intro_skip_btn) +
                 if (VideoPlay.introSkipSeconds > 0) " " + context.getString(
                     R.string.video_seconds_format, VideoPlay.introSkipSeconds
                 ) else ""
-            text = context.getString(R.string.video_intro_skip_btn)
         }
         outroSkip?.apply {
             visibility = VISIBLE
-            setTextColor(if (VideoPlay.outroSkipSeconds > 0) android.graphics.Color.BLUE else android.graphics.Color.WHITE)
+            val color = if (VideoPlay.outroSkipSeconds > 0) android.graphics.Color.BLUE else android.graphics.Color.WHITE
+            setTextColor(color)
+            setCompoundDrawableTintList(ColorStateList.valueOf(color))
             contentDescription = context.getString(R.string.video_outro_skip_btn) +
                 if (VideoPlay.outroSkipSeconds > 0) " " + context.getString(
                     R.string.video_seconds_format, VideoPlay.outroSkipSeconds
                 ) else ""
-            text = context.getString(R.string.video_outro_skip_btn)
         }
     }
 
@@ -867,7 +869,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
     /** video-gesture-overhaul: 改为 internal 供 VideoFragment 访问（长按倍速设置） */
     internal fun setVideoSpeed(speed: Float) {
         setSpeed(speed, true)
-        playbackSpeed?.text = "${speed}X"
+        playbackSpeed?.contentDescription = "${speed}X"
         if (mDanmakuView != null&& !mDanmakuView!!.isPaused) {
             mDanmakuContext!!.setScrollSpeedFactor(VideoPlay.danmakuSpeed - (speed - 1f) / 6f)
             mDanmakuView!!.invalidate()
@@ -1094,7 +1096,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
             else R.drawable.ic_player_fullscreen_normal
         )
         playbackSpeed = findViewById(R.id.playback_speed)
-        playbackSpeed?.text = "${playSpeed.takeIf { it > 0f } ?: 1.0f}X"
+        playbackSpeed?.contentDescription = "${playSpeed.takeIf { it > 0f } ?: 1.0f}X"
         playbackSpeed?.setOnClickListener {
             if (mHadPlay && !isChanging) {
                 showSpeedDialog()
@@ -1156,7 +1158,6 @@ class VideoPlayer: StandardGSYVideoPlayer {
             clearSkipPosition(false)
             true
         }
-        updateSkipButtons()
         // R3：清晰度切换
         videoQualityBtn = findViewById(R.id.video_quality)
         videoQualityBtn?.setOnClickListener {
@@ -1205,6 +1206,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
                     label.setCompoundDrawables(null, icon, null, null)
                 }
             }
+        updateSkipButtons()
         // FongMi 风格：浮动 widget 视图
         widgetContainer = findViewById(R.id.widget_container)
         widgetSeek = findViewById(R.id.widget_seek)
@@ -1399,7 +1401,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
     }
 
     private fun updateRatioLabel() {
-        tvRatio?.setText(when (currentRatioIndex) {
+        tvRatio?.contentDescription = context.getString(when (currentRatioIndex) {
             1 -> R.string.video_ratio_16_9
             2 -> R.string.video_ratio_4_3
             3 -> R.string.video_ratio_fill
@@ -1644,7 +1646,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
         if (gsyBaseVideoPlayer != null) {
             val gsyVideoPlayer = gsyBaseVideoPlayer as VideoPlayer
             gsyVideoPlayer.playSpeed = playSpeed
-            gsyVideoPlayer.playbackSpeed?.text = "${playSpeed}X"
+            gsyVideoPlayer.playbackSpeed?.contentDescription = "${playSpeed}X"
             gsyVideoPlayer.currentRatioIndex = currentRatioIndex
             gsyVideoPlayer.updateRatioLabel()
             gsyVideoPlayer.isMuted = isMuted
@@ -1678,7 +1680,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
         if (gsyVideoPlayer != null) {
             val videoPlayer = gsyVideoPlayer as VideoPlayer
             playSpeed = videoPlayer.playSpeed
-            playbackSpeed?.text = "${playSpeed}X"
+            playbackSpeed?.contentDescription = "${playSpeed}X"
             currentRatioIndex = videoPlayer.currentRatioIndex
             updateRatioLabel()
             isMuted = videoPlayer.isMuted

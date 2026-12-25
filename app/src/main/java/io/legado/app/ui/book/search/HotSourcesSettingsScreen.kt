@@ -2,9 +2,12 @@ package io.legado.app.ui.book.search
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,24 +16,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,13 +50,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import io.legado.app.R
 import io.legado.app.constant.AppPattern
+import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.ui.main.discovery.explore.DiscoverExploreKindsController
 import io.legado.app.ui.main.discovery.explore.ExploreSettingsDialog
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
@@ -60,24 +72,46 @@ import io.legado.app.ui.widget.components.AppPageTopBar
 import io.legado.app.ui.widget.components.FlexWrapItemSpec
 import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 import io.legado.app.utils.splitNotBlank
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
- * 推荐设置独立页：勾选各源的热门分类，顶栏「保存」提交，系统返回不保存。
+ * 选择推荐分类独立页：勾选各源的热门分类，弹窗「确定」即自动保存，系统返回不保存未确认的弹窗草稿。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HotSourcesSettingsScreen(
     viewModel: SearchHotViewModel,
     onBack: () -> Unit,
-    onSaved: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf(viewModel.selections) }
+    var dialogDraft by remember { mutableStateOf<List<HotSelection>>(emptyList()) }
+    var selectedOrder by remember {
+        mutableStateOf(viewModel.selections.map { it.sourceUrl }.distinct())
+    }
+
+    fun commitDraft(next: List<HotSelection>) {
+        val active = next.map { it.sourceUrl }.distinct().toSet()
+        selectedOrder = selectedOrder.filter { it in active } + (active - selectedOrder.toSet())
+        val order = selectedOrder
+        val orderedNext = next.sortedBy { selection ->
+            order.indexOf(selection.sourceUrl).takeIf { it >= 0 } ?: Int.MAX_VALUE
+        }
+        draft = orderedNext
+        val mergedSourceOrder = (selectedOrder + viewModel.sourceOrder).distinct()
+        viewModel.saveConfiguration(orderedNext, mergedSourceOrder, viewModel.addressOrders)
+    }
+
+    LaunchedEffect(viewModel.selections) {
+        draft = viewModel.selections
+        selectedOrder = viewModel.selections.map { it.sourceUrl }.distinct()
+    }
     var selectedKind by rememberSaveable { mutableStateOf("ALL") }
     val selectedGroups = remember { mutableStateMapOf<String, String>() }
     var sourceQuery by rememberSaveable { mutableStateOf("") }
-    var categoryDialogKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryDialogKey by remember { mutableStateOf<String?>(null) }
     var filterSourceUrl by rememberSaveable { mutableStateOf("") }
     var showExploreSettings by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.refreshExtraSources() }
@@ -162,6 +196,34 @@ fun HotSourcesSettingsScreen(
             (query.isEmpty() || option.name.contains(query, true) ||
                 option.key.contains(query, true))
     }
+    val displayOptions = remember(matchingOptions, selectedOrder) {
+        matchingOptions.sortedBy { option ->
+            val idx = selectedOrder.indexOf(option.key)
+            if (idx >= 0) idx else Int.MAX_VALUE
+        }
+    }
+    val listState = rememberLazyListState()
+    var hasDragged by remember { mutableStateOf(false) }
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
+        val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+        if (fromKey !in selectedOrder || toKey !in selectedOrder) {
+            return@rememberReorderableLazyListState
+        }
+        selectedOrder = selectedOrder.toMutableList().apply {
+            val fromIndex = indexOf(fromKey)
+            val toIndex = indexOf(toKey)
+            if (fromIndex >= 0 && toIndex >= 0) {
+                add(toIndex, removeAt(fromIndex))
+            }
+        }
+        hasDragged = true
+    }
+    LaunchedEffect(reorderState.isAnyItemDragging) {
+        if (hasDragged && !reorderState.isAnyItemDragging && selectedOrder.isNotEmpty()) {
+            commitDraft(draft)
+        }
+    }
     val allLabel = stringResource(R.string.all)
     val dialogOption = categoryDialogKey?.let { key -> allOptions.firstOrNull { it.key == key } }
     val dialogCandidates = remember(
@@ -216,7 +278,7 @@ fun HotSourcesSettingsScreen(
     } == true
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         AppPageTopBar(
-            title = "推荐设置",
+            title = "选择推荐分类",
             onBackClick = onBack,
             actions = {
                 if (settingKinds.isNotEmpty()) {
@@ -226,16 +288,6 @@ fun HotSourcesSettingsScreen(
                             contentDescription = "筛选设置",
                         )
                     }
-                }
-                TextButton(onClick = {
-                    viewModel.saveConfiguration(
-                        draft,
-                        viewModel.sourceOrder,
-                        viewModel.addressOrders,
-                    )
-                    onSaved()
-                }) {
-                    Text("保存")
                 }
             },
         )
@@ -249,22 +301,74 @@ fun HotSourcesSettingsScreen(
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(onClick = { draft = emptyList() }) { Text("清除选择") }
+                TextButton(onClick = { commitDraft(emptyList()) }) { Text("清除选择") }
             }
-            OutlinedTextField(
-                value = sourceQuery,
-                onValueChange = { sourceQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("搜索源名称或地址") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = {
-                    if (sourceQuery.isNotEmpty()) IconButton(onClick = { sourceQuery = "" }) {
-                        Icon(Icons.Default.Close, "清空搜索")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(35.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.0625f))
+                    .border(
+                        BorderStroke(
+                            0.5.dp,
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.0625f),
+                        ),
+                        RoundedCornerShape(35.dp),
+                    )
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sourceQuery.isEmpty()) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search_hint),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(8.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                BasicTextField(
+                    value = sourceQuery,
+                    onValueChange = { sourceQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 14.sp,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (sourceQuery.isEmpty()) {
+                                Text(
+                                    text = "搜索",
+                                    style = TextStyle(
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                        fontSize = 14.sp,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+                if (sourceQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { sourceQuery = "" },
+                        modifier = Modifier.size(24.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "清空搜索",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
-                },
-                shape = RoundedCornerShape(16.dp),
-            )
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -286,40 +390,58 @@ fun HotSourcesSettingsScreen(
             }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (matchingOptions.isEmpty()) item {
+            if (displayOptions.isEmpty()) item {
                 Text(
                     if (kindOptions.isEmpty()) "暂无可用源" else "没有匹配的源",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
-            items(matchingOptions, key = { it.key }) { option ->
+            items(displayOptions, key = { it.key }) { option ->
                 val selected = draft.filter { it.sourceUrl == option.key }
-                val isFilterTarget = option.kind == "BOOK" && option.key == filterSourceUrl
-                HotSourceCard(
-                    option = option,
-                    selected = selected,
-                    isFilterTarget = isFilterTarget,
-                    onSelectFilterTarget = {
-                        if (option.kind == "BOOK" && filterSourceUrl != option.key) {
-                            filterSourceUrl = option.key
-                            viewModel.loadDiscoverKinds(option.key)
-                        }
-                    },
-                    onPickCategories = {
-                        categoryDialogKey = option.key
-                        loadCategory(viewModel, option)
-                    },
-                    onRemoveSelection = { selection ->
-                        draft = draft.filterNot {
-                            it.sourceUrl == selection.sourceUrl && it.url == selection.url
-                        }
-                    },
-                )
+                val canDrag = option.key in selectedOrder
+                ReorderableItem(reorderState, key = option.key) { isDragging ->
+                    HotSourceCard(
+                        option = option,
+                        selected = selected,
+                        onSelectFilterTarget = {
+                            if (option.kind == "BOOK" && filterSourceUrl != option.key) {
+                                filterSourceUrl = option.key
+                                viewModel.loadDiscoverKinds(option.key)
+                            }
+                        },
+                        onPickCategories = {
+                            dialogDraft = draft
+                            categoryDialogKey = option.key
+                            loadCategory(viewModel, option)
+                        },
+                        onToggleSourceChecked = { checked ->
+                            if (checked) {
+                                dialogDraft = draft
+                                categoryDialogKey = option.key
+                                loadCategory(viewModel, option)
+                            } else {
+                                commitDraft(draft.filterNot { it.sourceUrl == option.key })
+                            }
+                        },
+                        onRemoveSelection = { selection ->
+                            commitDraft(draft.filterNot {
+                                it.sourceUrl == selection.sourceUrl && it.url == selection.url
+                            })
+                        },
+                        dragModifier = Modifier
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .then(
+                                if (canDrag) Modifier.longPressDraggableHandle()
+                                else Modifier
+                            ),
+                    )
+                }
             }
         }
     }
@@ -327,7 +449,7 @@ fun HotSourcesSettingsScreen(
         when {
             dialogCandidates.isNotEmpty() -> {
                 val sourceKey = dialogOption.key
-                val selectedUrls = draft
+                val selectedUrls = dialogDraft
                     .filter { it.sourceUrl == sourceKey }
                     .map { it.url }
                     .toSet()
@@ -345,20 +467,23 @@ fun HotSourcesSettingsScreen(
                     }.toSet(),
                     onToggle = { index ->
                         dialogCandidates.getOrNull(index)?.let { candidate ->
-                            val exists = draft.any {
+                            val exists = dialogDraft.any {
                                 it.sourceUrl == sourceKey && it.url == candidate.url
                             }
-                            draft = if (exists) {
-                                draft.filterNot {
+                            dialogDraft = if (exists) {
+                                dialogDraft.filterNot {
                                     it.sourceUrl == sourceKey && it.url == candidate.url
                                 }
                             } else {
-                                draft + HotSelection(sourceKey, candidate.title, candidate.url)
+                                dialogDraft + HotSelection(sourceKey, candidate.title, candidate.url)
                             }
                         }
                     },
                     confirmText = "确定",
-                    onConfirm = { categoryDialogKey = null },
+                    onConfirm = {
+                        commitDraft(dialogDraft)
+                        categoryDialogKey = null
+                    },
                 )
             }
 
@@ -421,10 +546,11 @@ fun HotSourcesSettingsScreen(
 private fun HotSourceCard(
     option: HotSourceOption,
     selected: List<HotSelection>,
-    isFilterTarget: Boolean,
     onSelectFilterTarget: () -> Unit,
     onPickCategories: () -> Unit,
+    onToggleSourceChecked: (Boolean) -> Unit,
     onRemoveSelection: (HotSelection) -> Unit,
+    dragModifier: Modifier = Modifier,
 ) {
     val clickableModifier = if (option.kind == "BOOK") {
         Modifier.clickable(onClick = onSelectFilterTarget)
@@ -433,23 +559,25 @@ private fun HotSourceCard(
     }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isFilterTarget) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        border = if (isFilterTarget) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
-        modifier = Modifier.fillMaxWidth().then(clickableModifier),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().then(clickableModifier).then(dragModifier),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AndroidView(
+                    modifier = Modifier.padding(end = 4.dp),
+                    factory = { viewContext ->
+                        ThemeCheckBox(viewContext, null).apply {
+                            setOnUserCheckedChangeListener { isChecked ->
+                                onToggleSourceChecked(isChecked)
+                            }
+                        }
+                    },
+                    update = { it.isChecked = selected.isNotEmpty() },
+                )
                 Column(Modifier.weight(1f)) {
                     Text(
                         option.name,

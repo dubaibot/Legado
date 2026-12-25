@@ -125,8 +125,8 @@
                     android:layout_height="48dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/video_danmaku_off"
-                    android:src="@drawable/ic_danmaku"
-                    app:tint="@color/primaryText" />
+                    android:src="@drawable/ic_player_danmaku"
+                    app:tint="#22262e" />
 
                 <ImageButton
                     android:id="@+id/btn_tab_download"
@@ -134,8 +134,8 @@
                     android:layout_height="48dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/action_download"
-                    android:src="@drawable/ic_download_line"
-                    app:tint="@color/primaryText" />
+                    android:src="@drawable/ic_player_download"
+                    app:tint="#22262e" />
 
                 <ImageButton
                     android:id="@+id/btn_tab_float"
@@ -143,8 +143,8 @@
                     android:layout_height="48dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/float_window"
-                    android:src="@drawable/ic_float_window"
-                    app:tint="@color/primaryText" />
+                    android:src="@drawable/ic_player_float"
+                    app:tint="#22262e" />
 
             </LinearLayout>
 

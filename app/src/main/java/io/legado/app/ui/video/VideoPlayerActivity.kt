@@ -186,8 +186,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     private var sourceSwitchJob: Job? = null
 
     // R3 沉浸竖滑风格：ViewPager2 相关
-    // video-player-dual-layout D1：初值由持久化 layoutMode 决定（0=沉浸式 ViewPager，1=传统 legacy）
-    private var useViewPagerMode = VideoPlay.layoutMode == 0
+    private var useViewPagerMode = false
     /**
      * 会话级布局模式覆盖（video-merged-detail-play）：
      * -1=未传（按持久化 layoutMode 偏好），0=强制沉浸，1=强制合并（传统布局）
@@ -422,40 +421,18 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         val newIntent = intent
         val isNewPlayRequest = intent.getBooleanExtra("isNew", true)
         if (!isNewPlayRequest) {
-            pendingRestoreFullscreen = intent.getBooleanExtra(EXTRA_RESTORE_FULLSCREEN, false)
+            pendingRestoreFullscreen = false
             restoringFloatingPlayer = true
             (VideoPlay.videoManager.listener() as? io.legado.app.help.gsyVideo.FloatingPlayer)?.let {
                 VideoPlay.savePlayState(it)
                 it.needDestroy = false
             }
             VideoPlay.isResumeFromFloat = true
-            val requestedLayoutMode = intent.getIntExtra(PreferKey.layoutModeOverride, -1)
-                .takeIf { it in 0..1 }
-            val switchedToImmersive = requestedLayoutMode == 0 && !useViewPagerMode
-            if (requestedLayoutMode == 0) {
-                layoutModeOverride = 0
-                if (switchedToImmersive) {
-                    switchLayoutMode(0, persistPreference = false)
-                    currentFragment?.playerView?.post {
-                        if (!isFinishing && !isDestroyed) {
-                            completeFloatingPlayerRestore()
-                        }
-                    }
-                }
-            }
-            if (!switchedToImmersive) {
-                if (useViewPagerMode) {
-                    currentFragment?.deactivatePlayer()
-                    currentFragment?.activatePlayer()
-                    currentFragment?.playerView?.post {
-                        if (!isFinishing && !isDestroyed) {
-                            completeFloatingPlayerRestore()
-                        }
-                    }
-                } else {
-                    startLegacyPlayback()
-                }
-            }
+            layoutModeOverride = 1
+            useViewPagerMode = false
+            binding.legacyContainer.visible()
+            binding.viewPagerContainer.gone()
+            startLegacyPlayback()
             return
         }
         pendingRestoreFullscreen = false
@@ -508,13 +485,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     private fun initFromIntent(intent: Intent) {
         isNew = intent.getBooleanExtra("isNew", true)
         restoringFloatingPlayer = !isNew
-        pendingRestoreFullscreen = !isNew && intent.getBooleanExtra(EXTRA_RESTORE_FULLSCREEN, false)
-        // video-merged-detail-play：会话级布局模式覆盖（0=沉浸，1=合并），非法值按未传
-        layoutModeOverride = intent.getIntExtra(PreferKey.layoutModeOverride, -1).takeIf { it in 0..1 } ?: -1
-        // Size and reveal the merged page before source initialization can suspend.
-        useViewPagerMode = (layoutModeOverride.takeIf { it in 0..1 } ?: VideoPlay.layoutMode) == 0
-        binding.legacyContainer.visibility = if (useViewPagerMode) View.GONE else View.VISIBLE
-        binding.viewPagerContainer.visibility = if (useViewPagerMode) View.VISIBLE else View.GONE
+        pendingRestoreFullscreen = false
+        layoutModeOverride = 1
+        useViewPagerMode = false
+        binding.legacyContainer.visibility = View.VISIBLE
+        binding.viewPagerContainer.visibility = View.GONE
         if (!useViewPagerMode) {
             setupPlayerView()
             binding.tabBar.visible()
@@ -801,18 +776,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     }
 
     private fun restoreFullscreenIfReady() {
-        if (!pendingRestoreFullscreen || restoringFloatingPlayer ||
-            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
-        val activePlayer = if (useViewPagerMode) currentFragment?.playerView else playerView
-        activePlayer ?: return
-        activePlayer.post {
-            if (!pendingRestoreFullscreen || restoringFloatingPlayer || isFinishing || isDestroyed ||
-                !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@post
-            // Consume before rotating; onPrepared is optional when cloning a prepared player.
-            pendingRestoreFullscreen = false
-            intent.removeExtra(EXTRA_RESTORE_FULLSCREEN)
-            if (!isFullScreen) toggleFullScreen()
-        }
+        if (!pendingRestoreFullscreen) return
+        pendingRestoreFullscreen = false
+        intent.removeExtra(EXTRA_RESTORE_FULLSCREEN)
     }
 
     // 修复：重写 onSupportNavigateUp，Toolbar 返回箭头委托给 onBackPressedDispatcher
@@ -901,13 +867,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
      * D1/D2/D3 统一分发入口：按持久化 layoutMode 挂载对应容器（AD-01 四分发点路由）
      */
     private fun dispatchLayoutMode() {
-        // video-merged-detail-play：会话级覆盖优先于持久化偏好（列表直达等场景强制合并布局）
-        val targetMode = layoutModeOverride.takeIf { it in 0..1 } ?: VideoPlay.layoutMode
-        if (targetMode == 1) {
-            setupLegacyMode()
-        } else {
-            switchToViewPagerMode()
-        }
+        setupLegacyMode()
     }
 
     /**
@@ -1240,58 +1200,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
      *（供 F182 过渡反馈判断是否要亮提示，避免同模式点击也闪一条提示）
      */
     internal fun switchLayoutMode(targetMode: Int, persistPreference: Boolean = true): Boolean {
-        val normalized = if (targetMode == 1) 1 else 0
-        val currentMode = if (useViewPagerMode) 0 else 1
-        if (normalized == currentMode) return false
-        exitFullScreen()
         if (persistPreference) {
-            VideoPlay.layoutMode = normalized
-            // video-merged-detail-play：用户主动切换，清除会话级覆盖并持久化偏好
-            layoutModeOverride = -1
+            VideoPlay.layoutMode = 1
+            layoutModeOverride = 1
         }
-        AppLog.put("VideoPlayerActivity switchLayoutMode: $currentMode -> $normalized")
-        // 2：互斥标记（savePlayHistory/内部链短路，防切换窗口串写）
-        VideoPlay.layoutSwitchInProgress = true
-        try {
-            // 1：直读当前位置（不等 10s 定时落库）
-            val position = runCatching { VideoPlay.videoManager.currentPosition }.getOrDefault(0L)
-            // 3：主线程串行释放旧容器
-            if (useViewPagerMode) {
-                currentFragment?.deactivatePlayer()
-                currentFragment?.releasePlayer()
-                currentFragment = null
-                pageChangeCallback?.let { binding.viewPager.unregisterOnPageChangeCallback(it) }
-                pageChangeCallback = null
-                binding.viewPager.adapter = null
-                videoPagerAdapter = null
-                supportFragmentManager.beginTransaction().apply {
-                    supportFragmentManager.fragments.filterIsInstance<VideoFragment>()
-                        .forEach { remove(it) }
-                    commitAllowingStateLoss()
-                }
-                supportFragmentManager.executePendingTransactions()
-            } else {
-                runCatching { playerView.getCurrentPlayer().release() }
-            }
-            binding.tabBar.visible()
-            binding.contentFrame.visible()
-            // 退出全屏后恢复根布局系统栏留白
-            binding.root.requestApplyInsets()
-            // 保存精确位置到 PlayHistoryStore（绕过互斥标记的强制保存）
-            savePlayHistory(force = true, positionOverride = position)
-            // 4：挂载新容器并起播
-            if (normalized == 1) {
-                setupLegacyMode()
-            } else {
-                switchToViewPagerMode()
-            }
-            // 5：PlayHistoryStore 权威恢复（延迟 2s seek，双恢复点去重）
-            restorePlayHistory()
-        } finally {
-            // 6：清互斥标记
-            VideoPlay.layoutSwitchInProgress = false
-        }
-        return true
+        return false
     }
 
     /**
@@ -1548,7 +1461,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     private fun updateTabDanmakuState() {
         val showing = VideoPlay.danmakuShow
         binding.btnTabDanmaku.isSelected = showing
-        binding.btnTabDanmaku.setImageResource(if (showing) R.drawable.ic_danmaku else R.drawable.ic_danmaku_off)
+        binding.btnTabDanmaku.setImageResource(R.drawable.ic_player_danmaku)
+        binding.btnTabDanmaku.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (showing) ContextCompat.getColor(this, R.color.primary)
+            else android.graphics.Color.parseColor("#22262e")
+        )
         binding.btnTabDanmaku.contentDescription = getString(
             if (showing) R.string.video_danmaku_off else R.string.video_danmaku_on
         )
@@ -2551,11 +2468,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT //提前进入了全屏，并且默认横屏了，纠正回来
                             return@post
                         }
-                        // 合并布局（layoutModeOverride=1）不自动全屏，直接展示播放器+Tab+内容
-                        if (VideoPlay.startFull && VideoPlay.autoPlay && !isFullScreen && layoutModeOverride != 1) {
-                            toggleFullScreen()
-                            return@post
-                        }
+
                     }
                 }
             }

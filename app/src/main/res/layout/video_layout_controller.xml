@@ -165,7 +165,7 @@
             android:layout_centerVertical="true"
             android:contentDescription="@string/menu"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_menu"
+            android:src="@drawable/ic_more"
             android:tint="@android:color/white" />
     </RelativeLayout>
 
