@@ -11,7 +11,8 @@ data class ExploreKind(
     val chars: Array<String?>? = null,
     val default: String? = null,
     var viewName: String? = null,
-    val style: FlexChildStyle? = null
+    val style: FlexChildStyle? = null,
+    val group: String? = null
 ) {
 
     @Suppress("ConstPropertyName")
@@ -39,6 +40,7 @@ data class ExploreKind(
                     && other.default == default
                     && other.viewName == viewName
                     && other.style == style
+                    && other.group == group
                     && (other.chars?.contentEquals(chars) ?: (chars == null))
         }
         return false
@@ -51,6 +53,7 @@ data class ExploreKind(
         result = 31 * result + (default?.hashCode() ?: 0)
         result = 31 * result + (viewName?.hashCode() ?: 0)
         result = 31 * result + (style?.hashCode() ?: 0)
+        result = 31 * result + (group?.hashCode() ?: 0)
         result = 31 * result + (chars?.contentHashCode() ?: 0)
         return result
     }

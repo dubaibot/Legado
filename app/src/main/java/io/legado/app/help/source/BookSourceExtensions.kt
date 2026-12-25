@@ -1,6 +1,9 @@
 package io.legado.app.help.source
 
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.script.rhino.runScriptWithContext
+import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
 import io.legado.app.data.entities.BookSource
@@ -73,86 +76,123 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
     val exploreKindsKey = getExploreKindsKey()
     exploreKindsMap[exploreKindsKey]?.let { return it }
     val exploreUrl = exploreUrl
-    if (exploreUrl.isNullOrBlank()) {
-        return emptyList()
-    }
+    if (exploreUrl.isNullOrBlank()) return emptyList()
     val mutex = mutexMap.computeIfAbsent(bookSourceUrl) { Mutex() }
     mutex.withLock {
         exploreKindsMap[exploreKindsKey]?.let { return it }
         val kinds = arrayListOf<ExploreKind>()
         withContext(Dispatchers.IO) {
             kotlin.runCatching {
-                val ruleStr = when {
-                    exploreUrl.startsWith("@js:", true) -> {
-                        val exploreInfoMap = obtainExploreInfoMap(bookSourceUrl)
-                        aCache.getAsString(exploreKindsKey)
-                            ?.takeIf { it.isNotBlank() && exploreInfoMap.hasPersisted() }
-                            ?: run {
-                                runScriptWithContext {
-                                    evalJS(exploreUrl.substring(4)) {
-                                        put("infoMap", exploreInfoMap)
-                                    }.toString().trim()
-                                }.also {
-                                    if (it.isValidExploreKindsRule()) {
-                                        aCache.put(exploreKindsKey, it)
-                                    }
-                                    exploreInfoMap.saveNow()
-                                }
-                            }
-                    }
-                    exploreUrl.startsWith("<js>", true) -> {
-                        val exploreInfoMap = obtainExploreInfoMap(bookSourceUrl)
-                        aCache.getAsString(exploreKindsKey)
-                            ?.takeIf { it.isNotBlank() && exploreInfoMap.hasPersisted() }
-                            ?: run {
-                                runScriptWithContext {
-                                    evalJS(exploreUrl.substring(4, exploreUrl.lastIndexOf("<"))) {
-                                        put("infoMap", exploreInfoMap)
-                                    }.toString().trim()
-                                }.also {
-                                    if (it.isValidExploreKindsRule()) {
-                                        aCache.put(exploreKindsKey, it)
-                                    }
-                                    exploreInfoMap.saveNow()
-                                }
-                            }
-                    }
-                    else -> exploreUrl
-                }
-                if (!ruleStr.isValidExploreKindsRule()) {
-                    return@runCatching
-                }
-                val trimRule = ruleStr.trim()
-                if (trimRule.startsWith("<usehtml>") || trimRule.startsWith("<useweb>")) {
-                    kinds.add(
-                        ExploreKind(
-                            title = trimRule,
-                            type = ExploreKind.Type.html,
-                            style = FlexChildStyle(
-                                layout_flexBasisPercent = 1F,
-                                layout_wrapBefore = true
-                            )
-                        )
-                    )
-                } else if (ruleStr.isJsonArray()) {
-                    GSON.fromJsonArray<ExploreKind>(ruleStr).getOrThrow().let {
-                        kinds.addAll(it)
-                    }
-                } else {
-                    ruleStr.split("(&&|\n)+".toRegex()).forEach { kindStr ->
-                        val kindCfg = kindStr.split("::")
-                        kinds.add(ExploreKind(kindCfg.first(), kindCfg.getOrNull(1)))
-                    }
-                }
+                val ruleStr = evalExploreKindsRule(exploreUrl, exploreKindsKey)
+                if (!ruleStr.isValidExploreKindsRule()) return@runCatching
+                val trimRule = ruleStr.trim().removePrefix("\uFEFF").trim()
+                kinds.addAll(parseExploreKindsRule(trimRule))
             }.onFailure {
-                kinds.add(ExploreKind("ERROR:${it.localizedMessage}", it.stackTraceToString()))
-                it.printOnDebug()
+                AppLog.put("解析发现分类失败(${bookSourceName})", it)
             }
         }
         exploreKindsMap[exploreKindsKey] = kinds
         return kinds
     }
 }
+
+private suspend fun BookSource.evalExploreKindsRule(
+    exploreUrl: String,
+    cacheKey: String,
+): String {
+    val isJsRule = exploreUrl.startsWith("@js:", true) || exploreUrl.startsWith("<js>", true)
+    if (!isJsRule) return exploreUrl
+    val exploreInfoMap = obtainExploreInfoMap(bookSourceUrl)
+    aCache.getAsString(cacheKey)
+        ?.takeIf { it.isNotBlank() && exploreInfoMap.hasPersisted() }
+        ?.let { return it }
+    val jsBody = if (exploreUrl.startsWith("@js:", true)) {
+        exploreUrl.substring(4)
+    } else {
+        val end = exploreUrl.lastIndexOf("</js>", ignoreCase = true)
+        exploreUrl.substring(4, if (end >= 4) end else exploreUrl.length)
+    }
+    val evaluated = runScriptWithContext {
+        evalJS(jsBody) { put("infoMap", exploreInfoMap) }
+    }
+    val ruleStr = when (evaluated) {
+        is String -> evaluated.trim()
+        null -> ""
+        else -> runCatching { GSON.toJson(evaluated) }.getOrElse { evaluated.toString() }
+    }.trim()
+    if (ruleStr.isValidExploreKindsRule()) {
+        aCache.put(cacheKey, ruleStr)
+    }
+    exploreInfoMap.saveNow()
+    return ruleStr
+}
+
+private fun parseExploreKindsRule(rule: String): List<ExploreKind> {
+    if (rule.startsWith("<usehtml>") || rule.startsWith("<useweb>")) {
+        return listOf(
+            ExploreKind(
+                title = rule,
+                type = ExploreKind.Type.html,
+                style = FlexChildStyle(
+                    layout_flexBasisPercent = 1F,
+                    layout_wrapBefore = true,
+                ),
+            )
+        )
+    }
+    if (rule.startsWith("[") && rule.endsWith("]")) {
+        // 用 JsonParser（lenient）先过一遍，支持单引号/无引号键；再逐项兜底读取
+        runCatching {
+            val array = JsonParser.parseString(rule).asJsonArray
+            return array.mapNotNull { el ->
+                if (!el.isJsonObject) return@mapNotNull null
+                val obj = el.asJsonObject
+                fun str(name: String): String? = obj.get(name)
+                    ?.takeIf { it.isJsonPrimitive }
+                    ?.asString
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                fun num(json: JsonObject, name: String): Float? = json.get(name)
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                    ?.let { runCatching { it.asFloat }.getOrNull() }
+                fun bool(json: JsonObject, name: String): Boolean? = json.get(name)
+                    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
+                    ?.let { runCatching { it.asBoolean }.getOrNull() }
+                ExploreKind(
+                    title = str("title").orEmpty(),
+                    url = str("url"),
+                    type = str("type") ?: ExploreKind.Type.url,
+                    action = str("action"),
+                    default = str("default"),
+                    viewName = str("viewName"),
+                    group = str("group"),
+                    style = obj.get("style")?.takeIf { it.isJsonObject }?.asJsonObject?.let { st ->
+                        FlexChildStyle(
+                            layout_flexGrow = num(st, "layout_flexGrow") ?: 0F,
+                            layout_flexShrink = num(st, "layout_flexShrink") ?: 1F,
+                            layout_alignSelf = st.get("layout_alignSelf")?.takeIf { it.isJsonPrimitive }?.asString ?: "auto",
+                            layout_flexBasisPercent = num(st, "layout_flexBasisPercent") ?: -1F,
+                            layout_wrapBefore = bool(st, "layout_wrapBefore") ?: false,
+                            layout_justifySelf = st.get("layout_justifySelf")?.takeIf { it.isJsonPrimitive }?.asString ?: "auto",
+                        )
+                    },
+                )
+            }
+        }.onFailure { AppLog.put("发现分类 JSON 解析失败，回退文本规则", it) }
+    }
+    return parseTextExploreKinds(rule)
+}
+
+private fun parseTextExploreKinds(rule: String): List<ExploreKind> =
+    rule.split("(&&|\r?\n)+".toRegex())
+        .map { it.trim().removePrefix("\uFEFF").trim() }
+        .filter { it.isNotEmpty() }
+        .mapNotNull { line ->
+            val parts = line.split("::", limit = 2)
+            val title = parts[0].trim()
+            val url = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+            if (title.isEmpty()) null else ExploreKind(title = title, url = url)
+        }
 
 suspend fun BookSourcePart.clearExploreKindsCache() {
     withContext(Dispatchers.IO) {
