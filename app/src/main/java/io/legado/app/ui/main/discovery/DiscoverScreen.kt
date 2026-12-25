@@ -1259,7 +1259,8 @@ private fun HomeContent(
     val homeData = viewModel.homeData
     val categories = listOf("推荐" to "") + homeData?.categories.orEmpty().map { it.name to it.id }
     val selected = categories.find { it.second == viewModel.selectedCategoryId }
-    val categoryKey = "home:$sourceScope:${viewModel.selectedCategoryId}"
+    val filterKey = viewModel.selectedFilters.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+    val categoryKey = "home:$sourceScope:${viewModel.selectedCategoryId}:$filterKey"
     val videos = (viewModel.categoryData?.videos ?: homeData?.videos.orEmpty()).distinctBy { it.id }
     // 滚动状态按分类键创建：切换分类时拿到全新状态从顶部开始，避免沿用上一分类的滚动位置
     val gridState = remember(categoryKey) { LazyGridState() }
@@ -1309,6 +1310,27 @@ private fun HomeContent(
     }
     Column(Modifier.fillMaxSize()) {
         if (categories.isNotEmpty()) CategoryBar(categories, selected) { viewModel.selectCategory(it?.second.orEmpty()) }
+        // 分类下辖细分类（py 插件 homeContent 返回的 filters），与首页 PyHomepageScreen 一致。
+        // 选中「推荐」时不显示；切换到具体一级分类后，在下一栏展示对应筛选项。
+        homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
+            if (filter.values.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    filter.values.forEach { value ->
+                        CategoryChip(
+                            name = value.name,
+                            selected = viewModel.selectedFilters[filter.key] == value.value,
+                            onClick = { viewModel.selectFilter(filter.key, value.value) },
+                        )
+                    }
+                }
+            }
+        }
         PullToRefreshBox(
             isRefreshing = viewModel.isRefreshing ||
                 (homeData == null && videos.isEmpty() && viewModel.homeError == null),
