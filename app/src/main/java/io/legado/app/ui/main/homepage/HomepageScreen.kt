@@ -134,6 +134,7 @@ import io.legado.app.ui.main.discovery.SourceManageActivity
 import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
 import io.legado.app.ui.main.homepage.HomepageWidgetStore
 import io.legado.app.R
+import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssStar
 import io.legado.app.data.entities.SearchBook
@@ -164,6 +165,7 @@ import io.legado.app.ui.theme.subtitleLarge
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
+import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.utils.showDialogFragment
@@ -728,6 +730,7 @@ private fun HomepageHotRecommendSection(
     columns: Int,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val hotLoading = hotViewModel.loading
     if (hotViewModel.selections.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
@@ -804,7 +807,26 @@ private fun HomepageHotRecommendSection(
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { card ->
                                 Box(Modifier.weight(1f)) {
-                                    HotExtraCardView(card, onClick = {})
+                                    HotExtraCardView(
+                                        card,
+                                        onClick = {
+                                            when (card.type) {
+                                                "rss" -> ReadRssActivity.start(
+                                                    context,
+                                                    true,
+                                                    card.sourceKey,
+                                                    card.title,
+                                                    card.url,
+                                                )
+                                                else -> context.startActivity<VideoPlayerActivity> {
+                                                    putExtra("videoTitle", card.title)
+                                                    putExtra("pyPluginId", card.sourceKey)
+                                                    putExtra("pyVideoItemId", card.url)
+                                                    putExtra(PreferKey.layoutModeOverride, 1)
+                                                }
+                                            }
+                                        },
+                                    )
                                 }
                             }
                             repeat(columns - row.size) {
