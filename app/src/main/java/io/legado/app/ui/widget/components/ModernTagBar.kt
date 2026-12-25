@@ -8,106 +8,160 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.pageSecondaryTextColor
+import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 
 /**
- * 新版发现/订阅共用的横滚胶囊标签条（与 py 首页分类栏样式统一）：
- * 选中项主色填充，非选中项 surfaceVariant 填充，末尾可带展开按钮（选项多时点开网格选择弹窗）。
+ * 发现页书源 / 订阅源 / py 源共用的分类标签栏。
+ * 胶囊样式与 py 首页原 CategoryChip 完全一致；仅当所有胶囊总宽超过可用宽度时，
+ * 才在末尾显示 32dp 展开按钮，点击弹出网格选择弹窗。
  *
- * 注意：不使用带 onClick 的 Material3 Surface 和 IconButton，因为它们内部默认强制
- * 最小 48dp 触摸目标高度，会导致 verticalPadding 调小后整行仍被撑到 48dp 以上。
- *
- * 胶囊样式与 py 首页分类栏 CategoryChip 完全一致（圆角 50、12dp 水平内边距、
- * 4dp 垂直内边距、labelMedium、主色/ surfaceVariant 填充），整行上下 2.dp 内边距，
- * 与顶栏和书籍卡片之间的间距也和 py 一致。
- *
- * @param items 标签文案
- * @param selectedIndex 选中下标；-1 表示无选中
- * @param onSelect 点击标签回调
- * @param showExpand 是否显示末尾的展开按钮
- * @param onExpand 展开按钮点击回调
- * @param verticalPadding 上下内边距，默认 2.dp（与 py 分类栏一致）
+ * @param onExpand 展开按钮回调；传 null 时使用内置 AppTagGridDialog
  */
 @Composable
 fun ModernTagBar(
     items: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    showExpand: Boolean,
-    onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    onExpand: (() -> Unit)? = null,
+    pickerTitle: String = "选择分类",
     verticalPadding: Dp = 2.dp,
 ) {
     if (items.isEmpty()) return
-    Row(
-        modifier = modifier
+    var showPicker by remember { mutableStateOf(false) }
+    // 空文案统一显示为「全部」，避免胶囊与网格弹窗出现空白项
+    val displayItems = items.map { it.ifBlank { "全部" } }
+
+    SubcomposeLayout(
+        modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, top = verticalPadding, end = 4.dp, bottom = verticalPadding),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LazyRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            itemsIndexed(items, key = { index, title -> "${index}_$title" }) { index, title ->
-                val selected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .clickable { onSelect(index) }
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
+            .padding(start = 8.dp, top = verticalPadding, end = 4.dp, bottom = verticalPadding)
+    ) { constraints ->
+        val spacingPx = 6.dp.roundToPx()
+        // 第一遍：按无宽度限制测量所有胶囊的固有宽度，判断是否真的溢出屏幕
+        val measuredWidths = subcompose("measure_chips") {
+            displayItems.forEach { title -> TagChip(title, false) {} }
+        }.map { it.measure(Constraints()).width }
+        val contentWidth = measuredWidths.sum() + spacingPx * (displayItems.size - 1).coerceAtLeast(0)
+        val availableWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            constraints.minWidth
+        }
+        val overflow = contentWidth > availableWidth
+        val layoutConstraints = if (constraints.hasBoundedWidth) {
+            constraints
+        } else {
+            Constraints(
+                minWidth = availableWidth,
+                maxWidth = availableWidth,
+                minHeight = constraints.minHeight,
+                maxHeight = constraints.maxHeight,
+            )
+        }
+
+        // 第二遍：按是否溢出组合最终 UI
+        val placeables = subcompose("content") {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = title,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            pageSecondaryTextColor()
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    displayItems.forEachIndexed { index, title ->
+                        TagChip(title, index == selectedIndex) { onSelect(index) }
+                    }
+                }
+                if (overflow) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                if (onExpand != null) onExpand.invoke() else showPicker = true
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_drop_down),
+                            contentDescription = stringResource(R.string.expand),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                 }
             }
+        }.map { it.measure(layoutConstraints) }
+
+        layout(availableWidth, placeables.maxOfOrNull { it.height } ?: 0) {
+            placeables.forEach { it.place(0, 0) }
         }
-        if (showExpand) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onExpand),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_drop_down),
-                    contentDescription = stringResource(R.string.expand),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-        }
+    }
+
+    if (showPicker) {
+        AppTagGridDialog(
+            title = pickerTitle,
+            options = displayItems,
+            selectedIndex = selectedIndex,
+            onSelect = { index ->
+                showPicker = false
+                onSelect(index)
+            },
+            onDismissRequest = { showPicker = false },
+        )
+    }
+}
+
+/** 与 py 首页原 CategoryChip 完全一致的胶囊外观 */
+@Composable
+private fun TagChip(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = title.ifBlank { "全部" },
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else pageSecondaryTextColor(),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

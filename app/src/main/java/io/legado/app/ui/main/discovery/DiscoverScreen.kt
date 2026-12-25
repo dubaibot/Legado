@@ -122,7 +122,6 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameUrl
 import io.legado.app.lib.theme.eInkGrayscale
-import io.legado.app.ui.main.discovery.explore.DISCOVER_TAG_EXPAND_THRESHOLD
 import io.legado.app.ui.main.discovery.explore.DiscoverExploreKindsController
 import io.legado.app.ui.main.discovery.explore.ExploreSettingsDialog
 import io.legado.app.ui.main.discovery.explore.buildDiscoverGroupSpecs
@@ -721,7 +720,6 @@ private fun BookContent(
                 selectedIndex = groups.indexOf(currentGroupValue),
                 onSelect = { index -> selectGroup(groups.getOrNull(index)) },
                 onExpand = { showGroupPicker = true },
-                showExpand = groups.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
                 verticalPadding = 2.dp,
             )
         }
@@ -734,7 +732,6 @@ private fun BookContent(
                 }
             },
             onExpand = { showTagPicker = true },
-            showExpand = tagItems.size >= DISCOVER_TAG_EXPAND_THRESHOLD,
             verticalPadding = 2.dp,
         )
         PullToRefreshBox(
@@ -1005,7 +1002,13 @@ private fun RssContent(
     }
     Column(Modifier.fillMaxSize()) {
         if (viewModel.categories.size > 1) {
-            CategoryBar(viewModel.categories, viewModel.selectedCategory) { viewModel.selectCategory(it) }
+            ModernTagBar(
+                items = viewModel.categories.map { it.first },
+                selectedIndex = viewModel.categories.indexOfFirst { it == viewModel.selectedCategory },
+                onSelect = { index ->
+                    viewModel.categories.getOrNull(index)?.let { viewModel.selectCategory(it) }
+                },
+            )
         }
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
@@ -1213,26 +1216,31 @@ private fun HomeContent(
         else viewModel.loadCategory(viewModel.selectedSourceId, viewModel.selectedCategoryId, viewModel.currentPage)
     }
     Column(Modifier.fillMaxSize()) {
-        if (categories.isNotEmpty()) CategoryBar(categories, selected) { viewModel.selectCategory(it?.second.orEmpty()) }
+        if (categories.isNotEmpty()) {
+            ModernTagBar(
+                items = categories.map { it.first },
+                selectedIndex = categories.indexOfFirst { it == selected },
+                onSelect = { index ->
+                    categories.getOrNull(index)?.let { viewModel.selectCategory(it.second) }
+                },
+            )
+        }
         // 分类下辖细分类（py 插件 homeContent 返回的 filters），与首页 PyHomepageScreen 一致。
         // 选中「推荐」时不显示；切换到具体一级分类后，在下一栏展示对应筛选项。
         homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
             if (filter.values.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    filter.values.forEach { value ->
-                        CategoryChip(
-                            name = value.name,
-                            selected = viewModel.selectedFilters[filter.key] == value.value,
-                            onClick = { viewModel.selectFilter(filter.key, value.value) },
-                        )
-                    }
-                }
+                val selectedValue = viewModel.selectedFilters[filter.key]
+                ModernTagBar(
+                    items = filter.values.map { it.name },
+                    selectedIndex = if (selectedValue == null) -1
+                    else filter.values.indexOfFirst { it.value == selectedValue },
+                    onSelect = { index ->
+                        filter.values.getOrNull(index)?.let {
+                            viewModel.selectFilter(filter.key, it.value)
+                        }
+                    },
+                    pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
+                )
             }
         }
         PullToRefreshBox(
@@ -1330,60 +1338,6 @@ private fun HomeContent(
             }
         }
         }
-    }
-}
-
-@Composable
-private fun CategoryBar(
-    categories: List<Pair<String, String>>,
-    selected: Pair<String, String>?,
-    onSelected: (Pair<String, String>?) -> Unit,
-) {
-    var showPicker by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            categories.forEach { category ->
-                CategoryChip(category.first, category == selected) { onSelected(category) }
-            }
-        }
-        IconButton(onClick = { showPicker = true }, modifier = Modifier.size(32.dp)) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_drop_down),
-                contentDescription = "选择分类",
-                tint = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-    }
-    if (showPicker) {
-        AppTagGridDialog(
-            title = "选择分类",
-            options = categories.map { it.first },
-            selectedIndex = categories.indexOfFirst { it == selected },
-            onSelect = { index ->
-                showPicker = false
-                categories.getOrNull(index)?.let { onSelected(it) }
-            },
-            onDismissRequest = { showPicker = false },
-        )
-    }
-}
-
-@Composable
-private fun CategoryChip(name: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        Text(name.ifBlank { "全部" }, style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else pageSecondaryTextColor())
     }
 }
 
