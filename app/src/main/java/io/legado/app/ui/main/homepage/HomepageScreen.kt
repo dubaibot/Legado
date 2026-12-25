@@ -152,6 +152,7 @@ import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.search.SearchHotViewModel
 import io.legado.app.ui.book.search.HotSourcesDialog
 import io.legado.app.ui.book.search.SearchPill
+import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.readRecord.ReadRecordActivity
 import io.legado.app.ui.rss.read.ReadRssActivity
 import io.legado.app.ui.main.homepage.modules.RankingModule
@@ -531,6 +532,20 @@ private fun HomepageHomeContent(
                             onClick = {
                                 showMoreMenu = false
                                 showHotSettingsDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("阅读记录") },
+                            onClick = {
+                                showMoreMenu = false
+                                onOpenReadRecord()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("添加本地") },
+                            onClick = {
+                                showMoreMenu = false
+                                context.startActivity<ImportBookActivity>()
                             },
                         )
                         DropdownMenuItem(

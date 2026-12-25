@@ -384,7 +384,7 @@ fun DiscoverScreen(
                             })
                         }
                         if (selected?.type == DiscoverSourceType.BOOK || selected?.type == DiscoverSourceType.RSS) {
-                            DropdownMenuItem(text = { Text("编辑当前源") }, onClick = {
+                            DropdownMenuItem(text = { Text("编辑源") }, onClick = {
                                 showSettingsMenu = false
                                 selected?.let(onEditRequested)
                             })

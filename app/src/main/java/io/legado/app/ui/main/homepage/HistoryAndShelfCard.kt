@@ -57,7 +57,7 @@ fun HistoryAndShelfCard(
                 fontWeight = FontWeight.Bold,
             )
             if (onShelfClick != null) {
-                HomepageLinkAction(text = "全部", onClick = onShelfClick)
+                HomepageLinkAction(text = "书架", onClick = onShelfClick)
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
