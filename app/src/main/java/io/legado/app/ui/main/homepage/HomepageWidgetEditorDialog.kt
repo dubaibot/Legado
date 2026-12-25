@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -81,7 +82,7 @@ fun HomepageWidgetEditorDialog(
     val meta = remember(widget.id) { initialFiles.meta }
     var previewFiles by remember(widget.id) { mutableStateOf(initialFiles) }
     var previewRevision by remember(widget.id) { mutableStateOf(0) }
-    var previewEnabled by remember { mutableStateOf(true) }
+    var previewEnabled by remember { mutableStateOf(false) }
     var previewError by remember { mutableStateOf<String?>(null) }
     var editorTab by remember { mutableStateOf(0) }
     var showMore by remember { mutableStateOf(false) }
@@ -153,14 +154,17 @@ fun HomepageWidgetEditorDialog(
         previewRevision++
     }
 
-    // 文本编辑停止 900ms 后自动保存并应用，无需手动点保存
-    LaunchedEffect(draft) {
-        delay(900)
-        if (draft == lastSaved || saving) return@LaunchedEffect
-        persist(draft).onSuccess {
-            notify("已自动保存", toast = false)
-        }.onFailure {
-            notify(it.message ?: "自动保存失败")
+    fun saveDraft() {
+        if (draft == lastSaved) {
+            notify("没有需要保存的修改", toast = false)
+            return
+        }
+        scope.launch {
+            persist(draft).onSuccess {
+                notify("已保存并应用")
+            }.onFailure {
+                notify(it.message ?: "保存失败")
+            }
         }
     }
 
@@ -257,6 +261,9 @@ fun HomepageWidgetEditorDialog(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    IconButton(onClick = { saveDraft() }, enabled = !saving) {
+                        Icon(Icons.Default.Save, contentDescription = "保存")
+                    }
                     IconButton(onClick = { previewEnabled = !previewEnabled }) {
                         Icon(
                             if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -577,7 +584,7 @@ private fun WidgetCodeEditor(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = if (saving) "自动保存中…" else "输入后自动保存并应用",
+                text = if (saving) "保存中…" else "点顶栏保存图标应用",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
