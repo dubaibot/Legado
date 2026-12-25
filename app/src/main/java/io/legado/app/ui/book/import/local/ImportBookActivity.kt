@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
+import android.view.ViewGroup
 import android.view.MenuItem
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -208,8 +209,11 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             }
         }
         layout.addView(TextView(this).apply {
-            text = if (draft.media.isEmpty()) "小说 · ${book.originName}"
-            else "仅导入当前目录匹配媒体，每个文件为一章，按文件名自然排序。混合目录请选择类型。"
+            text = when {
+                draft.media.isEmpty() -> "小说 · ${book.originName}"
+                draft.nested -> "按 A/B 两层目录导入：子文件夹 B 为章节，B 内图片为该章内容，按名称自然排序。"
+                else -> "仅导入当前目录匹配媒体，每个文件为一章，按文件名自然排序。混合目录请选择类型。"
+            }
         })
         input("名称", book.name) { book.name = it.trim() }
         input("作者", book.author) { book.author = it.trim() }
@@ -254,7 +258,89 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             .create()
         dialog.setOnCancelListener { viewModel.drafts.clear() }
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            fun coverInvalid(cover: String?): Boolean =
+                !cover.isNullOrBlank() && cover.toUri().scheme !in listOf("http", "https", "content", "file") && !cover.startsWith('/')
+
+            fun validateCurrent(): Boolean {
+                if (book.name.isBlank()) {
+                    toastOnUi("名称不能为空")
+                    return false
+                }
+                if (typeSelect != null) draft.kind = kinds[typeSelect.selectedItemPosition]
+                if (coverInvalid(book.customCoverUrl)) {
+                    toastOnUi("封面请使用 HTTP/HTTPS 链接或选择本地图片")
+                    return false
+                }
+                return true
+            }
+
+            val allButton = Button(this@ImportBookActivity).apply {
+                text = "全部导入（共 ${viewModel.drafts.size} 项）"
+                isAllCaps = false
+            }
+            val positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val negativeButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            val neutralButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            val buttonParent = positiveButton.parent as? ViewGroup
+            if (buttonParent is LinearLayout) {
+                buttonParent.addView(
+                    allButton,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            } else if (buttonParent != null) {
+                val lp = positiveButton.layoutParams
+                buttonParent.addView(allButton, ViewGroup.LayoutParams(lp.width, lp.height))
+            } else {
+                layout.addView(allButton)
+            }
+
+            fun setButtonsEnabled(enabled: Boolean) {
+                positiveButton.isEnabled = enabled
+                negativeButton.isEnabled = enabled
+                neutralButton.isEnabled = enabled
+                allButton.isEnabled = enabled
+                dialog.setCancelable(enabled)
+            }
+
+            fun startImportAll() {
+                setButtonsEnabled(false)
+                viewModel.confirmImport(onSuccess = {
+                    dialog.dismiss()
+                    adapter.selected.clear()
+                    upPath()
+                }, onError = {
+                    setButtonsEnabled(true)
+                })
+            }
+
+            fun validateAllOrJump(): Boolean {
+                if (!validateCurrent()) return false
+                for (i in viewModel.drafts.indices) {
+                    val target = viewModel.drafts[i].book
+                    val error = when {
+                        target.name.isBlank() -> "第 ${i + 1} 项名称不能为空，请修正"
+                        coverInvalid(target.customCoverUrl) -> "第 ${i + 1} 项封面格式不正确，请修正"
+                        else -> null
+                    }
+                    if (error != null) {
+                        toastOnUi(error)
+                        if (i != index) {
+                            dialog.dismiss()
+                            showConfirmation(i)
+                        }
+                        return false
+                    }
+                }
+                return true
+            }
+
+            allButton.setOnClickListener {
+                if (validateAllOrJump()) startImportAll()
+            }
+            neutralButton.setOnClickListener {
                 if (typeSelect != null) draft.kind = kinds[typeSelect.selectedItemPosition]
                 if (index > 0) {
                     dialog.dismiss()
@@ -264,35 +350,13 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                     dialog.dismiss()
                 }
             }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (book.name.isBlank()) {
-                    toastOnUi("名称不能为空")
-                    return@setOnClickListener
-                }
-                if (typeSelect != null) draft.kind = kinds[typeSelect.selectedItemPosition]
-                val cover = book.customCoverUrl
-                if (!cover.isNullOrBlank() && cover.toUri().scheme !in listOf("http", "https", "content", "file") && !cover.startsWith('/')) {
-                    toastOnUi("封面请使用 HTTP/HTTPS 链接或选择本地图片")
-                    return@setOnClickListener
-                }
+            positiveButton.setOnClickListener {
+                if (!validateCurrent()) return@setOnClickListener
                 if (index < viewModel.drafts.lastIndex) {
                     dialog.dismiss()
                     showConfirmation(index + 1)
-                } else {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
-                    dialog.setCancelable(false)
-                    viewModel.confirmImport(onSuccess = {
-                        dialog.dismiss()
-                        adapter.selected.clear()
-                        upPath()
-                    }, onError = {
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = true
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true
-                        dialog.setCancelable(true)
-                    })
+                } else if (validateAllOrJump()) {
+                    startImportAll()
                 }
             }
         }

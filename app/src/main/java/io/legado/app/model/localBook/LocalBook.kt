@@ -183,7 +183,8 @@ object LocalBook {
             when {
                 LocalMediaDirectory.isDirectory(book) -> {
                     if (book.type and BookType.image != 0) {
-                        "<img src=\"${chapter.url}\">"
+                        LocalMediaDirectory.contentSrc(book, chapter)
+                            .joinToString("\n") { "<img src=\"$it\">" }
                     } else chapter.url
                 }
                 book.isEpub -> {

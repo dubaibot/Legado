@@ -44,13 +44,15 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         val mediaUris: List<String>,
         val mediaNames: List<String>,
         val archiveEntry: Boolean,
-        val kind: LocalMediaNames.Kind?
+        val kind: LocalMediaNames.Kind?,
+        val nested: Boolean = false
     )
 
     data class Draft(
         val book: Book,
         val media: List<FileDoc> = emptyList(),
-        val archiveEntry: Boolean = false
+        val archiveEntry: Boolean = false,
+        val nested: Boolean = false
     ) {
         var kind: LocalMediaNames.Kind? = media.firstOrNull()?.let { LocalMediaNames.kind(it.name) }
     }
@@ -71,12 +73,26 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                 if (appDb.bookDao.has(file.toString())) return@forEach
                 when {
                     file.isDir -> {
-                        val media = LocalMediaDirectory.files(file)
-                        require(media.isNotEmpty()) { "${file.name}：当前目录没有支持的图片或视频" }
-                        val book = Book(bookUrl = file.toString(), name = file.name,
-                            originName = file.name, type = BookType.local or BookType.image)
-                        LocalMediaDirectory.mark(book)
-                        result.add(Draft(book, media))
+                        val discovery = LocalMediaDirectory.discover(file)
+                        if (discovery.nested) {
+                            val media = discovery.directories
+                            require(media.isNotEmpty()) { "${file.name}：当前目录没有支持的图片或视频" }
+                            val book = Book(bookUrl = file.toString(), name = file.name,
+                                originName = file.name, type = BookType.local or BookType.image)
+                            LocalMediaDirectory.mark(book, nested = true)
+                            result.add(
+                                Draft(book, media, nested = true).also {
+                                    it.kind = LocalMediaNames.Kind.IMAGE
+                                }
+                            )
+                        } else {
+                            val media = discovery.media
+                            require(media.isNotEmpty()) { "${file.name}：当前目录没有支持的图片或视频" }
+                            val book = Book(bookUrl = file.toString(), name = file.name,
+                                originName = file.name, type = BookType.local or BookType.image)
+                            LocalMediaDirectory.mark(book)
+                            result.add(Draft(book, media))
+                        }
                     }
                     ArchiveUtils.isArchive(file.name) -> {
                         val entries = ArchiveUtils.deCompress(file) { it.matches(bookFileRegex) }
@@ -123,7 +139,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                     book.durChapterTitle = toc.first().title
                     book.latestChapterTitle = toc.last().title
                     if (kind == LocalMediaNames.Kind.IMAGE && book.customCoverUrl.isNullOrBlank()) {
-                        book.coverUrl = matching.first().uri.toString()
+                        book.coverUrl = LocalMediaDirectory.cover(book) ?: matching.first().uri.toString()
                     }
                     chapters.addAll(toc)
                 }
@@ -205,7 +221,14 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
 
     fun saveDraftState(outState: android.os.Bundle) {
         val states = drafts.map { draft ->
-            DraftState(draft.book, draft.media.map { it.uri.toString() }, draft.media.map { it.name }, draft.archiveEntry, draft.kind)
+            DraftState(
+                draft.book,
+                draft.media.map { it.uri.toString() },
+                draft.media.map { it.name },
+                draft.archiveEntry,
+                draft.kind,
+                draft.nested
+            )
         }
         outState.putString("localImportDrafts", io.legado.app.utils.GSON.toJson(states))
         outState.putInt("localImportDraftIndex", draftIndex)
@@ -219,7 +242,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
             Draft(state.book, state.mediaUris.mapIndexed { index, uri ->
                 val doc = FileDoc.fromUri(android.net.Uri.parse(uri), false)
                 doc.copy(name = state.mediaNames.getOrElse(index) { doc.name })
-            }, state.archiveEntry).also { it.kind = state.kind }
+            }, state.archiveEntry, state.nested).also { it.kind = state.kind }
         })
         draftIndex = state.getInt("localImportDraftIndex").coerceIn(0, (drafts.size - 1).coerceAtLeast(0))
     }
