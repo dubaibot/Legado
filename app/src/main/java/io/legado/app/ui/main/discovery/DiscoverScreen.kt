@@ -1138,7 +1138,7 @@ private fun RssContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (!article.image.isNullOrBlank()) {
-                                        SourceVideoImage(article.image.orEmpty(), article.title, article.origin)
+                                        SourceVideoImage(article.image.orEmpty(), article.title, article.origin.ifBlank { sourceScope })
                                     } else {
                                         Text(
                                             article.title.take(2),
@@ -1178,7 +1178,7 @@ private fun RssContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (!article.image.isNullOrBlank()) {
-                                        SourceVideoImage(article.image.orEmpty(), article.title, article.origin)
+                                        SourceVideoImage(article.image.orEmpty(), article.title, article.origin.ifBlank { sourceScope })
                                     } else {
                                         Text(
                                             article.title.take(2),
@@ -1206,7 +1206,7 @@ private fun RssContent(
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             ) {
                                 if (!article.image.isNullOrBlank()) {
-                                    SourceVideoImage(article.image.orEmpty(), article.title, article.origin)
+                                    SourceVideoImage(article.image.orEmpty(), article.title, article.origin.ifBlank { sourceScope })
                                 } else {
                                     Text(
                                         article.title.take(2),
@@ -1516,6 +1516,7 @@ private fun SourceVideoImage(url: String, title: String, sourceOrigin: String? =
         modifier = Modifier.fillMaxSize(),
         model = url,
         contentDescription = title,
+        placeholderRes = R.drawable.image_rss_article,
         sourceOrigin = sourceOrigin,
         contentScale = ContentScale.Crop,
     )
@@ -1565,6 +1566,10 @@ private fun RssStartHtmlContent(
                         val bridge = WebJsExtensions(source, activity, this)
                         val webCookieManager = CookieManager.getInstance()
                         var jsInjected = false
+                        // 标记当前是否仍在展示 loadDataWithBaseURL 注入的 startHtml 主框架。
+                        // 这类主框架已经由 processStartHtml() 处理（含 startJs/style/弹窗兼容 CSS），
+                        // 不能再走 shouldInterceptRequest 的 OkHttp 重取，否则会被源站原始页覆盖成空白页。
+                        var isStartHtmlDataPage = pageUrl == null
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                 handleUrlLoading(request.url)
@@ -1587,7 +1592,11 @@ private fun RssStartHtmlContent(
                                     if (ruleResult.isTrue()) return true
                                 }
                                 return when (url.scheme?.lowercase()) {
-                                    "http", "https" -> false
+                                    "http", "https" -> {
+                                        // 真实页面跳转：之后的主框架才允许经 OkHttp 重取并注入 JS_URL
+                                        isStartHtmlDataPage = false
+                                        false
+                                    }
                                     "legado", "yuedu" -> {
                                         runCatching {
                                             viewContext.startActivity(
@@ -1628,7 +1637,22 @@ private fun RssStartHtmlContent(
                                 view: WebView, request: WebResourceRequest
                             ): WebResourceResponse? {
                                 val url = request.url.toString()
-                                if (!jsInjected && url == nameUrl) {
+                                if (request.isForMainFrame) {
+                                    if (isStartHtmlDataPage) {
+                                        // loadDataWithBaseURL 的主框架已带处理好的 startHtml，直接放行
+                                        return super.shouldInterceptRequest(view, request)
+                                    }
+                                    if (!source.preloadJs.isNullOrBlank()) {
+                                        jsInjected = false
+                                        if (url.startsWith("data:text/html;") || request.method == "POST") {
+                                            return super.shouldInterceptRequest(view, request)
+                                        }
+                                        return runBlocking(IO) {
+                                            getModifiedContentWithJs(url, request, webCookieManager)
+                                                ?: super.shouldInterceptRequest(view, request)
+                                        }
+                                    }
+                                } else if (!jsInjected && url == nameUrl) {
                                     jsInjected = true
                                     return WebResourceResponse(
                                         "text/javascript",
@@ -1637,16 +1661,6 @@ private fun RssStartHtmlContent(
                                             "(() => {$JS_INJECTION\n${source.preloadJs.orEmpty()}\n})();".toByteArray()
                                         )
                                     )
-                                }
-                                if (request.isForMainFrame && !source.preloadJs.isNullOrBlank()) {
-                                    jsInjected = false
-                                    if (url.startsWith("data:text/html;") || request.method == "POST") {
-                                        return super.shouldInterceptRequest(view, request)
-                                    }
-                                    return runBlocking(IO) {
-                                        getModifiedContentWithJs(url, request, webCookieManager)
-                                            ?: super.shouldInterceptRequest(view, request)
-                                    }
                                 }
                                 val blacklist = source.contentBlacklist?.splitNotBlank(",")
                                 if (!blacklist.isNullOrEmpty()) {
@@ -1684,13 +1698,20 @@ private fun RssStartHtmlContent(
                             ): WebResourceResponse? {
                                 try {
                                     val cookie = cookieManager.getCookie(url)
+                                    // 补齐源 header（含 UA / Referer / 动态 JS 头）：
+                                    // 之前只转发 WebView 的 requestHeaders，startHtml 页面内跳转会丢失源自定义头
+                                    val mergedHeaders = LinkedHashMap<String, String>()
+                                    headers.forEach { (key, value) ->
+                                        if (!key.equals("Cookie", ignoreCase = true)) mergedHeaders[key] = value
+                                    }
+                                    request.requestHeaders?.forEach { (key, value) ->
+                                        if (!key.equals("Cookie", ignoreCase = true)) mergedHeaders[key] = value
+                                    }
                                     val res = okHttpClient.newCallResponse {
                                         url(url)
                                         method(request.method, null)
                                         if (!cookie.isNullOrEmpty()) addHeader("Cookie", cookie)
-                                        request.requestHeaders?.forEach { (key, value) ->
-                                            addHeader(key, value)
-                                        }
+                                        mergedHeaders.forEach { (key, value) -> addHeader(key, value) }
                                     }
                                     res.headers("Set-Cookie").forEach { setCookie ->
                                         cookieManager.setCookie(url, setCookie)
