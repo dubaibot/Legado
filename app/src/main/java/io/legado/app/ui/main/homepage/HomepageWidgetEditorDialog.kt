@@ -261,14 +261,14 @@ fun HomepageWidgetEditorDialog(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(onClick = { saveDraft() }, enabled = !saving) {
-                        Icon(Icons.Default.Save, contentDescription = "保存")
-                    }
                     IconButton(onClick = { previewEnabled = !previewEnabled }) {
                         Icon(
                             if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                             contentDescription = "预览",
                         )
+                    }
+                    IconButton(onClick = { saveDraft() }, enabled = !saving) {
+                        Icon(Icons.Default.Save, contentDescription = "保存")
                     }
                     Box {
                         IconButton(onClick = { showMore = true }) {
