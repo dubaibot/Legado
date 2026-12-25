@@ -16,6 +16,24 @@ object HomepageWidgetImportExport {
     private const val MAX_CONTENT_BYTES = 2 * 1024 * 1024
     private val gson = Gson()
 
+    private val reservedPatterns = listOf(
+        Regex("""window\.__HP\s*="""),
+        Regex("""window\.__HP_update\s*="""),
+        Regex("""window\.__HP_apply\s*="""),
+        Regex("""window\.__HP_REPORT_ERROR__\s*="""),
+        Regex("""window\.__HP_BOOT__\s*="""),
+        Regex("""window\.Android\s*="""),
+        Regex("""id\s*=\s*["']hp-root["']"""),
+        Regex("""id\s*=\s*["']hp-user-css["']"""),
+    )
+
+    /** 拒绝覆盖运行时保留标识的模板，避免导入后静默破坏沙箱 */
+    fun validateReservedMarkers(files: HomepageWidgetFiles): String? {
+        val code = files.html + "\n" + files.css + "\n" + files.js
+        return reservedPatterns.firstOrNull { it.containsMatchIn(code) }
+            ?.let { "模板代码占用运行时保留标识：${it.pattern}" }
+    }
+
     fun readUriBytes(context: Context, uri: Uri): Result<ByteArray> = runCatching {
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
             val out = ByteArrayOutputStream()
@@ -46,10 +64,11 @@ object HomepageWidgetImportExport {
         val css = doc.select("style").joinToString("\n") { it.data() }
         val html = doc.body()?.html().orEmpty()
         val scripts = doc.select("script:not([src])")
-        val js = scripts.lastOrNull()?.data().orEmpty()
+        val js = scripts.joinToString("\n") { it.data() }
         HomepageWidgetFiles(html = html, css = css, js = js)
             .also { files ->
                 HomepageWidgetStore.validateFiles(files)?.let { error(it) }
+                validateReservedMarkers(files)?.let { error(it) }
             }
     }
 
@@ -91,6 +110,7 @@ object HomepageWidgetImportExport {
         }?.copy(id = widgetId) ?: HomepageWidgetMeta(id = widgetId)
         HomepageWidgetFiles(html, css, js, meta).also {
             HomepageWidgetStore.validateFiles(it)?.let { message -> error(message) }
+            validateReservedMarkers(it)?.let { message -> error(message) }
         }
     }
 

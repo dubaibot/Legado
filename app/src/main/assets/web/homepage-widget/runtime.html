@@ -14,6 +14,7 @@
   var bridge = window.Android || null;
   var context = boot.context || {};
   var listeners = { data: [], theme: [], error: [] };
+  var backHandler = null;
   var lastHeight = 0;
   var heightTimer = 0;
   var resizeObserver = null;
@@ -35,7 +36,9 @@
     var stack = error && error.stack ? String(error.stack) : "";
     var info = { message: message, stack: stack };
     emit("error", info);
-    try { if (bridge && bridge.log) bridge.log("error", message); } catch (e) {}
+    var loc = stack ? (stack.split("\n")[1] || "").trim() : "";
+    var logText = loc ? (message + " | " + loc) : message;
+    try { if (bridge && bridge.log) bridge.log("error", logText); } catch (e) {}
   }
   window.__HP_REPORT_ERROR__ = reportError;
 
@@ -93,9 +96,28 @@
     openHistory: function () { return callBridge("openHistory", []); },
     refresh: function () { return callBridge("refresh", []); },
     toast: function (message) { return callBridge("toast", [String(message || "")]); },
-    openLink: function (url) { return callBridge("openLink", [String(url || "")]); }
+    openLink: function (url) { return callBridge("openLink", [String(url || "")]); },
+    setBackInterceptor: function (enabled) {
+      return callBridge("setBackInterceptor", [enabled === true]);
+    },
+    onBack: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      backHandler = fn;
+      return function () { if (backHandler === fn) backHandler = null; };
+    }
   };
   window.__HP = api;
+
+  window.__HP_dispatchBack = function () {
+    if (typeof backHandler !== "function") return false;
+    try {
+      backHandler();
+      return true;
+    } catch (e) {
+      reportError(e);
+      return false;
+    }
+  };
 
   window.__HP_update = function (next) {
     if (!next || typeof next !== "object") return;
@@ -111,6 +133,35 @@
     var root = document.getElementById("hp-root");
     if (root) root.innerHTML = html || "";
     scheduleMeasure();
+  };
+
+  // 预览热更新：只替换模板 DOM / CSS / JS，不销毁 WebView、不重复注册原生监听
+  var codeExecution = 0;
+  window.__HP_reload = function (payload) {
+    if (!payload || typeof payload !== "object") return false;
+    var styleEl = document.getElementById("hp-user-css");
+    var root = document.getElementById("hp-root");
+    if (styleEl) styleEl.textContent = payload.css || "";
+    if (root) root.innerHTML = payload.html || "";
+    // 清空模板注册的监听器与返回键拦截，避免每次热更新累积；模板重新执行时会重新订阅
+    listeners.data = [];
+    listeners.theme = [];
+    listeners.error = [];
+    backHandler = null;
+    callBridge("setBackInterceptor", [false]);
+    if (payload.js) {
+      var seq = ++codeExecution;
+      try {
+        var scriptEl = document.createElement("script");
+        scriptEl.textContent = payload.js;
+        document.head.appendChild(scriptEl);
+      } catch (e) {
+        reportError(e);
+      }
+      if (seq !== codeExecution) return false;
+    }
+    scheduleMeasure();
+    return true;
   };
 
   window.onerror = function (message, source, line, column, error) {
@@ -134,12 +185,7 @@
 
   function initRuntime() {
     try {
-      window.__HP_apply(boot.css || "", boot.html || "");
-      if (boot.js) {
-        var scriptEl = document.createElement("script");
-        scriptEl.textContent = boot.js;
-        document.head.appendChild(scriptEl);
-      }
+      window.__HP_reload(boot);
     } catch (e) {
       reportError(e);
     }

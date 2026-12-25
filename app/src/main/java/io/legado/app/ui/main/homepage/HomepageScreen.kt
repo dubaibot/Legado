@@ -53,9 +53,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RssFeed
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -85,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
@@ -157,6 +156,7 @@ import io.legado.app.ui.main.homepage.modules.RankingModule
 import io.legado.app.ui.main.homepage.modules.WaterfallItem
 import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.ui.theme.pageCardElevatedContainerColor
+import io.legado.app.ui.theme.pageContentBackgroundColor
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.theme.pageTopBarBackground
@@ -172,13 +172,17 @@ import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.TimeUnit
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
+import io.legado.app.help.config.TopBarConfig
 import io.legado.app.help.http.okHttpClient
 import okhttp3.Request
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
@@ -267,6 +271,23 @@ fun HomepageScreen(
         )
     }
 
+    var activeBackWidgetId by remember { mutableStateOf<String?>(null) }
+    val backConsumers = remember { mutableMapOf<String, () -> Boolean>() }
+    LaunchedEffect(showSearchPage) {
+        if (showSearchPage) activeBackWidgetId = null
+    }
+    BackHandler(
+        enabled = activeBackWidgetId != null &&
+            !showSearchPage && !showManageSheet && !showBookSheet,
+    ) {
+        val id = activeBackWidgetId ?: return@BackHandler
+        val consumed = backConsumers[id]?.invoke() == true
+        activeBackWidgetId = null
+        if (!consumed) {
+            backConsumers.remove(id)
+        }
+    }
+
     if (showSearchPage) {
         HomepageSearchScreen(
             hotViewModel = hotViewModel,
@@ -308,6 +329,19 @@ fun HomepageScreen(
             onLocalImportRequested = onLocalImportRequested,
             localImportNotice = localImportNotice,
             onLocalImportNoticeConsumed = onLocalImportNoticeConsumed,
+            onWidgetBackInterceptorChange = { widgetId, enabled ->
+                if (enabled) {
+                    activeBackWidgetId = widgetId
+                } else if (activeBackWidgetId == widgetId) {
+                    activeBackWidgetId = null
+                }
+            },
+            onRegisterWidgetBackConsumer = { widgetId, consumer ->
+                backConsumers[widgetId] = consumer
+            },
+            onUnregisterWidgetBackConsumer = { widgetId ->
+                backConsumers.remove(widgetId)
+            },
         )
     }
 
@@ -396,6 +430,9 @@ private fun HomepageHomeContent(
     onLocalImportRequested: () -> Unit,
     localImportNotice: ImportedSourceNotice?,
     onLocalImportNoticeConsumed: () -> Unit,
+    onWidgetBackInterceptorChange: (String, Boolean) -> Unit,
+    onRegisterWidgetBackConsumer: (String, () -> Boolean) -> Unit,
+    onUnregisterWidgetBackConsumer: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -409,7 +446,7 @@ private fun HomepageHomeContent(
     var openQuickSourceEditor by remember { mutableStateOf(false) }
     var importedNotice by remember { mutableStateOf<ImportedSourceNotice?>(null) }
     var importedNoticeVersion by remember { mutableStateOf(0) }
-    var widgetRevision by remember { mutableStateOf(0) }
+    val widgetRevision = HomepageWidgetStore.revision
     LaunchedEffect(importedNoticeVersion) {
         if (importedNotice != null) {
             delay(3000)
@@ -455,6 +492,7 @@ private fun HomepageHomeContent(
             hotViewModel = hotViewModel,
             theme = widgetTheme,
             layout = widgetLayout,
+            resourceUrl = HomepageWidgetResourceRegistry::toProxyUrl,
         )
 
     val recommendColumns = 3
@@ -462,23 +500,30 @@ private fun HomepageHomeContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .background(MaterialTheme.colorScheme.background),
+            .background(pageContentBackgroundColor()),
     ) {
         // ---- 顶栏：源管理 + 搜索框 + 三点菜单 ----
         val topBarColors = pageTopBarColors()
+        val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
+        val actionIconSize = 24.dp
         Box(
-            modifier = Modifier.pageTopBarBackground(topBarColors),
+            modifier = Modifier
+                .pageTopBarBackground(topBarColors)
+                .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { context.startActivity<SourceManageActivity>() }) {
+                IconButton(
+                    onClick = { context.startActivity<SourceManageActivity>() },
+                    modifier = Modifier.size(actionContainerSize),
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_cfg_source),
                         contentDescription = "源管理",
                         tint = topBarColors.contentColor,
+                        modifier = Modifier.size(actionIconSize),
                     )
                 }
                 // 伪搜索框：点击进入独立搜索页
@@ -493,10 +538,10 @@ private fun HomepageHomeContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        painter = painterResource(R.drawable.ic_topbar_search),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = stringResource(R.string.search),
@@ -508,7 +553,7 @@ private fun HomepageHomeContent(
                 // 日间/夜间切换
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(actionContainerSize)
                         .clickable {
                             isNight = !AppConfig.isNightTheme
                             AppConfig.isNightTheme = isNight
@@ -520,22 +565,30 @@ private fun HomepageHomeContent(
                         painter = painterResource(if (isNight) R.drawable.ic_daytime else R.drawable.ic_moon),
                         contentDescription = if (isNight) "切换到日间" else "切换到夜间",
                         tint = topBarColors.contentColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(actionIconSize),
                     )
                 }
-                IconButton(onClick = { showImportDialog = true }) {
+                IconButton(
+                    onClick = { showImportDialog = true },
+                    modifier = Modifier.size(actionContainerSize),
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_import),
                         contentDescription = "导入",
                         tint = topBarColors.contentColor,
+                        modifier = Modifier.size(actionIconSize),
                     )
                 }
                 Box {
-                    IconButton(onClick = { showMoreMenu = true }) {
+                    IconButton(
+                        onClick = { showMoreMenu = true },
+                        modifier = Modifier.size(actionContainerSize),
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.MoreVert,
+                            painter = painterResource(R.drawable.ic_topbar_more),
                             contentDescription = "更多",
                             tint = topBarColors.contentColor,
+                            modifier = Modifier.size(actionIconSize),
                         )
                     }
                     DropdownMenu(
@@ -623,6 +676,15 @@ private fun HomepageHomeContent(
                     onRefresh = { scope.launch { hotViewModel.refresh(true) } },
                     onToast = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
                     onError = { AppLog.put("HomepageWidget[${widget.id}] $it") },
+                    onBackInterceptorChange = { enabled ->
+                        onWidgetBackInterceptorChange(widget.id, enabled)
+                    },
+                    onRegisterBackConsumer = { consumer ->
+                        onRegisterWidgetBackConsumer(widget.id, consumer)
+                    },
+                    onUnregisterBackConsumer = {
+                        onUnregisterWidgetBackConsumer(widget.id)
+                    },
                     modifier = Modifier.padding(vertical = 8.dp),
                 ) {
                     when (widget.id) {
@@ -1268,29 +1330,31 @@ fun HomepageImportDialog(
             loading = true
             message = null
             try {
-                val direct = if (text.startsWith("{") || text.startsWith("[")) {
-                    parseContent(text)
-                } else {
-                    emptyList()
-                }
-                val parsed = if (direct.isNotEmpty()) {
-                    direct
-                } else {
-                    val urls = URL_REGEX.findAll(text)
-                        .map { it.value.trimEnd(',', '，', ';', '；', '。', '.', ')', '）', ']', '】', '}', '》') }
-                        .filter { it.startsWith("http://") || it.startsWith("https://") }
-                        .distinct()
-                        .toList()
-                    if (urls.isEmpty()) {
+                val parsed = withTimeout(6000L) {
+                    val direct = if (text.startsWith("{") || text.startsWith("[")) {
                         parseContent(text)
                     } else {
-                        val contents = withContext(Dispatchers.IO) {
-                            urls.map { url ->
-                                runCatching { fetchText(url) }.getOrNull()
-                            }.filterNotNull()
+                        emptyList()
+                    }
+                    if (direct.isNotEmpty()) {
+                        direct
+                    } else {
+                        val urls = URL_REGEX.findAll(text)
+                            .map { it.value.trimEnd(',', '，', ';', '；', '。', '.', ')', '）', ']', '】', '}', '》') }
+                            .filter { it.startsWith("http://") || it.startsWith("https://") }
+                            .distinct()
+                            .toList()
+                        if (urls.isEmpty()) {
+                            parseContent(text)
+                        } else {
+                            val contents = withContext(Dispatchers.IO) {
+                                urls.map { url ->
+                                    runCatching { fetchText(url) }.getOrNull()
+                                }.filterNotNull()
+                            }
+                            if (contents.isEmpty()) error("链接内容获取失败")
+                            contents.flatMap { parseContent(it) }
                         }
-                        if (contents.isEmpty()) error("链接内容获取失败")
-                        contents.flatMap { parseContent(it) }
                     }
                 }
                 if (parsed.isEmpty()) {
@@ -1299,6 +1363,9 @@ fun HomepageImportDialog(
                     drafts = parsed
                     expandedGroupKey = null
                 }
+            } catch (e: TimeoutCancellationException) {
+                drafts = emptyList()
+                message = "解析失败"
             } catch (e: Exception) {
                 message = e.message ?: "解析失败"
             } finally {
@@ -1525,11 +1592,13 @@ private fun JsonObject.stringField(name: String): String {
 }
 
 private suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
-    okHttpClient.newCall(
-        Request.Builder().url(url).build(),
-    ).execute().use { resp ->
-        require(resp.isSuccessful) { "HTTP ${resp.code}" }
-        resp.body?.string().orEmpty()
-    }
+    okHttpClient.newBuilder()
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
+        .newCall(Request.Builder().url(url).build())
+        .execute().use { resp ->
+            require(resp.isSuccessful) { "HTTP ${resp.code}" }
+            resp.body?.string().orEmpty()
+        }
 }
 

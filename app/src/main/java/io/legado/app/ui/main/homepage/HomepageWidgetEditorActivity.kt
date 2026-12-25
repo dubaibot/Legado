@@ -80,6 +80,7 @@ class HomepageWidgetEditorActivity : BaseComposeActivity() {
                     hotViewModel = hotViewModel,
                     theme = widgetTheme,
                     layout = widgetLayout,
+                    resourceUrl = HomepageWidgetResourceRegistry::toProxyUrl,
                 )
             },
             onBack = ::finish,

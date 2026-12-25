@@ -46,13 +46,40 @@ class HomepageWidgetBridge(
     private val onToast: (String) -> Unit,
     private val onLink: (String) -> Unit,
     private val onLog: (String, String) -> Unit,
+    private val onBackInterceptorChange: (Boolean) -> Unit,
 ) {
     @Volatile
     private var destroyed = false
+    @Volatile
+    private var backInterceptor = false
     private var lastRefreshAt = 0L
 
     fun destroy() {
         destroyed = true
+        backInterceptor = false
+    }
+
+    fun isDestroyed(): Boolean = destroyed
+
+    fun consumeBack(): Boolean {
+        synchronized(this) {
+            if (destroyed || !backInterceptor) return false
+            backInterceptor = false
+        }
+        handler.post { if (!destroyed) onBackInterceptorChange(false) }
+        return true
+    }
+
+    @JavascriptInterface
+    fun setBackInterceptor(enabled: Boolean) {
+        if (destroyed) return
+        if (backInterceptor == enabled) return
+        backInterceptor = enabled
+        handler.post {
+            if (!destroyed && backInterceptor == enabled) {
+                onBackInterceptorChange(enabled)
+            }
+        }
     }
 
     @JavascriptInterface
@@ -82,7 +109,9 @@ class HomepageWidgetBridge(
                     origin = str("origin", 2048),
                     name = name,
                     author = str("author", 100),
-                    coverUrl = str("coverUrl", 2048).ifBlank { null },
+                    coverUrl = HomepageWidgetResourceRegistry.restore(
+                        str("coverUrl", 2048).ifBlank { null },
+                    ),
                 )
             }
         }.getOrNull() ?: return
@@ -152,6 +181,7 @@ fun CustomWidgetView(
     files: HomepageWidgetFiles,
     revision: Int,
     contextJson: String,
+    hotCodeJson: String? = null,
     fallbackOnError: Boolean = false,
     onOpenBook: (SearchBook) -> Unit,
     onOpenSource: (String, String) -> Unit,
@@ -161,6 +191,9 @@ fun CustomWidgetView(
     onToast: (String) -> Unit,
     onError: (String) -> Unit,
     onRenderFailed: () -> Unit = {},
+    onBackInterceptorChange: (Boolean) -> Unit = {},
+    onRegisterBackConsumer: (() -> Boolean) -> Unit = {},
+    onUnregisterBackConsumer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -172,6 +205,9 @@ fun CustomWidgetView(
     val currentToast by rememberUpdatedState(onToast)
     val currentOnError by rememberUpdatedState(onError)
     val currentRenderFailed by rememberUpdatedState(onRenderFailed)
+    val currentOnBackInterceptorChange by rememberUpdatedState(onBackInterceptorChange)
+    val currentOnRegisterBackConsumer by rememberUpdatedState(onRegisterBackConsumer)
+    val currentOnUnregisterBackConsumer by rememberUpdatedState(onUnregisterBackConsumer)
 
     var heightDp by remember(widgetId, revision) { mutableStateOf(0) }
     var pageReady by remember(widgetId, revision) { mutableStateOf(false) }
@@ -210,6 +246,9 @@ fun CustomWidgetView(
                     currentOnError(message)
                     if (fallbackOnError) currentRenderFailed()
                 }
+            },
+            onBackInterceptorChange = { enabled ->
+                currentOnBackInterceptorChange(enabled)
             },
         )
     }
@@ -250,6 +289,11 @@ fun CustomWidgetView(
                 @Deprecated("Deprecated in Java")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = true
 
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ) = HomepageWidgetResourceRegistry.intercept(context, request?.url)
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageReady = true
                 }
@@ -258,6 +302,8 @@ fun CustomWidgetView(
                     view: WebView?,
                     detail: RenderProcessGoneDetail?,
                 ): Boolean {
+                    currentOnBackInterceptorChange(false)
+                    currentOnUnregisterBackConsumer()
                     currentOnError("渲染进程已退出")
                     currentRenderFailed()
                     return true
@@ -278,12 +324,42 @@ fun CustomWidgetView(
 
     LaunchedEffect(contextJson, pageReady) {
         if (pageReady) {
-            webView.evaluateJavascript("window.__HP_update($contextJson);", null)
+            val escaped = HomepageWidgetHtmlBuilder.escapeScriptJson(contextJson)
+            webView.evaluateJavascript("window.__HP_update($escaped);", null)
         }
     }
 
-    DisposableEffect(widgetId, revision) {
+    LaunchedEffect(hotCodeJson, pageReady) {
+        if (pageReady && !hotCodeJson.isNullOrBlank()) {
+            val escaped = HomepageWidgetHtmlBuilder.escapeScriptJson(hotCodeJson)
+            webView.evaluateJavascript("window.__HP_reload($escaped);", null)
+        }
+    }
+
+    val consumeWidgetBack: () -> Boolean = remember(widgetId, revision) {
+        {
+            val consumed = bridge.consumeBack()
+            if (consumed) {
+                handler.post {
+                    if (!bridge.isDestroyed()) {
+                        runCatching {
+                            webView.evaluateJavascript(
+                                "window.__HP_dispatchBack && window.__HP_dispatchBack();",
+                                null,
+                            )
+                        }.onFailure { currentOnError(it.message ?: "返回键回调失败") }
+                    }
+                }
+            }
+            consumed
+        }
+    }
+
+    DisposableEffect(widgetId, revision, consumeWidgetBack) {
+        currentOnRegisterBackConsumer(consumeWidgetBack)
         onDispose {
+            currentOnUnregisterBackConsumer()
+            currentOnBackInterceptorChange(false)
             bridge.destroy()
             pageReady = false
             runCatching {

@@ -55,6 +55,9 @@ fun HomepageWidgetSlot(
     onRefresh: () -> Unit,
     onToast: (String) -> Unit,
     onError: (String) -> Unit,
+    onBackInterceptorChange: (Boolean) -> Unit = {},
+    onRegisterBackConsumer: (() -> Boolean) -> Unit = {},
+    onUnregisterBackConsumer: () -> Unit = {},
     modifier: Modifier = Modifier,
     nativeContent: @Composable () -> Unit,
 ) {
@@ -74,6 +77,9 @@ fun HomepageWidgetSlot(
             onToast = onToast,
             onError = onError,
             onRenderFailed = { renderFailed = true },
+            onBackInterceptorChange = onBackInterceptorChange,
+            onRegisterBackConsumer = onRegisterBackConsumer,
+            onUnregisterBackConsumer = onUnregisterBackConsumer,
             modifier = modifier,
         )
     } else {

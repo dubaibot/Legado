@@ -1520,12 +1520,8 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         composeTitle = VideoPlay.videoTitle ?: ""
         updateSourceDependentMenu()
 
-        binding.btnPlayerBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-        binding.btnPlayerMore.setOnClickListener { anchor ->
-            showMoreMenu(anchor)
-        }
+        playerView.backAction = { onBackPressedDispatcher.onBackPressed() }
+        playerView.moreAction = { anchor -> showMoreMenu(anchor) }
 
         binding.tabIntro.setOnClickListener { switchTab(0) }
         binding.tabRecommend.setOnClickListener { switchTab(1) }
@@ -2419,13 +2415,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         }
     }
 
-    /** 全屏时播放器覆盖按钮加方框线，非全屏恢复透明背景，确保全屏时返回/更多按钮在任意画面可见 */
-    private fun updateOverlayButtonBorder(fullScreen: Boolean) {
-        val bgRes = if (fullScreen) R.drawable.bg_player_overlay_border else android.R.color.transparent
-        binding.btnPlayerBack.setBackgroundResource(bgRes)
-        binding.btnPlayerMore.setBackgroundResource(bgRes)
-    }
-
     /**
      * 非全屏时为根布局顶部/底部应用系统栏（状态栏/导航栏）留白，
      * 使播放器与内容区落在系统栏下方，不覆盖顶部通知栏；全屏沉浸时清除留白。
@@ -2459,7 +2448,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         }
         toggleSystemBar(false)
         binding.root.requestApplyInsets()
-        updateOverlayButtonBorder(true)
         binding.tabBar.gone()
         binding.contentFrame.gone()
         supportActionBar?.hide()
@@ -2494,7 +2482,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         binding.viewPager.isUserInputEnabled = pagerInputBeforeFullscreen
         fragment?.onFullScreenChanged(false)
         toggleSystemBar(true)
-        updateOverlayButtonBorder(false)
         binding.tabBar.visible()
         binding.contentFrame.visible()
         supportActionBar?.show()

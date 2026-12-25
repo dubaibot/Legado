@@ -6,10 +6,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -24,13 +26,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.legado.app.constant.Theme
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.TopBarConfig
+import io.legado.app.lib.theme.transparentNavBar
 import io.legado.app.ui.theme.pageSecondaryTextColor
+import io.legado.app.ui.theme.pageTopBarColors
+import io.legado.app.ui.widget.resolveTopBarContentColor
+import kotlin.math.abs
 import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 
 /**
@@ -60,6 +72,7 @@ fun ModernTagBar(
     val selectedVisibleIndex = entries.indexOfFirst { it.first == selectedIndex }
     val displayItems = entries.map { it.second }
     val scrollState = rememberScrollState()
+    val palette = rememberTagChipPalette()
 
     SubcomposeLayout(
         modifier
@@ -69,7 +82,7 @@ fun ModernTagBar(
         val spacingPx = 6.dp.roundToPx()
         // 第一遍：按无宽度限制测量所有胶囊的固有宽度，判断是否真的溢出可用宽度
         val measuredChips = subcompose("measure_chips") {
-            displayItems.forEach { title -> TagChip(title, false) {} }
+            displayItems.forEach { title -> TagChip(title, false, palette) {} }
         }.map { it.measure(Constraints()) }
         val contentWidth = measuredChips.sumOf { it.width } +
             spacingPx * (displayItems.size - 1).coerceAtLeast(0)
@@ -80,6 +93,8 @@ fun ModernTagBar(
             constraints.minWidth
         }
         val overflow = contentWidth > availableWidth
+        val expandWidth = 42.dp
+        val expandGap = 8.dp
         val layoutConstraints = if (constraints.hasBoundedWidth) {
             constraints
         } else {
@@ -103,7 +118,10 @@ fun ModernTagBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     entries.forEachIndexed { visibleIndex, (originalIndex, title) ->
-                        TagChip(title, visibleIndex == selectedVisibleIndex) { onSelect(originalIndex) }
+                        TagChip(title, visibleIndex == selectedVisibleIndex, palette) { onSelect(originalIndex) }
+                    }
+                    if (overflow) {
+                        Spacer(Modifier.width(expandWidth + expandGap))
                     }
                 }
                 if (overflow) {
@@ -124,8 +142,6 @@ fun ModernTagBar(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable {
                                     if (onExpand != null) onExpand.invoke() else showPicker = true
                                 }
@@ -133,7 +149,7 @@ fun ModernTagBar(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "...",
+                                text = "…",
                                 color = pageSecondaryTextColor(),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
@@ -168,19 +184,117 @@ private fun String.isPseudoEllipsis(): Boolean {
     return trimmed.isNotEmpty() && trimmed.all { it == '.' || it == '…' || it == '。' || it == '·' || it == '•' }
 }
 
+private data class TagChipPalette(
+    val selectedBackground: Color,
+    val selectedContent: Color,
+    val unselectedBackground: Color,
+    val unselectedContent: Color,
+)
+
+@Composable
+private fun rememberTagChipPalette(): TagChipPalette {
+    val context = LocalContext.current
+    val topBarColors = pageTopBarColors()
+    val config = remember(topBarColors) {
+        TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
+    }
+    val pageBackground = MaterialTheme.colorScheme.background
+    val topBarSurface = compositeOver(topBarColors.containerColor, pageBackground)
+    val accent = MaterialTheme.colorScheme.primary
+    val barAlpha = if (context.transparentNavBar) 0 else config.tagBarAlpha
+    val preferredSelected = Color(
+        TopBarConfig.withOpacity(
+            config.tagSelectedColor ?: accent.toArgb(),
+            config.tagSelectedAlpha,
+        )
+    )
+    val selectedBackground = chooseVisibleColor(
+        preferred = preferredSelected,
+        fallback = accent,
+        alternate = topBarColors.contentColor,
+        surface = topBarSurface,
+    )
+    val preferredUnselected = Color(
+        TopBarConfig.withOpacity(
+            config.tagBarColor ?: MaterialTheme.colorScheme.surfaceVariant.toArgb(),
+            barAlpha,
+        )
+    )
+    val unselectedBackground = chooseVisibleColor(
+        preferred = preferredUnselected,
+        fallback = MaterialTheme.colorScheme.surfaceVariant,
+        alternate = topBarColors.contentColor.copy(alpha = 0.16f),
+        surface = topBarSurface,
+    )
+    return TagChipPalette(
+        selectedBackground = selectedBackground,
+        selectedContent = Color(
+            resolveTopBarContentColor(
+                context = context,
+                topBarTheme = Theme.Auto,
+                topBarBackground = selectedBackground.toArgb(),
+            )
+        ),
+        unselectedBackground = unselectedBackground,
+        unselectedContent = Color(
+            resolveTopBarContentColor(
+                context = context,
+                topBarTheme = Theme.Auto,
+                topBarBackground = unselectedBackground.toArgb(),
+            )
+        ),
+    )
+}
+
+private fun chooseVisibleColor(
+    preferred: Color,
+    fallback: Color,
+    alternate: Color,
+    surface: Color,
+): Color {
+    if (preferred.alpha > 0f && isVisiblyDistinct(compositeOver(preferred, surface), surface)) {
+        return preferred
+    }
+    if (isVisiblyDistinct(compositeOver(fallback, surface), surface)) {
+        return fallback
+    }
+    if (isVisiblyDistinct(compositeOver(alternate, surface), surface)) {
+        return alternate
+    }
+    return fallback
+}
+
+private fun compositeOver(foreground: Color, background: Color): Color {
+    val alpha = foreground.alpha.coerceIn(0f, 1f)
+    return Color(
+        red = foreground.red * alpha + background.red * (1f - alpha),
+        green = foreground.green * alpha + background.green * (1f - alpha),
+        blue = foreground.blue * alpha + background.blue * (1f - alpha),
+        alpha = 1f,
+    )
+}
+
+private fun isVisiblyDistinct(first: Color, second: Color): Boolean {
+    val distance = abs(first.red - second.red) +
+        abs(first.green - second.green) +
+        abs(first.blue - second.blue)
+    return distance > 0.18f || abs(first.luminance() - second.luminance()) > 0.12f
+}
+
 /** 与 py 首页原 CategoryChip 完全一致的胶囊外观 */
 @Composable
 private fun TagChip(
     title: String,
     selected: Boolean,
+    palette: TagChipPalette,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant
+                if (selected) palette.selectedBackground
+                else palette.unselectedBackground
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -188,8 +302,8 @@ private fun TagChip(
     ) {
         Text(
             text = title.ifBlank { "全部" },
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else pageSecondaryTextColor(),
+            color = if (selected) palette.selectedContent
+            else palette.unselectedContent,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

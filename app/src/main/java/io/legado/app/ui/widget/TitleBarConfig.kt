@@ -50,12 +50,23 @@ import java.io.File
 
 fun TitleBar.applyTopBarConfig() {
     if (skipTopBarConfig) return
-    if (AppConfig.isEInkMode) {
-        applyEInkTopBarConfig()
+    val config = TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
+    val appearance = TopBarConfig.resolveTopBarAppearance(
+        context = context,
+        config = config,
+        isNight = AppConfig.isNightTheme,
+        transparentNavBar = !opaque && context.transparentNavBar,
+        isEInkMode = AppConfig.isEInkMode,
+        opaque = opaque,
+        ignoreTopBarOpacity = ignoreTopBarOpacity,
+    )
+    if (appearance.isEInkMode) {
+        applyResolvedTopBarConfig(config, appearance)
         return
     }
-    if (!opaque && context.transparentNavBar) {
+    if (appearance.transparent) {
         setBackgroundColor(Color.TRANSPARENT)
+        elevation = 0f
         applyTopBarContentColor()
         applyTransparentTopBarChildConfig()
         return
@@ -67,101 +78,41 @@ fun TitleBar.applyTopBarConfig() {
         applyTopBarChildConfig()
         return
     }
-    val config = TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
-    applyTopBarConfig(config)
+    applyResolvedTopBarConfig(config, appearance)
 }
 
-/**
- * 默认顶部背景图：在顶栏自身背景之上叠加壁纸图层。
- *
- * 与 [applyTopBarConfig] 的区别：本函数**不改写顶栏底色**（保留各页面原有的
- * primaryColor / 透明 / 墨水屏落地），只在其上叠一层壁纸——对应「仅顶部栏有背景图片」。
- * 未配置壁纸时直接返回：零开销、零视觉变化。
- *
- * 对两种样式都生效：
- * - STYLE_DEFAULT：在顶栏自身背景之上叠加壁纸图层（圆角为 0，与顶栏底色无缝衔接）
- * - STYLE_REGULAR：委托 [applyTopBarConfig] 完整落地（圆角底色 + 壁纸两层）
- */
 fun TitleBar.applyTopBarWallpaper() {
-    if (skipTopBarConfig) return
-    val config = TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
-    if (config.style != TopBarConfig.STYLE_DEFAULT) {
-        applyTopBarConfig()
-        return
-    }
-    val file = TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme) ?: return
-    val wallpaper = bitmapLayer(file, config.wallpaperAlpha, 0f) ?: return
-    val base = background ?: ColorDrawable(context.primaryColor)
-    background = LayerDrawable(arrayOf(base, wallpaper))
-    // 壁纸铺上后按合成底色重取标题/图标颜色，避免深色壁纸配深色文字看不清
-    applyTopBarContentColor()
+    applyTopBarConfig()
 }
 
-/**
- * 墨水屏渲染下的顶栏落地。
- *
- * 墨水屏只该把彩色换成灰阶，不该改写用户配好的顶栏外观——用户设了「顶栏颜色透明」
- * 或顶栏壁纸时照旧生效（此前一律换成不透明色带，表现为"顶栏透明没起作用"）；
- * 只有配置本身就是不透明纯色时，才换成墨水屏描边变体（纸白/墨黑平面 + 1dp 分隔线）。
- */
-private fun TitleBar.applyEInkTopBarConfig() {
-    val config = TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
-    val backgroundAlpha = if (config.style == TopBarConfig.STYLE_REGULAR) {
-        config.wallpaperAlpha
-    } else {
-        config.tagBarAlpha
-    }
-    val hasWallpaper = config.style == TopBarConfig.STYLE_REGULAR &&
-        TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme) != null
-    if (hasWallpaper || (!opaque && !ignoreTopBarOpacity && backgroundAlpha < 100)) {
-        // 透明/半透明或带壁纸：交给通用落地，保留用户配置（其中的阴影已按墨水屏去掉）
-        applyTopBarConfig(config)
+private fun TitleBar.applyResolvedTopBarConfig(
+    config: TopBarConfig.Config,
+    appearance: TopBarConfig.TopBarAppearance,
+) {
+    if (appearance.isEInkSolid) {
+        setBackgroundResource(R.drawable.bg_eink_border_bottom)
+        elevation = 0f
+        val contentColor = context.getPrimaryTextColor(true)
+        applyTopBarContentColor(contentColor)
+        applyTopBarChildConfig(config, contentColor)
         return
-    }
-    setBackgroundResource(R.drawable.bg_eink_border_bottom)
-    elevation = 0f
-    applyTopBarContentColor()
-    applyTopBarChildConfig()
-}
-
-private fun TitleBar.applyTopBarConfig(config: TopBarConfig.Config) {
-    val backgroundColor = if (config.style == TopBarConfig.STYLE_REGULAR) {
-        TopBarConfig.resolveBackgroundColor(config)
-    } else {
-        config.tagBarColor ?: context.primaryColor
-    }
-    val radius = if (config.style == TopBarConfig.STYLE_REGULAR) {
-        context.resources.getDimension(R.dimen.ui_panel_radius) *
-            TopBarConfig.resolveCornerScale(config).coerceIn(0f, 3f)
-    } else {
-        0f
-    }
-    val backgroundAlpha = if (config.style == TopBarConfig.STYLE_REGULAR) {
-        config.wallpaperAlpha
-    } else {
-        config.tagBarAlpha
     }
     val shape = regularBackground(
-        backgroundColor,
-        radius,
-        backgroundAlpha,
+        appearance.backgroundColor,
+        appearance.cornerRadiusPx,
+        appearance.backgroundAlpha,
     )
-    val wallpaper = TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme)
-        ?.takeIf { config.style == TopBarConfig.STYLE_REGULAR }
-        ?.let { file -> bitmapLayer(file, backgroundAlpha, radius) }
+    val wallpaper = appearance.wallpaperFile
+        ?.let { file -> bitmapLayer(file, appearance.wallpaperAlpha, appearance.cornerRadiusPx) }
     background = if (wallpaper == null) {
         shape
     } else {
         LayerDrawable(arrayOf(shape, wallpaper))
     }
-    // 墨水屏渲染去掉阴影：半透明顶栏原本靠 0.1dp 阴影勾边，墨水屏不需要这层
-    elevation = if (AppConfig.isEInkMode) {
-        0f
-    } else {
-        when {
-            backgroundAlpha < 100 -> 0.1f
-            else -> context.elevation
-        }
+    elevation = when {
+        appearance.isEInkMode || appearance.transparent -> 0f
+        appearance.backgroundAlpha < 100 -> 0.1f
+        else -> context.elevation
     }
     val contentColor = topBarContentColor()
     applyTopBarContentColor(contentColor)

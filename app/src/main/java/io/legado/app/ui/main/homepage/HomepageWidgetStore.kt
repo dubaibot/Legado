@@ -1,6 +1,9 @@
 package io.legado.app.ui.main.homepage
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.gson.Gson
 import io.legado.app.help.storage.BackupConfig
 import splitties.init.appCtx
@@ -41,6 +44,9 @@ data class HomepageWidgetHistoryEntry(
 )
 
 object HomepageWidgetStore {
+
+    var revision by mutableStateOf(0)
+        private set
 
     const val MAX_FILE_BYTES = 512 * 1024
     const val MAX_TOTAL_BYTES = 1024 * 1024
@@ -154,7 +160,14 @@ object HomepageWidgetStore {
         try {
             dir.mkdirs()
             val previous = if (dir.exists()) readFiles(dir, widgetId) else null
-            if (previous != null && previous.hasCustomFiles) {
+            val unchanged = previous != null &&
+                previous.html == files.html &&
+                previous.css == files.css &&
+                previous.js == files.js &&
+                previous.meta.title == files.meta.title &&
+                previous.meta.columns == files.meta.columns &&
+                previous.meta.params == files.meta.params
+            if (previous != null && previous.hasCustomFiles && !unchanged) {
                 snapshotHistory(dir, previous)
             }
             atomicWrite(File(dir, "index.html"), files.html.toByteArray(Charsets.UTF_8))
@@ -170,6 +183,7 @@ object HomepageWidgetStore {
             preferences(ctx).edit()
                 .putBoolean(MIGRATED_KEY_PREFIX + widgetId, true)
                 .apply()
+            revision++
             Result.success(meta)
         } catch (e: Exception) {
             Result.failure(e)
@@ -186,6 +200,7 @@ object HomepageWidgetStore {
                 .remove(templateKey(widgetId))
                 .putBoolean(MIGRATED_KEY_PREFIX + widgetId, true)
                 .apply()
+            revision++
         }
     }
 

@@ -38,6 +38,7 @@ object HomepageWidgetContextBuilder {
         hotViewModel: SearchHotViewModel?,
         theme: HomepageWidgetTheme,
         layout: HomepageWidgetLayout,
+        resourceUrl: (String) -> String = { it },
     ): String {
         val root = JsonObject()
         root.addProperty("widgetId", widgetId)
@@ -70,11 +71,11 @@ object HomepageWidgetContextBuilder {
         })
 
         root.add("shelf", JsonArray().apply {
-            shelfBooks.forEach { add(bookJson(it)) }
+            shelfBooks.forEach { add(bookJson(it, resourceUrl = resourceUrl)) }
         })
 
         root.add("recentBooks", JsonArray().apply {
-            recentBooks.forEach { add(bookJson(it)) }
+            recentBooks.forEach { add(bookJson(it, resourceUrl = resourceUrl)) }
         })
 
         root.add("quick", JsonArray().apply {
@@ -84,16 +85,20 @@ object HomepageWidgetContextBuilder {
                         addProperty("type", source.type)
                         addProperty("key", source.key)
                         addProperty("name", source.name)
+                        source.iconUri?.let { addProperty("iconUri", resourceUrl(it)) }
                     })
                 }
             }
         })
 
-        root.add("recommend", recommendJson(hotViewModel))
+        root.add("recommend", recommendJson(hotViewModel, resourceUrl))
         return root.toString()
     }
 
-    private fun recommendJson(viewModel: SearchHotViewModel?): JsonObject {
+    private fun recommendJson(
+        viewModel: SearchHotViewModel?,
+        resourceUrl: (String) -> String,
+    ): JsonObject {
         val obj = JsonObject()
         val selections = JsonArray()
         val books = JsonArray()
@@ -117,7 +122,7 @@ object HomepageWidgetContextBuilder {
                         addProperty("title", card.title)
                         addProperty("author", "")
                         addProperty("subtitle", card.subtitle)
-                        addProperty("coverUrl", card.coverUrl)
+                        addProperty("coverUrl", card.coverUrl.takeIf { it.isNotBlank() }?.let(resourceUrl).orEmpty())
                         addProperty("bookUrl", card.url)
                         addProperty("origin", card.sourceKey)
                         addProperty("url", card.url)
@@ -135,6 +140,7 @@ object HomepageWidgetContextBuilder {
                         rank = index + 1,
                         sourceName = card.sourceName,
                         categoryName = card.categoryName,
+                        resourceUrl = resourceUrl,
                     ))
                 }
             }
@@ -150,11 +156,12 @@ object HomepageWidgetContextBuilder {
         rank: Int? = null,
         sourceName: String = "",
         categoryName: String = "",
+        resourceUrl: (String) -> String = { it },
     ): JsonObject = JsonObject().apply {
         rank?.let { addProperty("rank", it) }
         addProperty("name", book.name.orEmpty())
         addProperty("author", book.author.orEmpty())
-        addProperty("coverUrl", book.coverUrl.orEmpty())
+        addProperty("coverUrl", book.coverUrl?.takeIf { it.isNotBlank() }?.let(resourceUrl).orEmpty())
         addProperty("bookUrl", book.bookUrl.orEmpty())
         addProperty("origin", book.origin.orEmpty())
         addProperty("sourceName", sourceName)

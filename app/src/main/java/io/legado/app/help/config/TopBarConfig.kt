@@ -14,6 +14,7 @@ import io.legado.app.lib.theme.themeCardColorOrDefault
 import io.legado.app.lib.theme.themeColorOrNull
 import io.legado.app.lib.theme.themeMutedColorOrDefault
 import io.legado.app.lib.theme.themeUiSignature
+import io.legado.app.lib.theme.transparentNavBar
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.ImageTypeUtils
@@ -77,6 +78,25 @@ object TopBarConfig {
         var updatedAt: Long = System.currentTimeMillis()
     ) {
         fun toJson(): String = GSON.toJson(this)
+    }
+
+    data class TopBarAppearance(
+        val backgroundColor: Int,
+        val backgroundAlpha: Int,
+        val wallpaperFile: File?,
+        val wallpaperAlpha: Int,
+        val cornerRadiusPx: Float,
+        val isEInkMode: Boolean,
+        val isEInkSolid: Boolean,
+        val transparent: Boolean,
+    ) {
+        val containerColor: Int
+            get() = Color.argb(
+                backgroundAlpha.coerceIn(0, 100) * 255 / 100,
+                Color.red(backgroundColor),
+                Color.green(backgroundColor),
+                Color.blue(backgroundColor),
+            )
     }
 
     data class Entry(
@@ -172,6 +192,49 @@ object TopBarConfig {
         val dirName = activeDirName(isNight)
         if (dirName == DEFAULT_DIR_NAME) return defaultEntry(context, isNight)
         return readEntry(localDir(isNight, dirName)) ?: defaultEntry(context, isNight)
+    }
+
+    fun resolveTopBarAppearance(
+        context: Context,
+        config: Config = currentConfig(context, AppConfig.isNightTheme),
+        isNight: Boolean = AppConfig.isNightTheme,
+        transparentNavBar: Boolean = context.transparentNavBar,
+        isEInkMode: Boolean = AppConfig.isEInkMode,
+        opaque: Boolean = false,
+        ignoreTopBarOpacity: Boolean = false,
+    ): TopBarAppearance {
+        val transparent = transparentNavBar && !isEInkMode
+        val isRegular = config.style == STYLE_REGULAR
+        val rawBackgroundColor = if (isRegular) {
+            resolveBackgroundColor(config)
+        } else {
+            config.tagBarColor ?: context.primaryColor
+        }
+        val backgroundAlpha = if (transparent) 0 else config.tagBarAlpha.coerceIn(0, 100)
+        val wallpaperAlpha = if (transparent) 0 else config.wallpaperAlpha.coerceIn(0, 100)
+        val wallpaperFile = if (transparent) {
+            null
+        } else {
+            currentWallpaperFile(context, isNight)
+        }
+        val keepUserAppearance = wallpaperFile != null ||
+            (!opaque && !ignoreTopBarOpacity && backgroundAlpha < 100)
+        val isEInkSolid = isEInkMode && !keepUserAppearance
+        val cornerRadiusPx = when {
+            isEInkSolid -> 0f
+            isRegular -> cornerRadius(context, config)
+            else -> 0f
+        }
+        return TopBarAppearance(
+            backgroundColor = if (isEInkSolid) Color.WHITE else rawBackgroundColor,
+            backgroundAlpha = if (isEInkSolid) 100 else backgroundAlpha,
+            wallpaperFile = if (isEInkSolid) null else wallpaperFile,
+            wallpaperAlpha = wallpaperAlpha,
+            cornerRadiusPx = cornerRadiusPx,
+            isEInkMode = isEInkMode,
+            isEInkSolid = isEInkSolid,
+            transparent = transparent,
+        )
     }
 
     fun currentWallpaperFile(context: Context, isNight: Boolean): File? {

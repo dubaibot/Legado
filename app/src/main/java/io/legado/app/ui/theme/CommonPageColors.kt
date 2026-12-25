@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -32,6 +33,7 @@ import io.legado.app.R
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.Theme
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.config.TopBarConfig
 import io.legado.app.lib.theme.ThemeStateStore
 import io.legado.app.lib.theme.elevation
@@ -51,61 +53,47 @@ data class PageTopBarColors(
     val shadowElevation: Dp = 0.dp,
     val wallpaperFile: File? = null,
     val wallpaperAlpha: Float = 1f,
+    val bottomDividerColor: Color? = null,
 )
 
 @Composable
 fun pageTopBarColors(): PageTopBarColors {
-    val topBarConfigVersion = rememberTopBarConfigVersion()
+    rememberTopBarConfigVersion()
     val context = LocalContext.current
-    val config = TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
-    val transparentNavBar = context.transparentNavBar
-    val backgroundColor = if (config.style == TopBarConfig.STYLE_REGULAR) {
-        TopBarConfig.resolveBackgroundColor(config)
-    } else {
-        config.tagBarColor ?: context.primaryColor
-    }
-    val alphaPercent = if (transparentNavBar) {
-        0
-    } else if (config.style == TopBarConfig.STYLE_REGULAR) {
-        config.wallpaperAlpha
-    } else {
-        config.tagBarAlpha
-    }
-    val cornerRadius = if (config.style == TopBarConfig.STYLE_REGULAR) {
-        val radiusPx = context.resources.getDimension(R.dimen.ui_panel_radius) *
-            TopBarConfig.resolveCornerScale(config).coerceIn(0f, 3f)
-        with(LocalDensity.current) { radiusPx.toDp() }
-    } else {
-        0.dp
-    }
+    val isNight = AppConfig.isNightTheme
+    val config = TopBarConfig.currentConfig(context, isNight)
+    val appearance = TopBarConfig.resolveTopBarAppearance(
+        context = context,
+        config = config,
+        isNight = isNight,
+        transparentNavBar = context.transparentNavBar,
+    )
+    val density = LocalDensity.current
+    val cornerRadius = with(density) { appearance.cornerRadiusPx.toDp() }
     val shadowElevation = when {
-        transparentNavBar -> 0.dp
-        alphaPercent < 100 -> 0.1.dp
-        else -> with(LocalDensity.current) { context.elevation.toDp() }
+        appearance.isEInkMode || appearance.transparent -> 0.dp
+        appearance.backgroundAlpha < 100 -> 0.1.dp
+        else -> with(density) { context.elevation.toDp() }
     }
-    val containerColor = TopBarConfig.withOpacity(backgroundColor, alphaPercent)
-    val wallpaperFile = TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme)
-        ?.takeIf { !transparentNavBar && config.style == TopBarConfig.STYLE_REGULAR }
-    // 内容色与 View 侧 TitleBar 走同一个入口（见 resolveTopBarContentColor）：底色与壁纸两层
-    // 都要传，由它先按各自的不透明度合成成"前景实际压着的颜色"再判深浅——只拿壁纸本身的深浅
-    // 判定会把"44% 透明壁纸 + 米白底色"判成深底而配上白字（2026-10-12 反馈的顶栏文字看不清）。
-    // 顶栏透明时两层 alpha 都是 0，等价于没传，会落到窗口背景亮度上
+    val containerColor = Color(appearance.containerColor)
+    val wallpaperFile = appearance.wallpaperFile
     val contentColor = Color(
         resolveTopBarContentColor(
             context = context,
             topBarTheme = Theme.Auto,
-            topBarBackground = containerColor,
+            topBarBackground = appearance.containerColor,
             topBarWallpaperColor = TopBarConfig.wallpaperAverageColor(wallpaperFile)
-                ?.let { TopBarConfig.withOpacity(it, alphaPercent) },
+                ?.let { TopBarConfig.withOpacity(it, appearance.wallpaperAlpha) },
         ),
     )
     return PageTopBarColors(
-        containerColor = Color(containerColor),
+        containerColor = containerColor,
         contentColor = contentColor,
         cornerRadius = cornerRadius,
         shadowElevation = shadowElevation,
         wallpaperFile = wallpaperFile,
-        wallpaperAlpha = TopBarConfig.opacityToAlpha(alphaPercent) / 255f,
+        wallpaperAlpha = TopBarConfig.opacityToAlpha(appearance.wallpaperAlpha) / 255f,
+        bottomDividerColor = if (appearance.isEInkSolid) Color(0xFF66666666) else null,
     )
 }
 
@@ -126,12 +114,33 @@ fun Modifier.pageTopBarBackground(colors: PageTopBarColors): Modifier {
         bottomStart = colors.cornerRadius,
         bottomEnd = colors.cornerRadius,
     )
-    return this
+    val base = this
         .fillMaxWidth()
         .shadow(colors.shadowElevation, shape, clip = false)
         .clip(shape)
         .background(colors.containerColor)
         .drawTopBarWallpaper(colors)
+    val dividerColor = colors.bottomDividerColor ?: return base
+    return base.drawWithContent {
+        drawContent()
+        val stroke = 1.dp.toPx()
+        drawLine(
+            color = dividerColor,
+            start = Offset(0f, size.height - stroke / 2f),
+            end = Offset(size.width, size.height - stroke / 2f),
+            strokeWidth = stroke,
+        )
+    }
+}
+
+@Composable
+fun pageContentBackgroundColor(): Color {
+    val context = LocalContext.current
+    return if (AppConfig.isEInkMode || ThemeConfig.getBackgroundSignature(context) != null) {
+        Color.Transparent
+    } else {
+        MaterialTheme.colorScheme.background
+    }
 }
 
 @Composable

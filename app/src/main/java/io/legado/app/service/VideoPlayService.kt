@@ -24,6 +24,7 @@ import android.view.View.OnTouchListener
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.dynamicanimation.animation.FloatPropertyCompat
@@ -515,6 +516,7 @@ class VideoPlayService : BaseService() {
 
 
     private fun setupPlayerView() {
+        floatingView.findViewById<TextView>(R.id.title)?.text = VideoPlay.videoTitle.orEmpty()
         playerView.fullscreenB.setOnClickListener {
             toggleFullScreen()
         }

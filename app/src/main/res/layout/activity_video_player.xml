@@ -53,7 +53,7 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <!-- 播放器容器：播放器 + 覆盖按钮（返回/更多） -->
+            <!-- 播放器容器：播放器（顶栏返回/标题/更多由播放器内部承担） -->
             <FrameLayout
                 android:id="@+id/player_container"
                 android:layout_width="match_parent"
@@ -64,28 +64,6 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     tools:layout_height="220dp" />
-
-                <!-- 播放器覆盖按钮：返回（左上） -->
-                <ImageButton
-                    android:id="@+id/btn_player_back"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_gravity="start|top"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="@string/back"
-                    android:src="@drawable/ic_arrow_back"
-                    app:tint="@color/white" />
-
-                <!-- 播放器覆盖按钮：更多菜单（右上，含投屏/画中画/下载/浮窗/设置等） -->
-                <ImageButton
-                    android:id="@+id/btn_player_more"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:layout_gravity="end|top"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="@string/more"
-                    android:src="@drawable/ic_more_vert"
-                    app:tint="@color/white" />
 
             </FrameLayout>
 

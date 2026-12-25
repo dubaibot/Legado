@@ -100,6 +100,12 @@ class VideoPlayer: StandardGSYVideoPlayer {
     private var widgetSpeed: ImageView? = null
     private var widgetError: View? = null
 
+    /** 非全屏顶栏返回回调（由宿主 Activity 注入） */
+    var backAction: (() -> Unit)? = null
+
+    /** 非全屏顶栏更多菜单回调（由宿主 Activity 注入） */
+    var moreAction: ((View) -> Unit)? = null
+
     /** R3：画面镜像状态（由 VideoPlay 持久化） */
     var isMirrored = VideoPlay.mirrorOnStart
         set(value) {
@@ -1168,8 +1174,23 @@ class VideoPlayer: StandardGSYVideoPlayer {
         findViewById<View>(R.id.player_favorite)?.setOnClickListener {
             activity?.onPlayerFavoriteClicked()
         }
+        findViewById<View>(R.id.back)?.setOnClickListener {
+            if (mIfCurrentIsFullscreen) {
+                if (activity?.isFullScreen == true) {
+                    activity.exitFullScreen()
+                } else {
+                    onBackFullscreen()
+                }
+            } else {
+                backAction?.invoke()
+            }
+        }
         findViewById<View>(R.id.player_menu)?.setOnClickListener { anchor ->
-            activity?.showPlayerMenu(anchor)
+            if (mIfCurrentIsFullscreen) {
+                activity?.showPlayerMenu(anchor)
+            } else {
+                moreAction?.invoke(anchor)
+            }
         }
         refreshPlayerFavoriteState()
         mToggleDanmaku = findViewById(R.id.toggle_danmaku)

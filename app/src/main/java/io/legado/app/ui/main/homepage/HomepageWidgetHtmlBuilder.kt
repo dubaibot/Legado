@@ -22,12 +22,15 @@ object HomepageWidgetHtmlBuilder {
             val parsed = runCatching { JsonParser.parseString(contextJson) }.getOrNull()
             if (parsed != null && parsed.isJsonObject) add("context", parsed) else add("context", JsonObject())
         }
-        val bootJson = gson.toJson(boot)
-            .replace("</", "<\\/")
-            .replace("\u2028", "\\u2028")
-            .replace("\u2029", "\\u2029")
+        val bootJson = escapeScriptJson(gson.toJson(boot))
         return runtime.replace("__HP_BOOT_SCRIPT__", "window.__HP_BOOT__ = $bootJson;")
     }
+
+    /** 统一转义注入到 <script> 的 JSON，防止提前闭合标签或破坏 JS 语法 */
+    fun escapeScriptJson(json: String): String = json
+        .replace("</", "<\\/")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
 
     fun buildStandalone(files: HomepageWidgetFiles): String {
         val css = files.css.replace("</style", "<\\/style", ignoreCase = true)

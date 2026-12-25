@@ -304,9 +304,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                     sourceName = titleText.ifBlank { viewModel.rssSource?.sourceName ?: "订阅源" },
                     loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
                     favoriteActive = favoriteActive,
-                    onBack = { onBackPressedDispatcher.onBackPressed() },
                     onPickSource = { showSourcePicker = true },
-                    onRefresh = { refresh() },
                     onFavorite = { viewModel.addFavorite() },
                     onLogin = {
                         startActivity<SourceLoginActivity> {

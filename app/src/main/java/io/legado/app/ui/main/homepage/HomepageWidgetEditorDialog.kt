@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.google.gson.Gson
 import io.legado.app.R
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
@@ -72,6 +74,13 @@ import java.util.Date
 import java.util.Locale
 
 private val widgetEditorTabs = listOf("HTML", "CSS", "JS")
+
+private enum class MetaPolicy {
+    KEEP_CURRENT,
+    USE_IMPORTED,
+    MERGE_PRESET,
+    RESET,
+}
 
 @Composable
 fun HomepageWidgetEditorScreen(
@@ -87,9 +96,9 @@ fun HomepageWidgetEditorScreen(
     val initialFiles = remember(currentWidget.id) { HomepageWidgetStore.loadFiles(context, currentWidget.id) }
     var draft by remember(currentWidget.id) { mutableStateOf(initialFiles) }
     var lastSaved by remember(currentWidget.id) { mutableStateOf(initialFiles) }
-    val meta = remember(currentWidget.id) { initialFiles.meta }
+    var meta by remember(currentWidget.id) { mutableStateOf(initialFiles.meta) }
     var previewFiles by remember(currentWidget.id) { mutableStateOf(initialFiles) }
-    var previewRevision by remember(currentWidget.id) { mutableStateOf(0) }
+    var hotCodeJson by remember(currentWidget.id) { mutableStateOf<String?>(null) }
     var previewEnabled by remember { mutableStateOf(false) }
     var previewError by remember { mutableStateOf<String?>(null) }
     var editorTab by remember { mutableStateOf(0) }
@@ -100,8 +109,16 @@ fun HomepageWidgetEditorScreen(
     var showPresets by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var pendingDismiss by remember { mutableStateOf(false) }
     var historyEntries by remember { mutableStateOf<List<HomepageWidgetHistoryEntry>>(emptyList()) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    val presets = remember(context) { HomepageWidgetPresets.list(context) }
+    val historyFormatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
+    val gson = remember { Gson() }
+
+    fun encodeHotCode(files: HomepageWidgetFiles): String =
+        gson.toJson(mapOf("css" to files.css, "html" to files.html, "js" to files.js))
 
     fun notify(message: String, toast: Boolean = true) {
         statusMessage = message
@@ -110,22 +127,23 @@ fun HomepageWidgetEditorScreen(
 
     suspend fun persist(
         widgetId: String,
-        widgetMeta: HomepageWidgetMeta,
         files: HomepageWidgetFiles,
     ): Result<Unit> {
-        HomepageWidgetStore.validateFiles(files)?.let {
+        val targetFiles = files.copy(meta = files.meta.copy(id = widgetId))
+        HomepageWidgetStore.validateFiles(targetFiles)?.let {
             return Result.failure(IllegalArgumentException(it))
         }
         saving = true
         val result = withContext(Dispatchers.IO) {
-            HomepageWidgetStore.saveFiles(context, widgetId, files.copy(meta = widgetMeta))
+            HomepageWidgetStore.saveFiles(context, widgetId, targetFiles)
         }.map { }
         saving = false
         if (result.isSuccess && widgetId == currentWidget.id) {
-            lastSaved = files
-            previewFiles = files
-            previewRevision++
-            previewError = null
+            lastSaved = targetFiles
+            meta = targetFiles.meta
+            if (draft != targetFiles) {
+                statusMessage = "已保存，但你还有新的未保存修改"
+            }
         }
         return result
     }
@@ -134,21 +152,32 @@ fun HomepageWidgetEditorScreen(
         files: HomepageWidgetFiles,
         message: String? = null,
         saveImmediately: Boolean = true,
+        metaPolicy: MetaPolicy = MetaPolicy.KEEP_CURRENT,
     ) {
         val widgetId = currentWidget.id
-        val widgetMeta = meta
-        draft = files
-        previewFiles = files
-        previewRevision++
+        val effectiveMeta = when (metaPolicy) {
+            MetaPolicy.KEEP_CURRENT -> meta.copy(id = widgetId)
+            MetaPolicy.USE_IMPORTED -> files.meta.copy(id = widgetId)
+            MetaPolicy.MERGE_PRESET -> meta.copy(
+                id = widgetId,
+                sourcePresetId = files.meta.sourcePresetId,
+            )
+            MetaPolicy.RESET -> HomepageWidgetMeta(id = widgetId)
+        }
+        val next = files.copy(meta = effectiveMeta)
+        meta = effectiveMeta
+        draft = next
+        previewFiles = next
+        hotCodeJson = encodeHotCode(next)
+        previewError = null
         if (saveImmediately) {
             scope.launch {
-                persist(widgetId, widgetMeta, files).onSuccess {
+                persist(widgetId, next).onSuccess {
                     message?.let { notify(it) }
                 }.onFailure { notify(it.message ?: "保存失败") }
             }
         } else {
-            lastSaved = files
-            previewError = null
+            lastSaved = next
             message?.let { notify(it) }
         }
     }
@@ -160,10 +189,20 @@ fun HomepageWidgetEditorScreen(
         }
     }
 
-    LaunchedEffect(currentWidget.id, draft) {
-        delay(300)
-        previewFiles = draft
-        previewRevision++
+    LaunchedEffect(previewEnabled) {
+        if (previewEnabled) {
+            previewFiles = draft
+            hotCodeJson = encodeHotCode(draft)
+        }
+    }
+
+    LaunchedEffect(draft, previewEnabled) {
+        if (!previewEnabled) return@LaunchedEffect
+        delay(600)
+        if (draft.hasCustomFiles && !previewFiles.hasCustomFiles) {
+            previewFiles = draft
+        }
+        hotCodeJson = encodeHotCode(draft)
     }
 
     fun saveDraft() {
@@ -172,10 +211,9 @@ fun HomepageWidgetEditorScreen(
             return
         }
         val widgetId = currentWidget.id
-        val widgetMeta = meta
         val files = draft
         scope.launch {
-            persist(widgetId, widgetMeta, files).onSuccess {
+            persist(widgetId, files).onSuccess {
                 notify("已保存并应用")
             }.onFailure {
                 notify(it.message ?: "保存失败")
@@ -183,10 +221,17 @@ fun HomepageWidgetEditorScreen(
         }
     }
 
+    fun requestBack() {
+        if (draft != lastSaved) pendingDismiss = true else onBack()
+    }
+
+    BackHandler {
+        requestBack()
+    }
+
     fun switchWidget(target: HomepageWidget) {
         if (target.id == currentWidget.id || saving) return
         val widgetId = currentWidget.id
-        val widgetMeta = meta
         val files = draft
         val dirty = draft != lastSaved
         val applySwitch = {
@@ -201,7 +246,7 @@ fun HomepageWidgetEditorScreen(
             return
         }
         scope.launch {
-            persist(widgetId, widgetMeta, files).onSuccess {
+            persist(widgetId, files).onSuccess {
                 applySwitch()
             }.onFailure {
                 notify(it.message ?: "保存失败")
@@ -234,7 +279,7 @@ fun HomepageWidgetEditorScreen(
                 }
             }
             result.onSuccess {
-                inject(it.copy(meta = meta), "已导入 HTML 并自动保存")
+                inject(it, "已导入 HTML 并自动保存", metaPolicy = MetaPolicy.KEEP_CURRENT)
             }.onFailure { notify(it.message ?: "导入失败") }
         }
     }
@@ -250,8 +295,16 @@ fun HomepageWidgetEditorScreen(
                     HomepageWidgetImportExport.parseZip(bytes, widgetId).getOrThrow()
                 }
             }
-            result.onSuccess {
-                inject(it, "已导入压缩包并自动保存")
+            result.onSuccess { imported ->
+                val hasMeta = imported.meta.title != null ||
+                    imported.meta.columns != null ||
+                    imported.meta.params.isNotEmpty() ||
+                    imported.meta.sourcePresetId != null
+                inject(
+                    imported,
+                    "已导入压缩包并自动保存",
+                    metaPolicy = if (hasMeta) MetaPolicy.USE_IMPORTED else MetaPolicy.KEEP_CURRENT,
+                )
             }.onFailure { notify(it.message ?: "导入失败") }
         }
     }
@@ -294,7 +347,7 @@ fun HomepageWidgetEditorScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { requestBack() }) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_arrow_back),
                     contentDescription = "返回",
@@ -370,6 +423,7 @@ fun HomepageWidgetEditorScreen(
                     DropdownMenuItem(
                         text = { Text("选择预设") },
                         onClick = {
+                            if (saving) return@DropdownMenuItem
                             showMore = false
                             showPresets = true
                         },
@@ -377,6 +431,7 @@ fun HomepageWidgetEditorScreen(
                     DropdownMenuItem(
                         text = { Text("导入 HTML") },
                         onClick = {
+                            if (saving) return@DropdownMenuItem
                             showMore = false
                             importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
                         },
@@ -384,6 +439,7 @@ fun HomepageWidgetEditorScreen(
                     DropdownMenuItem(
                         text = { Text("导入压缩包") },
                         onClick = {
+                            if (saving) return@DropdownMenuItem
                             showMore = false
                             importZipLauncher.launch(
                                 arrayOf("application/zip", "application/x-zip-compressed", "*/*"),
@@ -417,6 +473,7 @@ fun HomepageWidgetEditorScreen(
                     DropdownMenuItem(
                         text = { Text("恢复默认") },
                         onClick = {
+                            if (saving) return@DropdownMenuItem
                             showMore = false
                             showResetConfirm = true
                         },
@@ -466,7 +523,8 @@ fun HomepageWidgetEditorScreen(
                         WidgetPreview(
                             widgetId = currentWidget.id,
                             files = previewFiles,
-                            revision = previewRevision,
+                            revision = 0,
+                            hotCodeJson = hotCodeJson,
                             contextJson = contextJson,
                             onError = { previewError = it },
                         )
@@ -496,7 +554,8 @@ fun HomepageWidgetEditorScreen(
                             WidgetPreview(
                                 widgetId = currentWidget.id,
                                 files = previewFiles,
-                                revision = previewRevision,
+                                revision = 0,
+                                hotCodeJson = hotCodeJson,
                                 contextJson = contextJson,
                                 onError = { previewError = it },
                             )
@@ -530,7 +589,6 @@ fun HomepageWidgetEditorScreen(
     }
 
     if (showPresets) {
-        val presets = remember { HomepageWidgetPresets.list(context) }
         val available = presets.filter { currentWidget.id in it.widgets || it.widgets.isEmpty() }
         AlertDialog(
             onDismissRequest = { showPresets = false },
@@ -545,7 +603,11 @@ fun HomepageWidgetEditorScreen(
                                 if (loaded == null) {
                                     notify("预设加载失败")
                                 } else {
-                                    inject(loaded.copy(meta = meta), "已应用预设：${preset.name}（已自动保存）")
+                                    inject(
+                                        loaded.copy(meta = loaded.meta.copy(sourcePresetId = preset.id)),
+                                        "已应用预设：${preset.name}（已自动保存）",
+                                        metaPolicy = MetaPolicy.MERGE_PRESET,
+                                    )
                                 }
                                 showPresets = false
                             },
@@ -572,7 +634,6 @@ fun HomepageWidgetEditorScreen(
     }
 
     if (showHistory) {
-        val formatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
         AlertDialog(
             onDismissRequest = { showHistory = false },
             title = { Text("历史记录") },
@@ -589,7 +650,12 @@ fun HomepageWidgetEditorScreen(
                                     }
                                     result.onSuccess {
                                         val restored = HomepageWidgetStore.loadFiles(context, widgetId)
-                                        inject(restored.copy(meta = meta), "已回滚到历史版本", saveImmediately = false)
+                                        inject(
+                                            restored,
+                                            "已回滚到历史版本",
+                                            saveImmediately = false,
+                                            metaPolicy = MetaPolicy.USE_IMPORTED,
+                                        )
                                         historyEntries = HomepageWidgetStore.listHistory(context, widgetId)
                                     }.onFailure { notify(it.message ?: "回滚失败") }
                                 }
@@ -601,7 +667,7 @@ fun HomepageWidgetEditorScreen(
                         ) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                 Text(
-                                    "版本 ${index + 1} · ${formatter.format(Date(entry.timestamp))}",
+                                    "版本 ${index + 1} · ${historyFormatter.format(Date(entry.timestamp))}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Text(
@@ -629,11 +695,44 @@ fun HomepageWidgetEditorScreen(
                     val widgetId = currentWidget.id
                     HomepageWidgetStore.reset(context, widgetId)
                     val defaults = HomepageWidgetStore.loadFiles(context, widgetId)
-                    inject(defaults.copy(meta = meta), "已恢复默认", saveImmediately = false)
+                    inject(
+                        defaults,
+                        "已恢复默认",
+                        saveImmediately = false,
+                        metaPolicy = MetaPolicy.RESET,
+                    )
                 }) { Text("恢复默认") }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (pendingDismiss) {
+        AlertDialog(
+            onDismissRequest = { pendingDismiss = false },
+            title = { Text("未保存的修改") },
+            text = { Text("「${currentWidget.title}」还有未保存的修改，是否保存后再退出？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDismiss = false
+                    val widgetId = currentWidget.id
+                    val files = draft
+                    scope.launch {
+                        persist(widgetId, files).onSuccess { onBack() }
+                            .onFailure { notify(it.message ?: "保存失败") }
+                    }
+                }) { Text("保存并退出") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { pendingDismiss = false }) { Text("取消") }
+                    TextButton(onClick = {
+                        pendingDismiss = false
+                        onBack()
+                    }) { Text("放弃并退出") }
+                }
             },
         )
     }
@@ -706,6 +805,7 @@ private fun WidgetPreview(
     files: HomepageWidgetFiles,
     revision: Int,
     contextJson: String,
+    hotCodeJson: String? = null,
     onError: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -727,6 +827,7 @@ private fun WidgetPreview(
         files = files,
         revision = revision,
         contextJson = contextJson,
+        hotCodeJson = hotCodeJson,
         fallbackOnError = false,
         onOpenBook = { Toast.makeText(context, "预览模式：${it.name}", Toast.LENGTH_SHORT).show() },
         onOpenSource = { _, _ -> Toast.makeText(context, "预览模式", Toast.LENGTH_SHORT).show() },

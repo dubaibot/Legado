@@ -16,6 +16,7 @@
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:layout_gravity="bottom|end"
+        android:layout_marginBottom="8dp"
         android:background="@drawable/bg_floating_resize_handle"
         android:contentDescription="@string/video"
         android:clickable="true"

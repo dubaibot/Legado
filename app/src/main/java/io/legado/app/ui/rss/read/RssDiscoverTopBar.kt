@@ -10,11 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,9 +35,7 @@ import io.legado.app.ui.theme.pageTopBarColors
 fun RssDiscoverTopBar(
     sourceName: String,
     loginVisible: Boolean,
-    onBack: () -> Unit,
     onPickSource: () -> Unit,
-    onRefresh: () -> Unit,
     onFavorite: () -> Unit,
     onLogin: () -> Unit,
     onMenuItem: (Int) -> Unit,
@@ -51,6 +44,7 @@ fun RssDiscoverTopBar(
     favoriteActive: Boolean = false,
     onSearch: (() -> Unit)? = null,
 ) {
+    val iconSize = 24.dp
     var showMore by remember { mutableStateOf(false) }
     val colors = pageTopBarColors()
     Box(
@@ -59,12 +53,9 @@ fun RssDiscoverTopBar(
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = colors.contentColor)
-            }
             Row(
                 modifier = Modifier.weight(1f).clickable(onClick = onPickSource)
-                    .padding(start = 4.dp, end = 4.dp),
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -77,46 +68,53 @@ fun RssDiscoverTopBar(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Icon(
-                    Icons.Default.KeyboardArrowDown, "切换源",
-                    Modifier.size(24.dp), tint = colors.contentColor,
+                    painter = painterResource(R.drawable.ic_topbar_arrow_drop),
+                    contentDescription = "切换源",
+                    modifier = Modifier.size(20.dp),
+                    tint = colors.contentColor,
                 )
             }
             if (loginVisible) {
                 IconButton(onClick = onLogin) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_topbar_person),
+                        painter = painterResource(R.drawable.ic_login_person_bold),
                         contentDescription = "登录",
+                        modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
                     )
                 }
             }
             if (onSearch != null) {
                 IconButton(onClick = onSearch) {
-                    Icon(Icons.Default.Search, "搜索", tint = colors.contentColor)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_topbar_search),
+                        contentDescription = "搜索",
+                        modifier = Modifier.size(iconSize),
+                        tint = colors.contentColor,
+                    )
                 }
-            }
-            IconButton(onClick = onRefresh) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_topbar_refresh),
-                    contentDescription = "刷新",
-                    tint = colors.contentColor,
-                )
             }
             if (favoriteVisible) {
                 IconButton(onClick = onFavorite) {
                     Icon(
                         painter = painterResource(
-                            if (favoriteActive) R.drawable.ic_topbar_star_filled
-                            else R.drawable.ic_topbar_star_outline
+                            if (favoriteActive) R.drawable.ic_star
+                            else R.drawable.ic_star_border
                         ),
                         contentDescription = "收藏",
+                        modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
                     )
                 }
             }
             Box {
                 IconButton(onClick = { showMore = true }) {
-                    Icon(Icons.Default.MoreVert, "更多", tint = colors.contentColor)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_topbar_more),
+                        contentDescription = "更多",
+                        modifier = Modifier.size(iconSize),
+                        tint = colors.contentColor,
+                    )
                 }
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                     menuItems.forEach { (id, label) ->

@@ -48,10 +48,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
@@ -109,6 +106,7 @@ import io.legado.app.constant.AppLog
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.TopBarConfig
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.text
@@ -129,6 +127,7 @@ import io.legado.app.ui.main.discovery.explore.buildDiscoverSettingItems
 import io.legado.app.ui.main.discovery.explore.isLoadableTag
 import io.legado.app.ui.main.homepage.PyHomepageViewModel
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.pageContentBackgroundColor
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
@@ -243,6 +242,15 @@ fun DiscoverScreen(
         mutableStateOf(DiscoverLayout.fromPref(appCtx.getPrefInt(PreferKey.discoverLayout, 0)))
     }
     val context = LocalContext.current
+    val topBarColors = pageTopBarColors()
+    val topBarConfig = remember(topBarColors) {
+        TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
+    }
+    val filtersExpandedByDefault = if (topBarConfig.style == TopBarConfig.STYLE_REGULAR) {
+        topBarConfig.expandFiltersByDefault
+    } else {
+        true
+    }
     val scope = rememberCoroutineScope()
     val kindsController = remember(selected?.url) {
         DiscoverExploreKindsController(context as? AppCompatActivity, scope) { url ->
@@ -314,9 +322,10 @@ fun DiscoverScreen(
         homeSources.any { it.id == selected.id && it.type != "web" }
     val inlineStartHtmlSelected = selected?.type == DiscoverSourceType.RSS && !selected.startHtml.isNullOrBlank()
     Column(Modifier.fillMaxSize().background(
-        if (inlineStartHtmlSelected) Color.Transparent else MaterialTheme.colorScheme.background,
+        if (inlineStartHtmlSelected) Color.Transparent else pageContentBackgroundColor(),
     )) {
-        val topBarColors = pageTopBarColors()
+        val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
+        val actionIconSize = 24.dp
         Box(
             modifier = Modifier
                 .pageTopBarBackground(topBarColors)
@@ -336,38 +345,76 @@ fun DiscoverScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(Icons.Default.KeyboardArrowDown, "切换源", Modifier.size(18.dp), tint = topBarColors.contentColor)
+                        Icon(
+                            painter = painterResource(R.drawable.ic_topbar_arrow_drop),
+                            contentDescription = "切换源",
+                            modifier = Modifier.size(20.dp),
+                            tint = topBarColors.contentColor,
+                        )
                 }
                 if (loginVisible) {
-                    IconButton(onClick = { selected?.let(onLoginRequested) }) {
+                    IconButton(
+                        onClick = { selected?.let(onLoginRequested) },
+                        modifier = Modifier.size(actionContainerSize),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_login_person_bold),
                             contentDescription = "登录",
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
                         )
                     }
                 }
-                IconButton(onClick = onSearchRequested) { Icon(Icons.Default.Search, "搜索", tint = topBarColors.contentColor) }
+                IconButton(
+                    onClick = onSearchRequested,
+                    modifier = Modifier.size(actionContainerSize),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_topbar_search),
+                        contentDescription = "搜索",
+                        modifier = Modifier.size(actionIconSize),
+                        tint = topBarColors.contentColor,
+                    )
+                }
                 if (selected?.type == DiscoverSourceType.RSS) {
-                    IconButton(onClick = {
-                        context.startActivity(Intent(context, RssFavoritesActivity::class.java))
-                    }) {
+                    IconButton(
+                        onClick = {
+                            context.startActivity(Intent(context, RssFavoritesActivity::class.java))
+                        },
+                        modifier = Modifier.size(actionContainerSize),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_star),
                             contentDescription = stringResource(R.string.favorite),
+                            modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
                         )
                     }
                 }
                 if (selected?.type == DiscoverSourceType.BOOK && settingKinds.isNotEmpty()) {
-                    IconButton(onClick = { showExploreSettings = true }) {
-                        Icon(painterResource(R.drawable.ic_tune), "设置", tint = topBarColors.contentColor)
+                    IconButton(
+                        onClick = { showExploreSettings = true },
+                        modifier = Modifier.size(actionContainerSize),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_tune),
+                            "设置",
+                            modifier = Modifier.size(actionIconSize),
+                            tint = topBarColors.contentColor,
+                        )
                     }
                 }
                 Box {
-                    IconButton(onClick = { showSettingsMenu = true }) {
-                        Icon(Icons.Default.MoreVert, "更多", tint = topBarColors.contentColor)
+                    IconButton(
+                        onClick = { showSettingsMenu = true },
+                        modifier = Modifier.size(actionContainerSize),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_topbar_more),
+                            contentDescription = "更多",
+                            modifier = Modifier.size(actionIconSize),
+                            tint = topBarColors.contentColor,
+                        )
                     }
                     DropdownMenu(
                         expanded = showSettingsMenu,
@@ -455,7 +502,7 @@ fun DiscoverScreen(
         key(selected?.key) {
             val sourceScope = selected?.key.orEmpty()
             when (selected?.type) {
-                DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, onBookTapped)
+                DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, filtersExpandedByDefault, onBookTapped)
                 DiscoverSourceType.RSS -> {
                     val isSinglePage = selected.singleUrl && selected.startHtml.isNullOrBlank()
                     if (!selected.startHtml.isNullOrBlank() || isSinglePage) {
@@ -487,7 +534,7 @@ fun DiscoverScreen(
                         RssContent(rssViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, onArticleTapped)
                     }
                 }
-                DiscoverSourceType.HOME -> HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout)
+                DiscoverSourceType.HOME -> HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, filtersExpandedByDefault)
                 null -> EmptyBox("暂无可用源\n点击设置，导入书源、订阅源或首页源")
             }
         }
@@ -649,6 +696,7 @@ private fun BookContent(
     scrollPositionCache: MutableMap<String, Int>,
     sourceScope: String,
     layout: DiscoverLayout,
+    filtersExpandedByDefault: Boolean,
     onBookTapped: (SearchBook) -> Unit,
 ) {
     val tagModel = viewModel.tagModel
@@ -657,7 +705,9 @@ private fun BookContent(
         allTagItems.filter { it.isLoadableTag() }.mapNotNull { it.group }.distinct()
     }
     var currentGroup by remember(sourceScope) { mutableStateOf<String?>(null) }
-    var groupCollapsed by remember(sourceScope) { mutableStateOf(false) }
+    var groupCollapsed by remember(sourceScope, filtersExpandedByDefault) {
+        mutableStateOf(!filtersExpandedByDefault)
+    }
     val currentGroupValue = groups.firstOrNull { it == currentGroup } ?: groups.firstOrNull()
     val tagItems = remember(allTagItems, currentGroupValue) {
         allTagItems.filter {
@@ -1173,11 +1223,14 @@ private fun HomeContent(
     scrollPositionCache: MutableMap<String, Int>,
     sourceScope: String,
     layout: DiscoverLayout,
+    filtersExpandedByDefault: Boolean,
 ) {
     val homeData = viewModel.homeData
     val categories = listOf("推荐" to "") + homeData?.categories.orEmpty().map { it.name to it.id }
     val selected = categories.find { it.second == viewModel.selectedCategoryId }
-    var categoriesCollapsed by remember(sourceScope) { mutableStateOf(false) }
+    var categoriesCollapsed by remember(sourceScope, filtersExpandedByDefault) {
+        mutableStateOf(!filtersExpandedByDefault)
+    }
     val filterKey = viewModel.selectedFilters.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
     val categoryKey = "home:$sourceScope:${viewModel.selectedCategoryId}:$filterKey"
     val videos = (viewModel.categoryData?.videos ?: homeData?.videos.orEmpty()).distinctBy { it.id }
