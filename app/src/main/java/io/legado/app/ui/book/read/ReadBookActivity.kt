@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Looper
 import android.view.Gravity
@@ -19,6 +20,8 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.get
 import androidx.core.view.size
 import androidx.lifecycle.lifecycleScope
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
 import io.legado.app.BuildConfig
 import io.legado.app.R
@@ -64,6 +67,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJsonObject
+import io.legado.app.model.localBook.CustomContentStyle
 import io.legado.app.model.localBook.EpubFile
 import io.legado.app.model.localBook.MobiFile
 import io.legado.app.receiver.NetworkChangedListener
@@ -89,7 +93,9 @@ import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.ReadView
 import io.legado.app.ui.book.read.page.delegate.ScrollPageDelegate
 import io.legado.app.ui.book.read.page.entities.PageDirection
+import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.read.page.entities.TextPage
+import io.legado.app.ui.book.read.page.entities.column.ImageColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.LayoutProgressListener
 import io.legado.app.ui.book.searchContent.SearchContentActivity
@@ -141,6 +147,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import com.script.rhino.runScriptWithContext
@@ -270,10 +277,60 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
     private var justInitData: Boolean = false
     private var syncDialog: AlertDialog? = null
+    private var lastCustomContentErrorAt = 0L
+    private val customContentCallback = object : CustomContentView.Callback {
+        override fun onNextChapter() {
+            val index = ReadBook.durChapterIndex
+            if (index + 1 < ReadBook.chapterSize) {
+                viewModel.openChapter(index + 1)
+            } else {
+                toastOnUi("已经是最后一章")
+            }
+        }
+
+        override fun onPrevChapter() {
+            val index = ReadBook.durChapterIndex
+            if (index > 0) {
+                viewModel.openChapter(index - 1)
+            } else {
+                toastOnUi("已经是第一章")
+            }
+        }
+
+        override fun onToggleMenu() {
+            if (binding.readMenu.visibility == View.VISIBLE) {
+                binding.readMenu.runMenuOut()
+            } else {
+                showActionMenu()
+            }
+        }
+
+        override fun onToast(message: String) {
+            toastOnUi(message)
+        }
+
+        override fun onOpenLink(url: String) {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            }.onFailure {
+                toastOnUi("无法打开链接")
+            }
+        }
+
+        override fun onError(message: String) {
+            AppLog.put("正文内容样式错误：$message")
+            val now = System.currentTimeMillis()
+            if (now - lastCustomContentErrorAt > 2000L) {
+                lastCustomContentErrorAt = now
+                toastOnUi("正文样式错误：${message.take(160)}")
+            }
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
+        binding.customContentView.callback = customContentCallback
         binding.cursorLeft.setColorFilter(accentColor)
         binding.cursorRight.setColorFilter(accentColor)
         binding.cursorLeft.setOnTouchListener(this)
@@ -1065,6 +1122,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             ReadBook.readAloud()
         }
         loadStates = true
+        upCustomContentView()
     }
 
     /**
@@ -1077,6 +1135,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     ) {
         lifecycleScope.launch {
             binding.readView.upContent(relativePosition, resetPageOffset)
+            upCustomContentView()
             if (relativePosition == 0) {
                 upSeekBarProgress()
             }
@@ -1091,10 +1150,119 @@ class ReadBookActivity : BaseReadBookActivity(),
         success: (() -> Unit)?
     ) = withContext(Main.immediate) {
         binding.readView.upContent(relativePosition, resetPageOffset)
+        upCustomContentView()
         if (relativePosition == 0) {
             upSeekBarProgress()
         }
         loadStates = false
+    }
+
+    private fun upCustomContentView() {
+        val book = ReadBook.book
+        if (book == null || !CustomContentStyle.isEnabled(book)) {
+            binding.customContentView.hide()
+            return
+        }
+        binding.customContentView.setBackgroundColor(currentReadBackgroundColor())
+        binding.customContentView.render(
+            CustomContentStyle.get(book),
+            buildCustomContentContext(book, ReadBook.curTextChapter)
+        )
+    }
+
+    private fun buildCustomContentContext(book: Book, textChapter: TextChapter?): String {
+        val chapter = textChapter?.chapter
+        val chapterIndex = chapter?.index ?: ReadBook.durChapterIndex
+        val chapterTitle = chapter?.title ?: book.durChapterTitle.orEmpty()
+        val title = textChapter?.title ?: chapterTitle
+        val images = extractChapterImages(textChapter)
+        val content = if (book.type and BookType.image != 0) {
+            images.joinToString("\n") { "<img src=\"${escapeHtml(it)}\">" }
+        } else {
+            textContentHtml(textChapter?.getContent().orEmpty())
+        }
+        val json = JsonObject().apply {
+            addProperty("book", book.name)
+            addProperty("author", book.author)
+            addProperty("chapter", chapterTitle)
+            addProperty("title", title)
+            addProperty("index", chapterIndex + 1)
+            addProperty("total", ReadBook.chapterSize)
+            addProperty("imageBook", book.type and BookType.image != 0)
+            addProperty("content", content)
+            add("images", JsonArray().apply { images.forEach { add(it) } })
+            add("theme", JsonObject().apply {
+                addProperty("background", cssColor(currentReadBackgroundColor()))
+                addProperty("text", cssColor(ReadBookConfig.textColor))
+                addProperty("accent", cssColor(ReadBookConfig.textAccentColor))
+                addProperty("night", AppConfig.isNightTheme)
+            })
+        }
+        return GSON.toJson(json)
+    }
+
+    private fun extractChapterImages(textChapter: TextChapter?): List<String> {
+        if (textChapter == null) return emptyList()
+        val images = ArrayList<String>()
+        textChapter.pages.forEach { page ->
+            page.lines.forEach { line ->
+                line.columns.forEach { column ->
+                    if (column is ImageColumn && column.src.isNotBlank()) {
+                        images.add(cleanImageSrc(column.src))
+                    }
+                }
+            }
+        }
+        return images
+    }
+
+    private fun cleanImageSrc(src: String): String {
+        val matcher = paramPattern.matcher(src)
+        return if (matcher.find()) src.substring(0, matcher.start()) else src
+    }
+
+    private fun textContentHtml(text: String): String {
+        if (text.isBlank()) return ""
+        val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+        return normalized.split('\n').joinToString("\n") { line ->
+            if (line.isBlank()) "<br>" else "<p>${escapeHtml(line)}</p>"
+        }
+    }
+
+    private fun escapeHtml(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun cssColor(color: Int): String {
+        if (Color.alpha(color) == 255) {
+            return String.format(java.util.Locale.ROOT, "#%06x", color and 0xFFFFFF)
+        }
+        return String.format(
+            java.util.Locale.ROOT,
+            "rgba(%d,%d,%d,%.3f)",
+            Color.red(color),
+            Color.green(color),
+            Color.blue(color),
+            Color.alpha(color) / 255f
+        )
+    }
+
+    private fun currentReadBackgroundColor(): Int {
+        val config = ReadBookConfig.durConfig
+        if (config.curBgType() == 0) {
+            runCatching { config.curBgStr().toColorInt() }.getOrNull()?.let { return it }
+        }
+        return ReadBookConfig.bgMeanColor.takeIf { it != 0 }
+            ?: if (AppConfig.isNightTheme) Color.BLACK else Color.WHITE
     }
 
     override fun upPageAnim(upRecorder: Boolean) {
@@ -1105,6 +1273,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun notifyBookChanged() {
         bookChanged = true
+        upCustomContentView()
         if (!ReadBook.inBookshelf) {
             viewModel.removeFromBookshelf { super.finish() }
         }
@@ -1778,6 +1947,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         tts?.clearTts()
         textActionMenu.dismiss()
         popupAction.dismiss()
+        binding.customContentView.destroy()
         binding.readView.onDestroy()
         ReadBook.unregister(this)
         handler.removeCallbacksAndMessages(null) // 清理Handler消息
@@ -1803,9 +1973,18 @@ class ReadBookActivity : BaseReadBookActivity(),
             it.forEach { value ->
                 when (value) {
                     0 -> upSystemUiVisibility()
-                    1 -> readView.upBg()
-                    2 -> readView.upStyle()
-                    3 -> readView.upBgAlpha()
+                    1 -> {
+                        readView.upBg()
+                        upCustomContentView()
+                    }
+                    2 -> {
+                        readView.upStyle()
+                        upCustomContentView()
+                    }
+                    3 -> {
+                        readView.upBgAlpha()
+                        upCustomContentView()
+                    }
                     4 -> readView.upPageSlopSquare()
                     5 -> if (isInitFinish) ReadBook.loadContent(resetPageOffset = false)
                     6 -> readView.upContent(resetPageOffset = false)

@@ -2,8 +2,12 @@ package io.legado.app.ui.book.import.local
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
 import android.view.Menu
 import android.view.ViewGroup
 import android.view.MenuItem
@@ -35,6 +39,7 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.ui.book.import.BaseImportBookActivity
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.book.group.GroupSelectDialog
+import io.legado.app.model.localBook.CustomContentStyle
 import io.legado.app.model.localBook.LocalMediaNames
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.utils.ArchiveUtils
@@ -68,7 +73,6 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     private val adapter by lazy { ImportBookAdapter(this, this) }
     private var scanDocJob: Job? = null
     private var confirmation: AlertDialog? = null
-    private var coverInput: EditText? = null
     private var groupButton: Button? = null
     private var draftIndex = 0
 
@@ -85,18 +89,6 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 toastOnUi("读取目录失败：${e.localizedMessage}")
             }
         }
-    }
-
-    private val selectCover = registerForActivityResult(HandleFileContract()) { result ->
-        result.uri?.let { uri ->
-            if (uri.isContentScheme()) runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            viewModel.drafts.getOrNull(draftIndex)?.book?.customCoverUrl = uri.toString()
-            coverInput?.setText(uri.toString())
-        }
-        viewModel.pendingCoverSelection = false
-        if (viewModel.drafts.isNotEmpty()) showConfirmation(draftIndex)
     }
 
     private val selectFolder = registerForActivityResult(HandleFileContract()) {
@@ -121,7 +113,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 AppConfig.importBookPath = AppConfig.defaultBookTreeUri
             }
             initData()
-            if (viewModel.drafts.isNotEmpty() && !viewModel.saving && !viewModel.pendingCoverSelection) {
+            if (viewModel.drafts.isNotEmpty() && !viewModel.saving) {
                 showConfirmation(viewModel.draftIndex)
             }
         }
@@ -234,16 +226,40 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             }
             layout.addView(this)
         }
-        coverInput = input("封面（HTTP/HTTPS 链接或本地图片）", book.customCoverUrl) {
-            book.customCoverUrl = it.trim().takeIf(String::isNotEmpty)
+        layout.addView(TextView(this).apply {
+            text = "正文内容样式（HTML/CSS/JS，留空使用默认阅读器）"
+        })
+        val styleInput = EditText(this).apply {
+            setText(CustomContentStyle.get(book))
+            typeface = Typeface.MONOSPACE
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            gravity = Gravity.TOP or Gravity.START
+            setHorizontallyScrolling(false)
+            minLines = 8
+            maxLines = 16
+            filters = arrayOf(InputFilter.LengthFilter(CustomContentStyle.MAX_LENGTH))
+            addTextChangedListener { text ->
+                val value = text?.toString() ?: return@addTextChangedListener
+                if (CustomContentStyle.isValid(value)) {
+                    CustomContentStyle.set(book, value)
+                }
+            }
         }
+        layout.addView(
+            styleInput,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (180 * resources.displayMetrics.density).toInt()
+            )
+        )
         layout.addView(Button(this).apply {
-            text = "选择本地封面"
+            text = "插入示例样式模板"
+            isAllCaps = false
             setOnClickListener {
-                viewModel.pauseDraftForCoverSelection()
-                confirmation?.dismiss()
-                confirmation = null
-                selectCover.launch { mode = HandleFileContract.IMAGE }
+                styleInput.setText(CustomContentStyle.DEFAULT_TEMPLATE)
+                styleInput.setSelection(styleInput.text.length)
             }
         })
         layout.addView(TextView(this).apply {
@@ -258,19 +274,19 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             .create()
         dialog.setOnCancelListener { viewModel.drafts.clear() }
         dialog.setOnShowListener {
-            fun coverInvalid(cover: String?): Boolean =
-                !cover.isNullOrBlank() && cover.toUri().scheme !in listOf("http", "https", "content", "file") && !cover.startsWith('/')
-
             fun validateCurrent(): Boolean {
                 if (book.name.isBlank()) {
                     toastOnUi("名称不能为空")
                     return false
                 }
                 if (typeSelect != null) draft.kind = kinds[typeSelect.selectedItemPosition]
-                if (coverInvalid(book.customCoverUrl)) {
-                    toastOnUi("封面请使用 HTTP/HTTPS 链接或选择本地图片")
+                val style = styleInput.text?.toString().orEmpty()
+                val error = CustomContentStyle.validate(style)
+                if (error != null) {
+                    toastOnUi(error)
                     return false
                 }
+                CustomContentStyle.set(book, style)
                 return true
             }
 
@@ -322,7 +338,8 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                     val target = viewModel.drafts[i].book
                     val error = when {
                         target.name.isBlank() -> "第 ${i + 1} 项名称不能为空，请修正"
-                        coverInvalid(target.customCoverUrl) -> "第 ${i + 1} 项封面格式不正确，请修正"
+                        CustomContentStyle.validate(CustomContentStyle.get(target)) != null ->
+                            "第 ${i + 1} 项正文内容样式超过 ${CustomContentStyle.MAX_LABEL}，请修正"
                         else -> null
                     }
                     if (error != null) {

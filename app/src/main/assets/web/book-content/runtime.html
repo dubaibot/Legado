@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: content: file: http: https:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>html,body{margin:0;padding:0;background:var(--rd-bg,transparent);color:var(--rd-text,#222);-webkit-tap-highlight-color:transparent;}body{overflow-x:hidden;word-break:break-word;}#rd-root{width:100%;box-sizing:border-box;}#rd-root *{box-sizing:border-box;}</style>
+<style id="rd-user-css"></style>
+<script>__RD_BOOT_SCRIPT__</script>
+<script>
+(function () {
+  "use strict";
+  var boot = window.__RD_BOOT__ || {};
+  var bridge = window.Android || null;
+  var context = boot.context || {};
+  var listeners = { data: [], theme: [], error: [] };
+  var user = { css: "", html: "", js: "" };
+  var lastHeight = 0;
+  var heightTimer = 0;
+
+  function clone(value) {
+    if (value === undefined || value === null) return null;
+    try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+  }
+
+  function emit(type, payload) {
+    var list = listeners[type] || [];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](clone(payload)); } catch (e) { reportError(e); }
+    }
+  }
+
+  function reportError(error) {
+    var message = error && error.message ? error.message : String(error || "未知错误");
+    var stack = error && error.stack ? String(error.stack) : "";
+    var info = { message: message, stack: stack };
+    emit("error", info);
+    try { if (bridge && bridge.log) bridge.log("error", message); } catch (e) {}
+  }
+  window.__RD_REPORT_ERROR__ = reportError;
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      if (ch === "&") return "&amp;";
+      if (ch === "<") return "&lt;";
+      if (ch === ">") return "&gt;";
+      if (ch === '"') return "&quot;";
+      return "&#39;";
+    });
+  }
+
+  function imageHtml(images) {
+    if (!Array.isArray(images)) return "";
+    return images.map(function (src) {
+      return '<img src="' + escapeHtml(String(src == null ? "" : src).trim()) + '" alt="">';
+    }).join("\n");
+  }
+
+  function replaceToken(text, token, value) {
+    var pattern = new RegExp("\\{\\{\\s*" + token + "\\s*\\}\\}", "g");
+    return text.replace(pattern, function () { return value; });
+  }
+
+  function values() {
+    return {
+      book: context.book == null ? "" : String(context.book),
+      author: context.author == null ? "" : String(context.author),
+      chapter: context.chapter == null ? "" : String(context.chapter),
+      title: context.title == null ? "" : String(context.title),
+      index: context.index == null ? "" : String(context.index),
+      total: context.total == null ? "" : String(context.total),
+      content: context.content == null ? "" : String(context.content),
+      images: imageHtml(context.images)
+    };
+  }
+
+  function applyTemplate(template, asHtml) {
+    var vals = values();
+    var textTokens = ["book", "author", "chapter", "title", "index", "total"];
+    var result = template || "";
+    for (var i = 0; i < textTokens.length; i++) {
+      var token = textTokens[i];
+      var value = vals[token];
+      if (asHtml) value = escapeHtml(value);
+      result = replaceToken(result, token, value);
+    }
+    result = replaceToken(result, "images", vals.images);
+    result = replaceToken(result, "content", vals.content);
+    return result;
+  }
+
+  function normalizeHtml(html) {
+    var value = html || "";
+    value = value.replace(/<head\b[^>]*>[\s\S]*?<\/head>/ig, "");
+    var bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(value);
+    if (bodyMatch) value = bodyMatch[1];
+    value = value.replace(/<!doctype[^>]*>/ig, "")
+      .replace(/<\/?html\b[^>]*>/ig, "")
+      .replace(/<\/?body\b[^>]*>/ig, "");
+    return value;
+  }
+
+  function extractBlocks(code, tag) {
+    var regex = new RegExp("<" + tag + "\\b([^>]*)>([\\s\\S]*?)<\\/" + tag + ">", "gi");
+    var blocks = [];
+    var rest = code.replace(regex, function (_, attrs, body) {
+      blocks.push(body);
+      return "";
+    });
+    return { blocks: blocks, rest: rest };
+  }
+
+  function parseUserCode(code) {
+    var value = code || "";
+    var style = extractBlocks(value, "style");
+    value = style.rest;
+    var script = extractBlocks(value, "script");
+    value = script.rest;
+    user.css = style.blocks.join("\n");
+    user.js = script.blocks.join("\n");
+    user.html = value;
+  }
+
+  function applyTheme() {
+    var theme = context.theme || {};
+    var root = document.documentElement;
+    if (theme.background) root.style.setProperty("--rd-bg", String(theme.background));
+    if (theme.text) root.style.setProperty("--rd-text", String(theme.text));
+    if (theme.accent) root.style.setProperty("--rd-accent", String(theme.accent));
+    root.classList.toggle("rd-night", !!theme.night);
+  }
+
+  function applyContent() {
+    var styleEl = document.getElementById("rd-user-css");
+    if (styleEl) styleEl.textContent = applyTemplate(user.css, false);
+    var root = document.getElementById("rd-root");
+    if (root) root.innerHTML = applyTemplate(normalizeHtml(user.html), true);
+  }
+
+  function callBridge(name, args) {
+    try {
+      if (!bridge || typeof bridge[name] !== "function") return false;
+      var result = bridge[name].apply(bridge, args || []);
+      return result !== false;
+    } catch (e) {
+      reportError(e);
+      return false;
+    }
+  }
+
+  var api = {
+    getContext: function () { return clone(context) || {}; },
+    on: function (event, callback) {
+      if (!listeners[event] || typeof callback !== "function") return function () {};
+      listeners[event].push(callback);
+      return function () {
+        var index = listeners[event].indexOf(callback);
+        if (index >= 0) listeners[event].splice(index, 1);
+      };
+    },
+    next: function () { return callBridge("next", []); },
+    prev: function () { return callBridge("prev", []); },
+    toast: function (message) { return callBridge("toast", [String(message == null ? "" : message)]); },
+    openLink: function (url) { return callBridge("openLink", [String(url || "")]); },
+    toggleMenu: function () { return callBridge("toggleMenu", []); },
+    reportError: function (error) { reportError(error); }
+  };
+  window.__RD = api;
+
+  window.__RD_update = function (next) {
+    if (!next || typeof next !== "object") return;
+    context = next;
+    applyTheme();
+    applyContent();
+    emit("data", context);
+    emit("theme", context.theme || {});
+  };
+
+  window.onerror = function (message, source, line, column, error) {
+    reportError(error || { message: message + " (" + line + ":" + column + ")" });
+    return false;
+  };
+  window.addEventListener("unhandledrejection", function (event) {
+    reportError(event ? event.reason : "未处理的 Promise 异常");
+  });
+  document.addEventListener("click", function (event) {
+    var node = event.target;
+    if (!node || node.tagName !== "A") return;
+    var href = node.getAttribute("href") || "";
+    if (!href) return;
+    event.preventDefault();
+    api.openLink(href);
+  }, false);
+
+  function initRuntime() {
+    parseUserCode(boot.code || "");
+    applyTheme();
+    applyContent();
+    if (user.js) {
+      try {
+        var scriptEl = document.createElement("script");
+        scriptEl.textContent = user.js;
+        document.head.appendChild(scriptEl);
+      } catch (e) {
+        reportError(e);
+      }
+    }
+    emit("data", context);
+    emit("theme", context.theme || {});
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initRuntime);
+  } else {
+    initRuntime();
+  }
+})();
+</script>
+</head>
+<body>
+<div id="rd-root"></div>
+</body>
+</html>

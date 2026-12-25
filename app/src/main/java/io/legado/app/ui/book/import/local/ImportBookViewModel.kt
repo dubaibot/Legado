@@ -138,7 +138,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                     book.totalChapterNum = toc.size
                     book.durChapterTitle = toc.first().title
                     book.latestChapterTitle = toc.last().title
-                    if (kind == LocalMediaNames.Kind.IMAGE && book.customCoverUrl.isNullOrBlank()) {
+                    if (kind == LocalMediaNames.Kind.IMAGE) {
                         book.coverUrl = LocalMediaDirectory.cover(book) ?: matching.first().uri.toString()
                     }
                     chapters.addAll(toc)
@@ -148,14 +148,6 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                     val source = java.io.File(requireNotNull(uri.path))
                     require(source.isFile && source.canRead()) { "无法读取书籍文件：${book.originName}" }
                     book.type = BookType.local or BookType.text
-                }
-                book.customCoverUrl?.let { cover ->
-                    val uri = android.net.Uri.parse(cover)
-                    if (uri.scheme != "http" && uri.scheme != "https") {
-                        val input = if (uri.scheme == "content") context.contentResolver.openInputStream(uri)
-                        else java.io.FileInputStream(uri.path ?: cover)
-                        requireNotNull(input) { "无法读取封面" }.use { it.read() }
-                    }
                 }
                 books.add(book)
             }
@@ -174,22 +166,6 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                             }
                             book.bookUrl = FileDoc.fromUri(saved, false).toString()
                         })
-                    }
-                    book.customCoverUrl?.let { cover ->
-                        val uri = android.net.Uri.parse(cover)
-                        if (uri.scheme != "http" && uri.scheme != "https") {
-                            val target = java.io.File(context.filesDir, "import-covers/${java.util.UUID.randomUUID()}")
-                            pendingFiles.add(target to {
-                                createdFiles.add(target)
-                                target.parentFile?.mkdirs()
-                                val input = if (uri.scheme == "content") context.contentResolver.openInputStream(uri)
-                                else java.io.FileInputStream(uri.path ?: cover)
-                                requireNotNull(input) { "无法读取封面" }.use { stream ->
-                                    target.outputStream().use { stream.copyTo(it) }
-                                }
-                                book.customCoverUrl = target.absolutePath
-                            })
-                        }
                     }
                 }
                 appDb.runInTransaction {
@@ -247,12 +223,6 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         draftIndex = state.getInt("localImportDraftIndex").coerceIn(0, (drafts.size - 1).coerceAtLeast(0))
     }
 
-    fun pauseDraftForCoverSelection() {
-        // Activity-result callbacks recreate the activity; persist the in-memory draft first.
-        pendingCoverSelection = true
-    }
-
-    var pendingCoverSelection = false
     var rootDoc: FileDoc? = null
     val subDocs = arrayListOf<FileDoc>()
     var sort = context.getPrefInt(PreferKey.localBookImportSort)
