@@ -21,6 +21,7 @@ import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
+import io.legado.app.ui.main.rss.RssSourceLauncher
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.launch
@@ -83,11 +84,21 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
                             }
                         },
                         onOpenQuickSource = { type, key ->
-                            (activity as? MainActivity)?.switchToDiscoverTab()
                             when (type) {
-                                "book", "rss" -> discoverViewModel.selectSource(key)
+                                "rss" -> RssSourceLauncher.openByUrl(
+                                    requireContext(),
+                                    viewLifecycleOwner.lifecycleScope,
+                                    key.removePrefix("RSS:"),
+                                    fromDiscover = false,
+                                )
+
+                                "book" -> {
+                                    (activity as? MainActivity)?.switchToDiscoverTab()
+                                    discoverViewModel.selectSource(key)
+                                }
 
                                 "py" -> {
+                                    (activity as? MainActivity)?.switchToDiscoverTab()
                                     pyViewModel.selectSource(key)
                                     discoverViewModel.sources.value
                                         .firstOrNull { it.type == DiscoverSourceType.HOME && it.id == key }

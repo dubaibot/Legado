@@ -1,6 +1,8 @@
 package io.legado.app.ui.main.discovery
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.activity.result.ActivityResultLauncher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -89,6 +91,25 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val newUrl = result.data?.getStringExtra("origin")?.takeIf { it.isNotBlank() } ?: source.url
             discoverViewModel.selectSource("${source.type.name}:$newUrl")
+        }
+    }
+
+    private val rssLauncher: ActivityResultLauncher<Intent> = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        when {
+            !data.getStringExtra("switchRssUrl").isNullOrBlank() -> {
+                RssSourceLauncher.openByUrl(
+                    requireContext(), viewLifecycleOwner.lifecycleScope,
+                    data.getStringExtra("switchRssUrl")!!, rssLauncher,
+                    fromDiscover = true,
+                )
+            }
+            !data.getStringExtra("switchSourceKey").isNullOrBlank() -> {
+                discoverViewModel.selectSource(data.getStringExtra("switchSourceKey")!!)
+            }
         }
     }
 
@@ -223,7 +244,9 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                             RssSourceLauncher.openByUrl(
                                 requireContext(),
                                 viewLifecycleOwner.lifecycleScope,
-                                item.url
+                                item.url,
+                                rssLauncher,
+                                fromDiscover = true,
                             )
                         },
                         onBookTapped = { book ->

@@ -1,6 +1,8 @@
 package io.legado.app.ui.main.rss
 
 import android.content.Context
+import android.content.Intent
+import androidx.activity.result.ActivityResultLauncher
 import com.script.rhino.runScriptWithContext
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssSource
@@ -18,24 +20,35 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 经典订阅源的统一解析与打开入口，供订阅 Tab 与发现页共用 */
 object RssSourceLauncher {
 
-    fun openByUrl(context: Context, scope: CoroutineScope, sourceUrl: String) {
+    fun openByUrl(
+        context: Context,
+        scope: CoroutineScope,
+        sourceUrl: String,
+        launcher: ActivityResultLauncher<Intent>? = null,
+        fromDiscover: Boolean = false,
+    ) {
         scope.launch {
             val source = withContext(IO) { appDb.rssSourceDao.getByKey(sourceUrl) }
             if (source == null) {
                 context.toastOnUi("订阅源不存在，请刷新后重试")
                 return@launch
             }
-            openResolved(context, source)
+            openResolved(context, source, launcher, fromDiscover)
         }
     }
 
     fun open(context: Context, scope: CoroutineScope, rssSource: RssSource) {
         scope.launch {
-            openResolved(context, rssSource)
+            openResolved(context, rssSource, null, false)
         }
     }
 
-    private suspend fun openResolved(context: Context, rssSource: RssSource) {
+    private suspend fun openResolved(
+        context: Context,
+        rssSource: RssSource,
+        launcher: ActivityResultLauncher<Intent>?,
+        fromDiscover: Boolean,
+    ) {
         val resolved: Result<Pair<String?, String?>?> = runCatching {
             withContext(IO) {
                 withTimeoutOrNull(10000) {
@@ -53,25 +66,30 @@ object RssSourceLauncher {
                 return
             }
             val (singleUrl, startHtml) = result
+            fun launch(intent: Intent) {
+                if (launcher != null) launcher.launch(intent) else context.startActivity(intent)
+            }
             when {
                 singleUrl != null -> {
                     if (singleUrl.startsWith("http", true)) {
-                        ReadRssActivity.start(
-                            context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl
-                        )
+                        launch(ReadRssActivity.buildIntent(
+                            context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl,
+                            fromDiscover = fromDiscover,
+                        ))
                     } else {
                         context.openUrl(singleUrl)
                     }
                 }
                 !startHtml.isNullOrBlank() -> {
-                    ReadRssActivity.start(
+                    launch(ReadRssActivity.buildIntent(
                         context, true, rssSource.sourceUrl, rssSource.sourceName,
-                        startHtml = startHtml
-                    )
+                        startHtml = startHtml, fromDiscover = fromDiscover,
+                    ))
                 }
-                else -> context.startActivity<RssSortActivity> {
+                else -> launch(Intent(context, RssSortActivity::class.java).apply {
                     putExtra("sourceUrl", rssSource.sourceUrl)
-                }
+                    putExtra("fromDiscover", fromDiscover)
+                })
             }
         }.onFailure {
             val message = it.localizedMessage?.takeIf { msg -> msg.isNotBlank() }

@@ -19,8 +19,18 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.addCallback
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.viewModels
-import androidx.appcompat.widget.SearchView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.lifecycleScope
@@ -30,6 +40,11 @@ import io.legado.app.databinding.ActivityRssArtivlesBinding
 import io.legado.app.help.source.sortUrls
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.login.SourceLoginActivity
+import io.legado.app.ui.main.discovery.DiscoverSourceType
+import io.legado.app.ui.main.discovery.DiscoverViewModel
+import io.legado.app.ui.main.discovery.SourcePickerDialog
+import io.legado.app.ui.rss.read.RssDiscoverTopBar
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.dialog.VariableDialog
 import io.legado.app.utils.*
@@ -50,6 +65,9 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     private val sortList = mutableListOf<Pair<String, String>>()
     private val fragmentMap = hashMapOf<String, Fragment>()
     private val orientation by lazy { resources.configuration.orientation }
+    private val discoverViewModel: DiscoverViewModel by viewModels()
+    private var titleText by mutableStateOf("")
+    private var showSourcePicker by mutableStateOf(false)
     private val editSourceResult = registerForActivityResult(
         StartActivityContract(RssSourceEditActivity::class.java)
     ) {
@@ -213,6 +231,7 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        setupTopBar()
         binding.viewPager.adapter = adapter
         binding.viewPager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
             override fun onPageSelected(position: Int) {
@@ -223,6 +242,10 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
             upFragments()
         }
         onBackPressedDispatcher.addCallback(this) { //监听返回
+            if (intent.getBooleanExtra("fromDiscover", false)) {
+                finish()
+                return@addCallback
+            }
             if (viewModel.searchKey != null) {
                 // 退出搜索
                 viewModel.searchKey = null
@@ -230,6 +253,121 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                 return@addCallback
             }
             finish()
+        }
+    }
+
+    private fun setupTopBar() {
+        binding.topBarCompose.setContent {
+            LegadoTheme {
+                val sources by discoverViewModel.sources.collectAsStateWithLifecycle()
+                val currentSource by discoverViewModel.currentSource.collectAsStateWithLifecycle()
+                val currentRss = sources.firstOrNull {
+                    it.type == DiscoverSourceType.RSS && it.url == viewModel.rssSource?.sourceUrl
+                } ?: currentSource
+                var showSearch by remember { mutableStateOf(false) }
+                var searchText by remember { mutableStateOf("") }
+                RssDiscoverTopBar(
+                    sourceName = titleText.ifBlank { viewModel.sourceName ?: "订阅源" },
+                    loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
+                    favoriteVisible = false,
+                    onBack = { onBackPressedDispatcher.onBackPressed() },
+                    onPickSource = { showSourcePicker = true },
+                    onRefresh = {
+                        sortUrls = null
+                        viewModel.clearSortCache { upFragments() }
+                    },
+                    onFavorite = {},
+                    onLogin = {
+                        startActivity<SourceLoginActivity> {
+                            putExtra("type", "rssSource")
+                            putExtra("key", viewModel.rssSource?.sourceUrl)
+                        }
+                    },
+                    onMenuItem = ::onTopBarMenuItem,
+                    menuItems = listOf(
+                        R.id.menu_refresh_sort to getString(R.string.refresh_sort),
+                        R.id.menu_set_source_variable to getString(R.string.set_source_variable),
+                        R.id.menu_edit_source to getString(R.string.edit_source),
+                        R.id.menu_switch_layout to getString(R.string.switchLayout),
+                        R.id.menu_read_record to getString(R.string.read_record),
+                        R.id.menu_clear to getString(R.string.clear),
+                    ),
+                    onSearch = if (!viewModel.rssSource?.searchUrl.isNullOrBlank()) {
+                        {
+                            searchText = viewModel.searchKey.orEmpty()
+                            showSearch = true
+                        }
+                    } else null,
+                )
+                if (showSearch) {
+                    AlertDialog(
+                        onDismissRequest = { showSearch = false },
+                        title = { Text("搜索") },
+                        text = {
+                            OutlinedTextField(
+                                value = searchText,
+                                onValueChange = { searchText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showSearch = false
+                                val query = searchText.trim()
+                                if (query.isNotEmpty()) {
+                                    viewModel.searchKey = query
+                                    upFragments()
+                                }
+                            }) { Text("确定") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSearch = false }) { Text("取消") }
+                        },
+                    )
+                }
+                SourcePickerDialog(
+                    visible = showSourcePicker,
+                    sources = sources,
+                    currentSource = currentRss,
+                    onDismiss = { showSourcePicker = false },
+                    onSelected = { source ->
+                        showSourcePicker = false
+                        setResult(RESULT_OK, Intent().putExtra("switchSourceKey", source.key))
+                        finish()
+                    },
+                    onRssSelected = { source ->
+                        showSourcePicker = false
+                        setResult(RESULT_OK, Intent().putExtra("switchRssUrl", source.url))
+                        finish()
+                    },
+                )
+            }
+        }
+    }
+
+    private fun onTopBarMenuItem(itemId: Int) {
+        when (itemId) {
+            R.id.menu_refresh_sort -> {
+                sortUrls = null
+                viewModel.clearSortCache { upFragments() }
+            }
+            R.id.menu_set_source_variable -> setSourceVariable()
+            R.id.menu_edit_source -> viewModel.rssSource?.let {
+                editSourceResult.launch {
+                    putExtra("sourceUrl", it.sourceUrl)
+                }
+            }
+            R.id.menu_clear -> {
+                viewModel.url?.let {
+                    viewModel.clearArticles()
+                }
+            }
+            R.id.menu_switch_layout -> {
+                viewModel.switchLayout()
+                upFragments()
+            }
+            R.id.menu_read_record -> showDialogFragment(ReadRecordDialog(viewModel.rssSource?.sourceUrl))
         }
     }
 
@@ -264,78 +402,6 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         fragmentMap.clear()
         tabScrollViews.clear()
         tabRows.clear()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.rss_articles, menu)
-        menu.findItem(R.id.menu_search)?.apply {
-            val source = viewModel.rssSource
-            val searchUrl = source?.searchUrl ?: return@apply
-            val hasSearchUrl = searchUrl.isNotBlank()
-            isVisible = hasSearchUrl
-            if (hasSearchUrl) {
-                (actionView as? SearchView)?.apply {
-                    isSubmitButtonEnabled = true
-                    setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-                        override fun onQueryTextSubmit(query: String): Boolean {
-                            clearFocus()
-                            start(this@RssSortActivity ,null,source.sourceUrl, query)
-                            return true
-                        }
-
-                        override fun onQueryTextChange(newText: String): Boolean {
-                            return false
-                        }
-                    })
-                    setOnQueryTextFocusChangeListener { _, hasFocus ->
-                        if (!hasFocus) {
-                            isIconified = true
-                        }
-                    }
-                }
-            }
-        }
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_login)?.isVisible =
-            !viewModel.rssSource?.loginUrl.isNullOrBlank()
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_login -> startActivity<SourceLoginActivity> {
-                putExtra("type", "rssSource")
-                putExtra("key", viewModel.rssSource?.sourceUrl)
-            }
-
-            R.id.menu_refresh_sort -> {
-                sortUrls = null
-                viewModel.clearSortCache { upFragments() }
-            }
-            R.id.menu_set_source_variable -> setSourceVariable()
-            R.id.menu_edit_source -> viewModel.rssSource?.let {
-                editSourceResult.launch {
-                    putExtra("sourceUrl", it.sourceUrl)
-                }
-            }
-
-            R.id.menu_clear -> {
-                viewModel.url?.let {
-                    viewModel.clearArticles()
-                }
-            }
-
-            R.id.menu_switch_layout -> {
-                viewModel.switchLayout()
-                upFragments()
-            }
-
-            R.id.menu_read_record -> showDialogFragment(ReadRecordDialog(viewModel.rssSource?.sourceUrl))
-        }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     private fun upFragments() {
@@ -386,11 +452,11 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     private fun upFragmentsView() {
         if (sortList.size == 1) {
             sortList.first().first.takeIf { it.isNotEmpty() }?.let {
-                binding.titleBar.title = viewModel.searchKey ?: it
+                titleText = viewModel.searchKey ?: it
             }
             binding.tabsContainer.gone()
         } else {
-            binding.titleBar.title = viewModel.sourceName
+            titleText = viewModel.sourceName.orEmpty()
             binding.tabsContainer.visible()
             setupMultiLineTabs()
         }
