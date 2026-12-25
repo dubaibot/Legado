@@ -2,11 +2,10 @@ package io.legado.app.ui.main.homepage
 
 import android.os.Bundle
 import android.content.Intent
-import android.provider.DocumentsContract
-import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -17,12 +16,11 @@ import androidx.fragment.app.activityViewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.theme.LegadoTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 首页 Fragment
@@ -49,30 +47,14 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
     /** 底栏占用的底部高度（px），由 MainActivity 通知更新，用于 Compose 内容的底部 padding */
     private var bottomPaddingPx by mutableIntStateOf(0)
 
-    /** SAF 导入 py/html/json/txt 源（多选） */
+    /** SAF 导入书源 / 订阅源 / py 源（多选） */
     private val importDoc = registerForActivityResult(HandleFileContract()) { result ->
-        val uri = result.uri ?: return@registerForActivityResult
-        val defaultName = getDisplayName(uri).substringBeforeLast('.')
-        pyViewModel.onFilePicked(uri, defaultName)
-        // 多选导入
-        if (result.uris.isNotEmpty()) {
-            pyViewModel.onFilesPicked(result.uris.map { u -> u to getDisplayName(u).substringBeforeLast('.') })
-        }
-    }
-
-    /** 从 SAF Uri 获取显示文件名（content:// URI 的 lastPathSegment 不可用） */
-    private fun getDisplayName(uri: Uri): String {
-        return try {
-            if (DocumentsContract.isDocumentUri(requireContext(), uri)) {
-                val proj = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                requireContext().contentResolver.query(uri, proj, null, null, null)?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) ?: "" else ""
-                } ?: ""
-            } else {
-                uri.lastPathSegment?.substringAfterLast('/') ?: ""
-            }
-        } catch (e: Exception) {
-            uri.lastPathSegment?.substringAfterLast('/') ?: ""
+        val uris = (result.uris + listOfNotNull(result.uri)).distinct()
+        if (uris.isEmpty()) return@registerForActivityResult
+        lifecycleScope.launch {
+            val summary = LocalSourceImport.importUris(requireContext(), uris)
+            Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
+            pyViewModel.refreshSources()
         }
     }
 
@@ -108,7 +90,7 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
                         onImportRequested = {
                             importDoc.launch {
                                 mode = HandleFileContract.FILE
-                                allowExtensions = arrayOf("py")
+                                allowExtensions = LocalSourceImport.allowExtensions
                                 multiple = true
                             }
                         },

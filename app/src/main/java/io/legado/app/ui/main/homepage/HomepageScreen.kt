@@ -137,7 +137,6 @@ import io.legado.app.ui.book.search.HotSourcesDialog
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
 import io.legado.app.ui.main.discovery.SourceManageActivity
-import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
 import io.legado.app.ui.main.homepage.HomepageWidgetStore
 import io.legado.app.R
@@ -214,6 +213,7 @@ fun HomepageScreen(
     onBookClick: (name: String?, author: String?, bookUrl: String, origin: String?, coverPath: String?) -> Unit,
     onModuleHeaderClick: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit = { _, _ -> },
+    onLocalImportRequested: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hotViewModel: SearchHotViewModel = viewModel()
@@ -308,6 +308,7 @@ fun HomepageScreen(
             onEnterShelf = { context.startActivity<BookshelfActivity>() },
             onOpenReadRecord = { context.startActivity<ReadRecordActivity>() },
             onOpenQuickSource = onOpenQuickSource,
+            onLocalImportRequested = onLocalImportRequested,
         )
     }
 
@@ -392,6 +393,7 @@ private fun HomepageHomeContent(
     onEnterShelf: () -> Unit,
     onOpenReadRecord: () -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit,
+    onLocalImportRequested: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -718,6 +720,7 @@ private fun HomepageHomeContent(
                 importedNotice = ImportedSourceNotice(type, key, name, count)
                 importedNoticeVersion++
             },
+            onLocalImportRequested = onLocalImportRequested,
         )
     }
     if (showHotSettingsDialog) {
@@ -1531,6 +1534,7 @@ private fun HomepageWidgetEditDialog(
 fun HomepageImportDialog(
     onDismiss: () -> Unit,
     onImported: (type: String, key: String, name: String, count: Int) -> Unit,
+    onLocalImportRequested: () -> Unit,
     initialText: String = "",
 ) {
     val context = LocalContext.current
@@ -1629,42 +1633,6 @@ fun HomepageImportDialog(
         }
     }
 
-    val localFileLauncher = rememberLauncherForActivityResult(HandleFileContract()) { result ->
-        val uris = result.uris.ifEmpty { listOfNotNull(result.uri) }
-        if (uris.isEmpty() || loading) return@rememberLauncherForActivityResult
-        scope.launch {
-            loading = true
-            message = null
-            val fileContents = try {
-                withContext(Dispatchers.IO) {
-                    uris.mapNotNull { uri ->
-                        context.contentResolver.openInputStream(uri)?.use {
-                            it.readBytes().toString(Charsets.UTF_8)
-                        }?.takeIf(String::isNotBlank)
-                    }
-                }
-            } catch (e: Exception) {
-                message = e.message ?: "读取本地文件失败"
-                emptyList()
-            } finally {
-                loading = false
-            }
-            if (fileContents.isEmpty()) {
-                if (message == null) message = "本地文件内容为空或无法读取"
-                return@launch
-            }
-            val combined = fileContents.joinToString("\n")
-            input = combined
-            val parsed = fileContents.flatMap { parseContent(it) }
-            if (parsed.isNotEmpty()) {
-                drafts = parsed
-                expandedGroupKey = null
-            } else {
-                parseInput(combined)
-            }
-        }
-    }
-
     LaunchedEffect(initialText) {
         if (initialText.isNotBlank() && !autoParsed) {
             autoParsed = true
@@ -1739,16 +1707,7 @@ fun HomepageImportDialog(
                         label = { Text("粘贴链接或书源/订阅源内容") },
                     )
                     Spacer(Modifier.height(8.dp))
-                    TextButton(
-                        onClick = {
-                            localFileLauncher.launch {
-                                mode = HandleFileContract.FILE
-                                allowExtensions = arrayOf("json", "txt")
-                                multiple = true
-                            }
-                        },
-                        enabled = !loading,
-                    ) {
+                    TextButton(onClick = onLocalImportRequested, enabled = !loading) {
                         Icon(
                             painter = painterResource(R.drawable.ic_import),
                             contentDescription = null,
@@ -1756,11 +1715,6 @@ fun HomepageImportDialog(
                         )
                         Text("  本地导入", modifier = Modifier.padding(start = 4.dp))
                     }
-                    Text(
-                        text = "支持 .json / .txt 书源或订阅源，可多选",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = pageSecondaryTextColor(),
-                    )
                 } else {
                     Text(
                         text = "识别到 ${drafts.size} 个源，可修改名称和分组",

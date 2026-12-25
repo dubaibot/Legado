@@ -218,6 +218,7 @@ fun DiscoverScreen(
     onSettingsRequested: () -> Unit,
     onEditRequested: (DiscoverSourceItem) -> Unit,
     onImportRequested: () -> Unit,
+    onLocalImportRequested: () -> Unit,
     onNetworkImportRequested: (Int, String) -> Unit,
     onStartHtmlVisibilityChanged: (Boolean) -> Unit,
     onLoginRequested: (DiscoverSourceItem) -> Unit,
@@ -603,6 +604,7 @@ fun DiscoverScreen(
                 showHomepageImportDialog = false
                 viewModel.refresh()
             },
+            onLocalImportRequested = onLocalImportRequested,
         )
     }
 }

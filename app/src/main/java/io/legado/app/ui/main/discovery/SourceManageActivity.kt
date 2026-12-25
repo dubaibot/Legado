@@ -68,7 +68,6 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.utils.StringUtils
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.sendToClip
-import io.legado.app.help.python.PyLoader
 import io.legado.app.model.CheckSource
 import io.legado.app.ui.book.source.check.CheckSourceActivity
 import io.legado.app.lib.theme.view.ThemeCheckBox
@@ -77,6 +76,7 @@ import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.ui.main.homepage.HomepageImportDialog
@@ -148,37 +148,21 @@ class SourceManageActivity : BaseComposeActivity() {
         }
     }
     private val importDoc = registerForActivityResult(HandleFileContract()) { result ->
-        result.uri?.let { uri ->
-            lifecycleScope.launch {
-                try {
-                    val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
-                        ?.takeIf { it.isNotBlank() } ?: "imported"
-                    val content = withContext(Dispatchers.IO) {
-                        contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-                    }
-                    if (isPySource(name, content)) {
-                        val ok = withContext(Dispatchers.IO) { PyLoader.installFromUri(uri, name) }
-                        Toast.makeText(
-                            this@SourceManageActivity,
-                            if (ok) "py 源导入成功" else "py 源导入失败",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        refreshHomeSources()
-                    } else if (content.isNotBlank()) {
-                        homepageImportInitialText = content
-                        showHomepageImport = true
-                    } else {
-                        Toast.makeText(this@SourceManageActivity, "无法识别导入内容", Toast.LENGTH_SHORT).show()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        this@SourceManageActivity,
-                        e.localizedMessage ?: "导入失败，请重试",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+        val uris = (result.uris + listOfNotNull(result.uri)).distinct()
+        if (uris.isEmpty()) return@registerForActivityResult
+        lifecycleScope.launch {
+            try {
+                val summary = LocalSourceImport.importUris(this@SourceManageActivity, uris)
+                Toast.makeText(this@SourceManageActivity, summary.message(), Toast.LENGTH_LONG).show()
+                refreshHomeSources()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@SourceManageActivity,
+                    e.localizedMessage ?: "导入失败，请重试",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
@@ -826,7 +810,8 @@ class SourceManageActivity : BaseComposeActivity() {
                             ) {
                                 importDoc.launch {
                                     mode = HandleFileContract.FILE
-                                    allowExtensions = arrayOf("txt", "json", "py")
+                                    allowExtensions = LocalSourceImport.allowExtensions
+                                    multiple = true
                                 }
                             })
                             if (selectedTab == null || selectedTab == SourceTab.RSS) {
@@ -1324,6 +1309,13 @@ class SourceManageActivity : BaseComposeActivity() {
                         Toast.LENGTH_LONG,
                     ).show()
                 },
+                onLocalImportRequested = {
+                    importDoc.launch {
+                        mode = HandleFileContract.FILE
+                        allowExtensions = LocalSourceImport.allowExtensions
+                        multiple = true
+                    }
+                },
                 initialText = homepageImportInitialText,
             )
         }
@@ -1371,13 +1363,6 @@ class SourceManageActivity : BaseComposeActivity() {
 
     private fun String?.groups(): List<String> =
         this?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty().toList()
-
-    private fun isPySource(fileName: String, content: String): Boolean {
-        if (fileName.endsWith(".py", ignoreCase = true)) return true
-        if (content.isBlank()) return false
-        return content.contains("def ") || content.contains("import ") || content.contains("class ") ||
-            content.contains("@app") || content.contains("#!/usr/bin/env python") || content.startsWith("#!")
-    }
 }
 
 @Composable

@@ -1,11 +1,10 @@
 package io.legado.app.ui.main.discovery
 
 import android.os.Bundle
-import android.net.Uri
-import android.provider.OpenableColumns
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +23,7 @@ import io.legado.app.ui.book.search.SearchContentType
 import androidx.activity.result.contract.ActivityResultContracts
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
@@ -71,10 +71,12 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
 
     private val importDoc = registerForActivityResult(HandleFileContract()) { result ->
         val uris = (result.uris + listOfNotNull(result.uri)).distinct()
-        when (uris.size) {
-            0 -> Unit
-            1 -> pyViewModel.onFilePicked(uris.single(), getDisplayName(uris.single()))
-            else -> pyViewModel.onFilesPicked(uris.map { it to getDisplayName(it) })
+        if (uris.isEmpty()) return@registerForActivityResult
+        viewLifecycleOwner.lifecycleScope.launch {
+            val summary = LocalSourceImport.importUris(requireContext(), uris)
+            Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
+            discoverViewModel.refresh()
+            pyViewModel.refreshSources()
         }
     }
 
@@ -89,15 +91,6 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
             discoverViewModel.selectSource("${source.type.name}:$newUrl")
         }
     }
-
-    private fun getDisplayName(uri: Uri): String = runCatching {
-        requireContext().contentResolver.query(
-            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
-    }.getOrNull()?.takeIf { it.isNotBlank() }
-        ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported.py"
 
     override fun onResume() {
         super.onResume()
@@ -195,7 +188,14 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                         onImportRequested = {
                             importDoc.launch {
                                 mode = HandleFileContract.FILE
-                                allowExtensions = arrayOf("py")
+                                allowExtensions = LocalSourceImport.allowExtensions
+                                multiple = true
+                            }
+                        },
+                        onLocalImportRequested = {
+                            importDoc.launch {
+                                mode = HandleFileContract.FILE
+                                allowExtensions = LocalSourceImport.allowExtensions
                                 multiple = true
                             }
                         },
