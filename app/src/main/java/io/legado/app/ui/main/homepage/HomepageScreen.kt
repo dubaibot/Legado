@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +132,7 @@ import io.legado.app.ui.book.search.HotSourcesDialog
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
 import io.legado.app.ui.main.discovery.SourceManageActivity
+import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
 import io.legado.app.ui.main.homepage.HomepageWidgetStore
 import io.legado.app.R
@@ -1426,7 +1428,7 @@ fun HomepageImportDialog(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val rssGroups by appDb.rssSourceDao.flowGroups()
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    var nextKey = 0
+    var nextKey by remember { mutableIntStateOf(0) }
 
     fun parseContent(content: String): List<ImportSourceDraft> {
         val text = content.trim().removePrefix("\uFEFF")
@@ -1510,6 +1512,42 @@ fun HomepageImportDialog(
         }
     }
 
+    val localFileLauncher = rememberLauncherForActivityResult(HandleFileContract()) { result ->
+        val uris = result.uris.ifEmpty { listOfNotNull(result.uri) }
+        if (uris.isEmpty() || loading) return@rememberLauncherForActivityResult
+        scope.launch {
+            loading = true
+            message = null
+            val fileContents = try {
+                withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        context.contentResolver.openInputStream(uri)?.use {
+                            it.readBytes().toString(Charsets.UTF_8)
+                        }?.takeIf(String::isNotBlank)
+                    }
+                }
+            } catch (e: Exception) {
+                message = e.message ?: "读取本地文件失败"
+                emptyList()
+            } finally {
+                loading = false
+            }
+            if (fileContents.isEmpty()) {
+                if (message == null) message = "本地文件内容为空或无法读取"
+                return@launch
+            }
+            val combined = fileContents.joinToString("\n")
+            input = combined
+            val parsed = fileContents.flatMap { parseContent(it) }
+            if (parsed.isNotEmpty()) {
+                drafts = parsed
+                expandedGroupKey = null
+            } else {
+                parseInput(combined)
+            }
+        }
+    }
+
     LaunchedEffect(initialText) {
         if (initialText.isNotBlank() && !autoParsed) {
             autoParsed = true
@@ -1582,6 +1620,29 @@ fun HomepageImportDialog(
                         onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth().height(140.dp),
                         label = { Text("粘贴链接或书源/订阅源内容") },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            localFileLauncher.launch {
+                                mode = HandleFileContract.FILE
+                                allowExtensions = arrayOf("json", "txt")
+                                multiple = true
+                            }
+                        },
+                        enabled = !loading,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_import),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text("  本地导入", modifier = Modifier.padding(start = 4.dp))
+                    }
+                    Text(
+                        text = "支持 .json / .txt 书源或订阅源，可多选",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = pageSecondaryTextColor(),
                     )
                 } else {
                     Text(
