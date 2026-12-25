@@ -7,6 +7,7 @@ import android.net.Uri
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -79,7 +80,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -99,10 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
-import com.bumptech.glide.integration.compose.GlideImage
 import io.legado.app.R
-import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.SearchBook
@@ -112,11 +109,18 @@ import io.legado.app.constant.AppLog
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.http.newCallResponse
+import io.legado.app.help.http.okHttpClient
+import io.legado.app.help.http.text
 import io.legado.app.help.webView.WebJsExtensions
+import io.legado.app.help.webView.WebJsExtensions.Companion.JS_INJECTION
+import io.legado.app.help.webView.WebJsExtensions.Companion.JS_URL
+import io.legado.app.help.webView.WebJsExtensions.Companion.basicJs
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameBasic
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
+import io.legado.app.help.webView.WebJsExtensions.Companion.nameUrl
 import io.legado.app.lib.theme.eInkGrayscale
 import io.legado.app.ui.main.discovery.explore.DISCOVER_TAG_EXPAND_THRESHOLD
 import io.legado.app.ui.main.discovery.explore.DiscoverExploreKindsController
@@ -132,6 +136,7 @@ import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.main.homepage.HomepageImportDialog
 import io.legado.app.ui.rss.favorites.RssFavoritesActivity
 import io.legado.app.ui.widget.components.AppBookCover
+import io.legado.app.ui.widget.components.AppImage
 import io.legado.app.ui.widget.components.FlexWrapItemSpec
 import io.legado.app.ui.widget.components.ModernTagBar
 import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
@@ -148,6 +153,9 @@ import io.legado.app.utils.splitNotBlank
 import splitties.init.appCtx
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayInputStream
 import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class DiscoverLayout(val prefValue: Int, val label: String) {
@@ -467,6 +475,7 @@ fun DiscoverScreen(
                                 rssViewModel.startHtmlUserAgent, rssViewModel.startHtmlCookie,
                                 onClose = { viewModel.backSource() },
                                 pageUrl = if (isSinglePage) singlePageUrl else null,
+                                headers = rssViewModel.startHtmlHeaders,
                             )
                         }
                     } else {
@@ -1129,7 +1138,7 @@ private fun RssContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (!article.image.isNullOrBlank()) {
-                                        SourceVideoImage(article.image.orEmpty(), article.title)
+                                        SourceVideoImage(article.image.orEmpty(), article.title, article.origin)
                                     } else {
                                         Text(
                                             article.title.take(2),
@@ -1169,7 +1178,7 @@ private fun RssContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (!article.image.isNullOrBlank()) {
-                                        SourceVideoImage(article.image.orEmpty(), article.title)
+                                        SourceVideoImage(article.image.orEmpty(), article.title, article.origin)
                                     } else {
                                         Text(
                                             article.title.take(2),
@@ -1197,7 +1206,7 @@ private fun RssContent(
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             ) {
                                 if (!article.image.isNullOrBlank()) {
-                                    SourceVideoImage(article.image.orEmpty(), article.title)
+                                    SourceVideoImage(article.image.orEmpty(), article.title, article.origin)
                                 } else {
                                     Text(
                                         article.title.take(2),
@@ -1334,7 +1343,7 @@ private fun HomeContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (video.pic.isNotEmpty()) {
-                                        SourceVideoImage(video.pic, video.title)
+                                        SourceVideoImage(video.pic, video.title, viewModel.selectedSourceId)
                                     } else {
                                         Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
                                     }
@@ -1358,7 +1367,7 @@ private fun HomeContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                 ) {
                                     if (video.pic.isNotEmpty()) {
-                                        SourceVideoImage(video.pic, video.title)
+                                        SourceVideoImage(video.pic, video.title, viewModel.selectedSourceId)
                                     } else {
                                         Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
                                     }
@@ -1374,7 +1383,7 @@ private fun HomeContent(
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             ) {
                                 if (video.pic.isNotEmpty()) {
-                                    SourceVideoImage(video.pic, video.title)
+                                    SourceVideoImage(video.pic, video.title, viewModel.selectedSourceId)
                                 } else {
                                     Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
                                 }
@@ -1477,10 +1486,17 @@ private fun CategoryChip(name: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-private fun SourceVideoImage(url: String, title: String) {
-    GlideImage(url, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+private fun SourceVideoImage(url: String, title: String, sourceOrigin: String? = null) {
+    // 传 sourceOrigin 让 OkHttpStreamFetcher 注入源请求头并执行 coverDecodeJs 图片解密，
+    // 与经典订阅 RssArticlesAdapter / RssAdapter 的封面加载链路保持一致。
+    AppImage(
+        modifier = Modifier.fillMaxSize(),
+        model = url,
+        contentDescription = title,
+        sourceOrigin = sourceOrigin,
+        contentScale = ContentScale.Crop,
+    )
 }
 
 @Composable
@@ -1491,8 +1507,9 @@ private fun RssStartHtmlContent(
     cookie: String?,
     onClose: () -> Unit,
     pageUrl: String? = null,
+    headers: Map<String, String> = emptyMap(),
 ) {
-    key(source.sourceUrl, html, userAgent, cookie, pageUrl) {
+    key(source.sourceUrl, html, userAgent, cookie, pageUrl, headers) {
         var webView by remember { mutableStateOf<WebView?>(null) }
         var isResumed by remember { mutableStateOf(false) }
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -1524,6 +1541,8 @@ private fun RssStartHtmlContent(
                         addJavascriptInterface(WebCacheManager, nameCache)
                         val activity = findActivity(viewContext) as? androidx.appcompat.app.AppCompatActivity
                         val bridge = WebJsExtensions(source, activity, this)
+                        val webCookieManager = CookieManager.getInstance()
+                        var jsInjected = false
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                 handleUrlLoading(request.url)
@@ -1570,6 +1589,119 @@ private fun RssStartHtmlContent(
                                 }
                             }
 
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                // 与经典订阅 ReadRssActivity 一致：每个页面都全局注入 basicJs，
+                                // 否则 window.close() / screen.orientation.lock 在页面内跳转后失效。
+                                view?.evaluateJavascript(basicJs, null)
+                            }
+
+                            /**
+                             * 与经典订阅 ReadRssActivity.CustomWebViewClient 对齐：
+                             * 1. 拦截 nameUrl 返回 JS_INJECTION + preloadJs，保证 JS 桥可用；
+                             * 2. 有 preloadJs 时主框架经 OkHttp 重新请求并注入 JS_URL / 同步 Cookie，
+                             *    避免页面内跳转后桥丢失、Cookie 丢失导致的转圈或空白；
+                             * 3. 执行源的 contentBlacklist / contentWhitelist。
+                             */
+                            override fun shouldInterceptRequest(
+                                view: WebView, request: WebResourceRequest
+                            ): WebResourceResponse? {
+                                val url = request.url.toString()
+                                if (!jsInjected && url == nameUrl) {
+                                    jsInjected = true
+                                    return WebResourceResponse(
+                                        "text/javascript",
+                                        "utf-8",
+                                        ByteArrayInputStream(
+                                            "(() => {$JS_INJECTION\n${source.preloadJs.orEmpty()}\n})();".toByteArray()
+                                        )
+                                    )
+                                }
+                                if (request.isForMainFrame && !source.preloadJs.isNullOrBlank()) {
+                                    jsInjected = false
+                                    if (url.startsWith("data:text/html;") || request.method == "POST") {
+                                        return super.shouldInterceptRequest(view, request)
+                                    }
+                                    return runBlocking(IO) {
+                                        getModifiedContentWithJs(url, request, webCookieManager)
+                                            ?: super.shouldInterceptRequest(view, request)
+                                    }
+                                }
+                                val blacklist = source.contentBlacklist?.splitNotBlank(",")
+                                if (!blacklist.isNullOrEmpty()) {
+                                    blacklist.forEach { rule ->
+                                        try {
+                                            if (url.startsWith(rule) || url.matches(rule.toRegex())) {
+                                                return createEmptyResource()
+                                            }
+                                        } catch (e: java.util.regex.PatternSyntaxException) {
+                                            AppLog.put("黑名单规则正则语法错误 源名称:${source.sourceName} 正则:$rule", e)
+                                        }
+                                    }
+                                } else {
+                                    val whitelist = source.contentWhitelist?.splitNotBlank(",")
+                                    if (!whitelist.isNullOrEmpty()) {
+                                        whitelist.forEach { rule ->
+                                            try {
+                                                if (url.startsWith(rule) || url.matches(rule.toRegex())) {
+                                                    return super.shouldInterceptRequest(view, request)
+                                                }
+                                            } catch (e: java.util.regex.PatternSyntaxException) {
+                                                AppLog.put("白名单规则正则语法错误 源名称:${source.sourceName} 正则:$rule", e)
+                                            }
+                                        }
+                                        return createEmptyResource()
+                                    }
+                                }
+                                return super.shouldInterceptRequest(view, request)
+                            }
+
+                            private suspend fun getModifiedContentWithJs(
+                                url: String,
+                                request: WebResourceRequest,
+                                cookieManager: CookieManager,
+                            ): WebResourceResponse? {
+                                try {
+                                    val cookie = cookieManager.getCookie(url)
+                                    val res = okHttpClient.newCallResponse {
+                                        url(url)
+                                        method(request.method, null)
+                                        if (!cookie.isNullOrEmpty()) addHeader("Cookie", cookie)
+                                        request.requestHeaders?.forEach { (key, value) ->
+                                            addHeader(key, value)
+                                        }
+                                    }
+                                    res.headers("Set-Cookie").forEach { setCookie ->
+                                        cookieManager.setCookie(url, setCookie)
+                                    }
+                                    val body = res.body
+                                    val contentType = body.contentType()
+                                    val mimeType = contentType?.toString()?.substringBefore(";") ?: "text/html"
+                                    val charset = contentType?.charset() ?: Charsets.UTF_8
+                                    val bodyText = body.text().let { originalText ->
+                                        if (originalText.contains(nameUrl)) originalText
+                                        else {
+                                            val headStart = originalText.indexOf("<head", ignoreCase = true)
+                                            if (headStart >= 0) {
+                                                val closingHead = originalText.indexOf('>', startIndex = headStart)
+                                                if (closingHead >= 0) {
+                                                    StringBuilder(originalText).insert(closingHead + 1, JS_URL).toString()
+                                                } else originalText
+                                            } else originalText
+                                        }
+                                    }
+                                    return WebResourceResponse(
+                                        mimeType,
+                                        charset.name(),
+                                        ByteArrayInputStream(bodyText.toByteArray(charset))
+                                    )
+                                } catch (_: Exception) {
+                                    return null
+                                }
+                            }
+
+                            private fun createEmptyResource(): WebResourceResponse =
+                                WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream("".toByteArray()))
+
                             override fun onPageFinished(view: WebView, url: String?) {
                                 source.injectJs?.takeIf { it.isNotBlank() }?.let { view.evaluateJavascript(it, null) }
                             }
@@ -1605,29 +1737,31 @@ private fun RssStartHtmlContent(
                         fun performLoad() {
                             if (webView !== view) return
                             if (!pageUrl.isNullOrBlank()) {
-                                val headers = userAgent?.let { mapOf("User-Agent" to it) }.orEmpty()
-                                if (headers.isEmpty()) view.loadUrl(pageUrl) else view.loadUrl(pageUrl, headers)
+                                val loadHeaders = headers.toMutableMap()
+                                if (userAgent != null) loadHeaders["User-Agent"] = userAgent
+                                // 与经典订阅 ReadRssActivity 一致：带齐源 header（UA / Referer / 动态 JS 头）
+                                if (loadHeaders.isEmpty()) view.loadUrl(pageUrl) else view.loadUrl(pageUrl, loadHeaders)
                             } else {
-                                view.loadDataWithBaseURL(source.sourceUrl, html, "text/html", "utf-8", source.sourceUrl)
+                                val baseUrl = if (source.loadWithBaseUrl) source.sourceUrl else null
+                                view.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", source.sourceUrl)
                             }
                         }
-                        if (cookie.isNullOrBlank()) {
-                            performLoad()
-                        } else {
-                            val manager = CookieManager.getInstance()
-                            val cookies = cookie.split(';').map(String::trim).filter(String::isNotEmpty)
-                            fun loadWhenReady(remaining: Int) {
-                                if (remaining == 0) {
-                                    manager.flush()
-                                    performLoad()
-                                } else {
-                                    manager.setCookie(targetUrl, cookies[cookies.lastIndex - remaining + 1]) {
-                                        loadWhenReady(remaining - 1)
-                                    }
+                        // 与经典订阅 CookieManager.applyToWebView 一致：按目标页面基域应用 Cookie，
+                        // 避免把 Cookie 绑死在 sourceUrl 导致目标域名收不到登录态。
+                        // 使用 ViewModel 已按源 key 取到的 cookie，兼容 singleUrl 目标域名与源地址不同的情况。
+                        val cookieBaseUrl = io.legado.app.utils.NetworkUtils.getBaseUrl(targetUrl)
+                        val cookies = cookie.orEmpty().split(';').map(String::trim).filter(String::isNotEmpty)
+                        fun loadWhenReady(remaining: Int) {
+                            if (remaining == 0 || cookieBaseUrl == null) {
+                                webCookieManager.flush()
+                                performLoad()
+                            } else {
+                                webCookieManager.setCookie(cookieBaseUrl, cookies[cookies.lastIndex - remaining + 1]) {
+                                    loadWhenReady(remaining - 1)
                                 }
                             }
-                            loadWhenReady(cookies.size)
                         }
+                        loadWhenReady(cookies.size)
                     }
                 },
                 onRelease = {

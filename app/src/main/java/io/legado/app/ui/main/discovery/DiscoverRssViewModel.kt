@@ -11,8 +11,7 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.help.source.sortUrls
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.CookieStore
-import io.legado.app.help.webView.WebJsExtensions.Companion.JS_INJECTION
-import io.legado.app.help.webView.WebJsExtensions.Companion.basicJs
+import io.legado.app.help.webView.WebJsExtensions.Companion.JS_URL
 import io.legado.app.help.webView.WebJsExtensions.Companion.ensureStartHtmlModalCompat
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameUrl
 import io.legado.app.model.rss.Rss
@@ -25,8 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import com.script.rhino.runScriptWithContext
-import org.jsoup.Jsoup
-import org.jsoup.nodes.DataNode
 
 class DiscoverRssViewModel : ViewModel() {
     var categories by mutableStateOf<List<Pair<String, String>>>(emptyList())
@@ -49,6 +46,9 @@ class DiscoverRssViewModel : ViewModel() {
     var startHtmlUserAgent by mutableStateOf<String?>(null)
         private set
     var startHtmlCookie by mutableStateOf<String?>(null)
+        private set
+    /** 源请求头（含 UA / Referer / 动态 JS 头），供内嵌 WebView 加载目标页时使用 */
+    var startHtmlHeaders by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var page by mutableStateOf(1)
         private set
@@ -79,6 +79,7 @@ class DiscoverRssViewModel : ViewModel() {
         singleUrlPageUrl = null
         startHtmlUserAgent = null
         startHtmlCookie = null
+        startHtmlHeaders = emptyMap()
         categories = emptyList()
         selectedCategory = null
         articles = emptyList()
@@ -92,10 +93,11 @@ class DiscoverRssViewModel : ViewModel() {
             try {
                 val loaded = withContext(IO) { appDb.rssSourceDao.getByKey(url) }
                     ?: throw IllegalStateException("订阅源不存在")
-                val (processed, userAgent, cookie) = withContext(IO) {
+                val (processed, headers, cookie) = withContext(IO) {
+                    val headerMap = runScriptWithContext { loaded.getHeaderMap() }
                     Triple(
                         loaded.processStartHtml(),
-                        loaded.getHeaderMap()["User-Agent"] ?: AppConfig.userAgent,
+                        headerMap,
                         CookieStore.getCookie(url),
                     )
                 }
@@ -103,7 +105,8 @@ class DiscoverRssViewModel : ViewModel() {
                 source = loaded
                 startHtmlSource = loaded
                 startHtml = processed
-                startHtmlUserAgent = userAgent
+                startHtmlHeaders = headers
+                startHtmlUserAgent = headers["User-Agent"] ?: AppConfig.userAgent
                 startHtmlCookie = cookie
                 isLoading = false
             } catch (e: CancellationException) {
@@ -130,6 +133,7 @@ class DiscoverRssViewModel : ViewModel() {
         singleUrlPageUrl = null
         startHtmlUserAgent = null
         startHtmlCookie = null
+        startHtmlHeaders = emptyMap()
         categories = emptyList()
         selectedCategory = null
         articles = emptyList()
@@ -144,10 +148,10 @@ class DiscoverRssViewModel : ViewModel() {
                 val loaded = withContext(IO) { appDb.rssSourceDao.getByKey(url) }
                     ?: throw IllegalStateException("订阅源不存在")
                 if (loaded.singleUrl) {
-                    val (targetUrl, userAgent, cookie) = withContext(IO) {
+                    val (targetUrl, headers, cookie) = withContext(IO) {
                         Triple(
                             resolveSingleTargetUrl(loaded),
-                            loaded.getHeaderMap()["User-Agent"] ?: AppConfig.userAgent,
+                            runScriptWithContext { loaded.getHeaderMap() },
                             CookieStore.getCookie(loaded.sourceUrl),
                         )
                     }
@@ -155,7 +159,8 @@ class DiscoverRssViewModel : ViewModel() {
                     source = loaded
                     startHtmlSource = loaded
                     singleUrlPageUrl = targetUrl
-                    startHtmlUserAgent = userAgent
+                    startHtmlHeaders = headers
+                    startHtmlUserAgent = headers["User-Agent"] ?: AppConfig.userAgent
                     startHtmlCookie = cookie
                     isLoading = false
                     return@launch
@@ -362,34 +367,47 @@ private suspend fun RssSource.processStartHtml(): String {
     }
     require(rawHtml.isNotBlank()) { "订阅源首页为空" }
 
+    // 与经典订阅 ReadRssViewModel.loadStartHtml 一致：纯字符串拼接，不经过 Jsoup 重排 DOM，
+    // 避免破坏 startHtml 内联脚本、模板字面量、条件注释和大小写敏感属性。
     val htmlWithStartJs = startJs.orEmpty().takeIf { it.isNotBlank() }?.let { script ->
         val bodyEnd = rawHtml.lastIndexOf("</body>", ignoreCase = true)
         if (bodyEnd >= 0) rawHtml.substring(0, bodyEnd) + "<script>$script</script>" + rawHtml.substring(bodyEnd)
-        else "<body>$rawHtml<script>$script</script></body>"
+        else "$rawHtml<script>$script</script>"
     } ?: rawHtml
 
-    val document = Jsoup.parse(htmlWithStartJs)
-    document.select("script[src]").filter { it.attr("src") == nameUrl }.forEach { it.remove() }
-    val bridgeScript = document.createElement("script").appendChild(
-        DataNode("(() => {$JS_INJECTION\n${basicJs.orEmpty()}\n${preloadJs.orEmpty()}\n})();"),
-    )
-    document.head().prependChild(bridgeScript)
-    val htmlWithBridge = document.outerHtml()
-    val style = startStyle?.takeIf { it.isNotBlank() } ?: this.style
-    val result = if (style.isNullOrBlank()) {
-        htmlWithBridge
+    // 与经典订阅 clHtml(injectBridge = true) 一致：通过 JS_URL 外链脚本注入桥，
+    // 由 WebViewClient.shouldInterceptRequest 返回 (() => {JS_INJECTION + preloadJs})();
+    // basicJs 在 onPageStarted 中全局注入，保证每个新页面都能拿到完整桥能力。
+    val htmlWithBridge = if (htmlWithStartJs.contains(nameUrl)) {
+        htmlWithStartJs
     } else {
-        val styleEnd = htmlWithBridge.indexOf("</style>", ignoreCase = true)
-        if (styleEnd >= 0) {
-            val insertAt = styleEnd + "</style>".length
-            htmlWithBridge.substring(0, insertAt) + "<style>$style</style>" + htmlWithBridge.substring(insertAt)
-        } else {
-            val headEnd = htmlWithBridge.indexOf("</head>", ignoreCase = true)
+        val headStart = htmlWithStartJs.indexOf("<head", ignoreCase = true)
+        if (headStart >= 0) {
+            val headEnd = htmlWithStartJs.indexOf('>', startIndex = headStart)
             if (headEnd >= 0) {
-                htmlWithBridge.substring(0, headEnd) + "<style>$style</style>" + htmlWithBridge.substring(headEnd)
+                htmlWithStartJs.substring(0, headEnd + 1) + JS_URL + htmlWithStartJs.substring(headEnd + 1)
             } else {
-                "<head><style>$style</style></head>$htmlWithBridge"
+                JS_URL + htmlWithStartJs
             }
+        } else {
+            "<head>$JS_URL</head>" + htmlWithStartJs
+        }
+    }
+
+    val style = startStyle?.takeIf { it.isNotBlank() } ?: this.style
+    val finalStyle = if (style.isNullOrBlank()) {
+        "img{max-width:100% !important; width:auto; height:auto;}video{object-fit:fill; max-width:100% !important; width:auto; height:auto;}body{word-wrap:break-word; height:auto;max-width: 100%; width:auto;}"
+    } else style
+    val result = if (htmlWithBridge.contains("</style>", ignoreCase = true)) {
+        val styleEnd = htmlWithBridge.indexOf("</style>", ignoreCase = true)
+        val insertAt = styleEnd + "</style>".length
+        htmlWithBridge.substring(0, insertAt) + "<style>$finalStyle</style>" + htmlWithBridge.substring(insertAt)
+    } else {
+        val headEnd = htmlWithBridge.indexOf("</head>", ignoreCase = true)
+        if (headEnd >= 0) {
+            htmlWithBridge.substring(0, headEnd) + "<style>$finalStyle</style>" + htmlWithBridge.substring(headEnd)
+        } else {
+            "<style>$finalStyle</style>" + htmlWithBridge
         }
     }
     return ensureStartHtmlModalCompat(result)
