@@ -14,7 +14,7 @@ static def releaseTime() {
 }
 
 def name = "myreader"
-def appVersion = "3.26.120019"
+def appVersion = "3.26.120020"
 def gitCommits = 0
 try {
     def result = 'git rev-list HEAD --count'.execute().text.trim()
