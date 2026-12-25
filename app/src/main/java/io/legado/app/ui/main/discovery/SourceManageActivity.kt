@@ -1,7 +1,9 @@
 package io.legado.app.ui.main.discovery
 
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog as AppAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -38,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +61,7 @@ import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.AppPattern
+import io.legado.app.constant.EventBus
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.RssSource
@@ -69,14 +74,19 @@ import io.legado.app.utils.StringUtils
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.sendToClip
 import io.legado.app.model.CheckSource
+import io.legado.app.model.Debug
 import io.legado.app.ui.book.source.check.CheckSourceActivity
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.lib.theme.view.ThemeSwitch
 import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.association.ImportRssSourceDialog
+import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
+import io.legado.app.ui.config.CheckSourceConfig
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.file.LocalSourceImport
+import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.ui.main.homepage.HomepageImportDialog
@@ -84,8 +94,12 @@ import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.compose.AppManagementAction
 import io.legado.app.ui.widget.compose.AppManagementMenuAction
 import io.legado.app.ui.widget.compose.AppManagementScaffold
+import io.legado.app.utils.ACache
 import io.legado.app.utils.GSON
+import io.legado.app.utils.NetworkUtils
+import io.legado.app.utils.cnCompare
 import io.legado.app.utils.normalizeFileName
+import io.legado.app.utils.observeEvent
 import io.legado.app.utils.share
 import io.legado.app.utils.showHelp
 import io.legado.app.utils.showDialogFragment
@@ -93,6 +107,9 @@ import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -108,6 +125,10 @@ private const val ALL_TAB = "ALL"
 private const val FILTER_ENABLED = "#enabled"
 private const val FILTER_DISABLED = "#disabled"
 private const val FILTER_LOGIN = "#login"
+private const val FILTER_ENABLED_EXPLORE = "#enabledExplore"
+private const val FILTER_DISABLED_EXPLORE = "#disabledExplore"
+private const val IMPORT_BOOK_RECORD_KEY = "bookSourceRecordKey"
+private const val IMPORT_RSS_RECORD_KEY = "rssSourceRecordKey"
 
 class SourceManageActivity : BaseComposeActivity() {
 
@@ -128,6 +149,13 @@ class SourceManageActivity : BaseComposeActivity() {
         val bookUrl: String? = null,
         val rssUrl: String? = null,
         val homeSource: HomeSourceManagementStore.Source? = null,
+        val sourceComment: String = "",
+        val weight: Int = 0,
+        val respondTime: Long = 0,
+        val hasExploreUrl: Boolean = false,
+        val enabledExplore: Boolean = true,
+        val host: String? = null,
+        val bookPart: BookSourcePart? = null,
     )
 
     // BookSourcePart.equals 仅比较 URL，必须接收启用状态和分组变化后的新快照。
@@ -137,6 +165,12 @@ class SourceManageActivity : BaseComposeActivity() {
     private var rssGroups by mutableStateOf<List<String>>(emptyList())
     private var homeSources by mutableStateOf<List<HomeSourceManagementStore.Source>>(emptyList())
     private var homeGroups by mutableStateOf<Map<SourceTab, HomeSourceManagementStore.Groups>>(emptyMap())
+    private var bookComments by mutableStateOf<Map<String, String>>(emptyMap())
+    private var checkRunning by mutableStateOf(false)
+    private var checkMessage by mutableStateOf<String?>(null)
+    private var checkRefreshTick by mutableIntStateOf(0)
+    private var pendingFailureFilter by mutableStateOf(false)
+    private var checkRefreshJob: Job? = null
     private var groupOperationBusy by mutableStateOf(false)
     private var groupOperationError by mutableStateOf<String?>(null)
     private var showHomepageImport by mutableStateOf(false)
@@ -216,8 +250,124 @@ class SourceManageActivity : BaseComposeActivity() {
                     rssSources = snapshot.rss
                     bookGroups = snapshot.bookGroups
                     rssGroups = snapshot.rssGroups
+                    bookComments = withContext(Dispatchers.IO) {
+                        appDb.bookSourceDao.getAllSources().associate {
+                            it.bookSourceUrl to (it.bookSourceComment ?: "")
+                        }
+                    }
                 }
             }
+        }
+        if (Debug.isChecking) {
+            keepScreenOn(true)
+            checkRunning = true
+            CheckSource.resume(this)
+            startCheckMessageRefresh()
+        }
+    }
+
+    override fun observeLiveBus() {
+        observeEvent<String>(EventBus.CHECK_SOURCE) { msg ->
+            checkMessage = msg
+            if (checkRunning) {
+                startCheckMessageRefresh()
+            }
+        }
+        observeEvent<Int>(EventBus.CHECK_SOURCE_DONE) {
+            keepScreenOn(false)
+            checkRunning = false
+            checkMessage = null
+            checkRefreshTick++
+            pendingFailureFilter = bookGroups.any { it.contains("失效") }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (!Debug.isChecking) {
+            Debug.debugMessageMap.clear()
+        }
+    }
+
+    private fun keepScreenOn(on: Boolean) {
+        val isScreenOn =
+            (window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+        if (on == isScreenOn) return
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    private fun startCheckMessageRefresh() {
+        checkRefreshJob?.cancel()
+        checkRefreshJob = lifecycleScope.launch {
+            while (isActive && checkRunning) {
+                checkRefreshTick++
+                delay(300L)
+            }
+            checkRefreshTick++
+        }
+    }
+
+    private fun checkSource(urls: List<String>) {
+        if (urls.isEmpty()) {
+            Toast.makeText(this, "所选源暂不支持校验", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialog = alert(titleResource = R.string.search_book_key) {
+            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
+                editView.hint = "search word"
+                editView.setText(CheckSource.keyword)
+            }
+            customView { alertBinding.root }
+            okButton {
+                keepScreenOn(true)
+                alertBinding.editView.text?.toString()?.let {
+                    if (it.isNotEmpty()) CheckSource.keyword = it
+                }
+                CheckSource.start(this@SourceManageActivity, urls)
+                checkRunning = true
+                checkMessage = null
+                startCheckMessageRefresh()
+            }
+            neutralButton(R.string.check_source_config)
+            cancelButton()
+        }
+        dialog.getButton(AppAlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+            showDialogFragment<CheckSourceConfig>()
+        }
+    }
+
+    private fun importRecordKey(type: Int): String =
+        if (type == 0) IMPORT_BOOK_RECORD_KEY else IMPORT_RSS_RECORD_KEY
+
+    private fun getImportHistory(type: Int): List<String> =
+        ACache.get(cacheDir = false)
+            .getAsString(importRecordKey(type))
+            ?.splitNotBlank(",")
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
+    private fun addImportHistory(type: Int, url: String) {
+        if (!url.isAbsUrl()) return
+        val aCache = ACache.get(cacheDir = false)
+        val key = importRecordKey(type)
+        val urls = (aCache.getAsString(key)?.splitNotBlank(",")?.toMutableList() ?: mutableListOf())
+        if (!urls.contains(url)) {
+            urls.add(0, url)
+            while (urls.size > 20) urls.removeAt(urls.lastIndex)
+            aCache.put(key, urls.joinToString(","))
+        }
+    }
+
+    private fun removeImportHistory(type: Int, url: String) {
+        val aCache = ACache.get(cacheDir = false)
+        val key = importRecordKey(type)
+        val urls = aCache.getAsString(key)?.splitNotBlank(",")?.toMutableList() ?: return
+        if (urls.remove(url)) {
+            aCache.put(key, urls.joinToString(","))
         }
     }
 
@@ -318,6 +468,12 @@ class SourceManageActivity : BaseComposeActivity() {
                 row.rssUrl != null -> appDb.rssSourceDao.enable(row.rssUrl, enabled)
                 else -> HomeSourceManagementStore.setEnabled(row.key, enabled)
             }
+        }
+    }
+
+    private fun setExploreEnabled(rows: List<SourceRow>, enabled: Boolean) = runOperation {
+        rows.forEach { row ->
+            row.bookUrl?.let { appDb.bookSourceDao.enableExplore(it, enabled) }
         }
     }
 
@@ -627,7 +783,14 @@ class SourceManageActivity : BaseComposeActivity() {
         var sortMode by rememberSaveable { mutableStateOf("manual") }
         var sortAscending by rememberSaveable { mutableStateOf(true) }
         var detailSource by remember { mutableStateOf<SourceRow?>(null) }
+        var groupByDomain by rememberSaveable { mutableStateOf(false) }
+        var onlineImportHistory by remember { mutableStateOf<List<String>>(emptyList()) }
         val selectedTab = selectedTabName.takeIf { it != ALL_TAB }?.let { SourceTab.valueOf(it) }
+        fun openOnlineImport(type: Int) {
+            onlineImportUrl = ""
+            onlineImportHistory = getImportHistory(type)
+            onlineImportType = type
+        }
         val selectedGroup = when (selectedTab) {
             SourceTab.BOOK -> bookSelectedGroup
             SourceTab.RSS -> rssSelectedGroup
@@ -652,29 +815,71 @@ class SourceManageActivity : BaseComposeActivity() {
                 ).distinct()
         }
         val groups = listOf("全部", "未分组") + availableGroups.filterNot { it == "未分组" }
-        val specialFilters = setOf(FILTER_ENABLED, FILTER_DISABLED, FILTER_LOGIN)
+        val specialFilters = setOf(
+            FILTER_ENABLED,
+            FILTER_DISABLED,
+            FILTER_LOGIN,
+            FILTER_ENABLED_EXPLORE,
+            FILTER_DISABLED_EXPLORE,
+        )
         val visibleSelectedGroup = selectedGroup.takeIf { it in groups || it in specialFilters } ?: "全部"
         val allRows = sourceRows(selectedTab)
         val selectedRows = allRows.filter { it.key in selected }
         val selectedKeys = selectedRows.map { it.key }.toSet()
+        val domainGrouping = groupByDomain && selectedTab == SourceTab.BOOK
         val baseRows = allRows.filter { row ->
             val groupMatch = when (visibleSelectedGroup) {
                 "全部" -> true
                 FILTER_ENABLED -> row.enabled
                 FILTER_DISABLED -> !row.enabled
                 FILTER_LOGIN -> row.hasLogin
+                FILTER_ENABLED_EXPLORE -> row.bookUrl != null && row.enabledExplore
+                FILTER_DISABLED_EXPLORE -> row.bookUrl != null && !row.enabledExplore
                 "未分组" -> row.groups.isEmpty() || "未分组" in row.groups
                 else -> visibleSelectedGroup in row.groups
             }
-            groupMatch && (query.isBlank() || row.name.contains(query.trim(), true))
+            val queryText = query.trim()
+            val queryMatch = queryText.isEmpty() || listOf(
+                row.name,
+                row.detail,
+                row.groups.joinToString(" "),
+                row.sourceComment,
+            ).any { it.contains(queryText, true) }
+            groupMatch && queryMatch
         }
-        val rows = when (sortMode) {
-            "name" -> baseRows.sortedBy { it.name.lowercase() }
-            "url" -> baseRows.sortedBy { it.detail.lowercase() }
-            "time" -> baseRows.sortedBy { it.updatedTime }
-            "enabled" -> baseRows.sortedBy { it.enabled }
-            else -> baseRows
-        }.let { if (sortAscending) it else it.reversed() }
+        val sortedRows = if (domainGrouping) {
+            baseRows.sortedWith(
+                compareBy<SourceRow> { it.host == null || it.host == "#" }
+                    .thenBy { it.host ?: "" }
+                    .thenByDescending { it.updatedTime }
+            )
+        } else {
+            when (sortMode) {
+                "weight" -> baseRows.sortedBy { it.weight }
+                "name" -> baseRows.sortedWith { a, b -> a.name.cnCompare(b.name) }
+                "url" -> baseRows.sortedBy { it.detail }
+                "time" -> baseRows.sortedByDescending { it.updatedTime }
+                "respond" -> baseRows.sortedBy { it.respondTime }
+                "enabled" -> baseRows.sortedWith { a, b ->
+                    val enabledSort = -a.enabled.compareTo(b.enabled)
+                    if (enabledSort != 0) enabledSort else a.name.cnCompare(b.name)
+                }
+                else -> baseRows
+            }
+        }
+        val rows = if (domainGrouping || sortAscending) sortedRows else sortedRows.reversed()
+        val canDrag = selectedTab != null && sortMode == "manual" && !domainGrouping
+        LaunchedEffect(selectedTab, pendingFailureFilter) {
+            if (pendingFailureFilter) {
+                pendingFailureFilter = false
+                if ((selectedTab == null || selectedTab == SourceTab.BOOK) &&
+                    query.isBlank() && bookGroups.any { it.contains("失效") }
+                ) {
+                    query = "失效"
+                    Toast.makeText(context, "发现有失效书源，已为您自动筛选！", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         val visibleKeys = rows.map { it.key }.toSet()
         val allVisibleSelected = visibleKeys.isNotEmpty() && visibleKeys.all { it in selectedKeys }
         val toggleVisibleSelection = {
@@ -698,7 +903,7 @@ class SourceManageActivity : BaseComposeActivity() {
             selectedCount = selectedRows.size,
             totalCount = rows.size,
             searchQuery = query,
-            searchHint = "搜索源名称",
+            searchHint = "搜索名称、分组、地址或备注",
             onSearchChange = { query = it },
             onBack = { if (!groupOperationBusy) finish() },
             topActions = listOf(
@@ -706,32 +911,46 @@ class SourceManageActivity : BaseComposeActivity() {
                     text = stringResource(R.string.sort),
                     iconRes = R.drawable.ic_sort,
                     menuActions = {
-                        listOf(
-                            AppManagementMenuAction(
+                        buildList {
+                            add(AppManagementMenuAction(
                                 text = "手动排序",
                                 checked = sortMode == "manual",
-                            ) { sortMode = "manual" },
-                            AppManagementMenuAction(
+                            ) { sortMode = "manual" })
+                            add(AppManagementMenuAction(
+                                text = "智能排序（按权重）",
+                                checked = sortMode == "weight",
+                            ) { sortMode = "weight" })
+                            add(AppManagementMenuAction(
                                 text = "按名称",
                                 checked = sortMode == "name",
-                            ) { sortMode = "name" },
-                            AppManagementMenuAction(
+                            ) { sortMode = "name" })
+                            add(AppManagementMenuAction(
                                 text = "按地址",
                                 checked = sortMode == "url",
-                            ) { sortMode = "url" },
-                            AppManagementMenuAction(
+                            ) { sortMode = "url" })
+                            add(AppManagementMenuAction(
                                 text = "按更新时间",
                                 checked = sortMode == "time",
-                            ) { sortMode = "time" },
-                            AppManagementMenuAction(
+                            ) { sortMode = "time" })
+                            add(AppManagementMenuAction(
+                                text = "按响应时间",
+                                checked = sortMode == "respond",
+                            ) { sortMode = "respond" })
+                            add(AppManagementMenuAction(
                                 text = "按启用状态",
                                 checked = sortMode == "enabled",
-                            ) { sortMode = "enabled" },
-                            AppManagementMenuAction(
+                            ) { sortMode = "enabled" })
+                            add(AppManagementMenuAction(
                                 text = "倒序排列",
                                 checked = !sortAscending,
-                            ) { sortAscending = !sortAscending },
-                        )
+                            ) { sortAscending = !sortAscending })
+                            if (selectedTab == SourceTab.BOOK) {
+                                add(AppManagementMenuAction(
+                                    text = "按域名分组显示",
+                                    checked = groupByDomain,
+                                ) { groupByDomain = !groupByDomain })
+                            }
+                        }
                     },
                 ),
                 AppManagementAction(
@@ -744,6 +963,10 @@ class SourceManageActivity : BaseComposeActivity() {
                                 enabled = !groupOperationBusy,
                                 iconRes = R.drawable.ic_groups,
                             ) { showGroupManage = true })
+                            add(AppManagementMenuAction(
+                                text = "全部",
+                                checked = visibleSelectedGroup == "全部",
+                            ) { updateSelectedGroup("全部") })
                             add(AppManagementMenuAction(
                                 text = "已启用",
                                 checked = visibleSelectedGroup == FILTER_ENABLED,
@@ -761,6 +984,16 @@ class SourceManageActivity : BaseComposeActivity() {
                                 text = "未分组",
                                 checked = visibleSelectedGroup == "未分组",
                             ) { updateSelectedGroup("未分组") })
+                            if (selectedTab == null || selectedTab == SourceTab.BOOK) {
+                                add(AppManagementMenuAction(
+                                    text = "已启用发现",
+                                    checked = visibleSelectedGroup == FILTER_ENABLED_EXPLORE,
+                                ) { updateSelectedGroup(FILTER_ENABLED_EXPLORE) })
+                                add(AppManagementMenuAction(
+                                    text = "已禁用发现",
+                                    checked = visibleSelectedGroup == FILTER_DISABLED_EXPLORE,
+                                ) { updateSelectedGroup(FILTER_DISABLED_EXPLORE) })
+                            }
                             availableGroups.forEach { group ->
                                 add(AppManagementMenuAction(
                                     text = group,
@@ -774,35 +1007,54 @@ class SourceManageActivity : BaseComposeActivity() {
                     text = stringResource(R.string.more_menu),
                     menuActions = {
                         buildList {
-                            add(AppManagementMenuAction(
-                                text = "新建书源",
-                                iconRes = R.drawable.ic_add,
-                                enabled = !groupOperationBusy,
-                            ) { startActivity<BookSourceEditActivity>() })
-                            add(AppManagementMenuAction(
-                                text = "新建订阅源",
-                                iconRes = R.drawable.ic_add,
-                                enabled = !groupOperationBusy,
-                            ) { startActivity<RssSourceEditActivity>() })
-                            add(AppManagementMenuAction(
-                                text = "网络导入",
-                                iconRes = R.drawable.ic_import,
-                                enabled = !groupOperationBusy,
-                            ) {
-                                onlineImportUrl = ""
-                                onlineImportType = when (selectedTab) {
-                                    SourceTab.RSS -> 1
-                                    else -> 0
-                                }
-                            })
-                            add(AppManagementMenuAction(
-                                text = "二维码导入",
-                                iconRes = R.drawable.ic_import,
-                                enabled = !groupOperationBusy,
-                            ) {
-                                homepageImportInitialText = ""
-                                qrResult.launch(Unit)
-                            })
+                            if (selectedTab == null || selectedTab == SourceTab.BOOK) {
+                                add(AppManagementMenuAction(
+                                    text = "新建书源",
+                                    iconRes = R.drawable.ic_add,
+                                    enabled = !groupOperationBusy,
+                                ) { startActivity<BookSourceEditActivity>() })
+                            }
+                            if (selectedTab == null || selectedTab == SourceTab.RSS) {
+                                add(AppManagementMenuAction(
+                                    text = "新建订阅源",
+                                    iconRes = R.drawable.ic_add,
+                                    enabled = !groupOperationBusy,
+                                ) { startActivity<RssSourceEditActivity>() })
+                            }
+                            if (selectedTab == null) {
+                                add(AppManagementMenuAction(
+                                    text = "网络导入书源",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) { openOnlineImport(0) })
+                                add(AppManagementMenuAction(
+                                    text = "网络导入订阅源",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) { openOnlineImport(1) })
+                            } else if (selectedTab == SourceTab.BOOK) {
+                                add(AppManagementMenuAction(
+                                    text = "网络导入书源",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) { openOnlineImport(0) })
+                            } else if (selectedTab == SourceTab.RSS) {
+                                add(AppManagementMenuAction(
+                                    text = "网络导入订阅源",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) { openOnlineImport(1) })
+                            }
+                            if (selectedTab != SourceTab.PY) {
+                                add(AppManagementMenuAction(
+                                    text = "二维码导入",
+                                    iconRes = R.drawable.ic_import,
+                                    enabled = !groupOperationBusy,
+                                ) {
+                                    homepageImportInitialText = ""
+                                    qrResult.launch(Unit)
+                                })
+                            }
                             add(AppManagementMenuAction(
                                 text = "本地导入",
                                 iconRes = R.drawable.ic_import,
@@ -843,6 +1095,20 @@ class SourceManageActivity : BaseComposeActivity() {
             bottomActions = listOf(
                 AppManagementAction("启用", onClick = wrapWithSelection { setEnabled(selectedRows, true) }),
                 AppManagementAction("禁用", onClick = wrapWithSelection { setEnabled(selectedRows, false) }),
+                AppManagementAction("启用发现", onClick = wrapWithSelection {
+                    if (selectedRows.any { it.bookUrl != null }) {
+                        setExploreEnabled(selectedRows, true)
+                    } else {
+                        Toast.makeText(context, "所选源没有书源发现", Toast.LENGTH_SHORT).show()
+                    }
+                }),
+                AppManagementAction("禁用发现", onClick = wrapWithSelection {
+                    if (selectedRows.any { it.bookUrl != null }) {
+                        setExploreEnabled(selectedRows, false)
+                    } else {
+                        Toast.makeText(context, "所选源没有书源发现", Toast.LENGTH_SHORT).show()
+                    }
+                }),
                 AppManagementAction("设置分组", onClick = wrapWithSelection {
                     if (!groupOperationBusy) { newGroup = ""; groupTargets = selectedRows }
                 }),
@@ -853,13 +1119,12 @@ class SourceManageActivity : BaseComposeActivity() {
                     if (!groupOperationBusy) removeGroupTargets = selectedRows
                 }),
                 AppManagementAction(stringResource(R.string.selection_to_top), onClick = wrapWithSelection {
+                    if (groupByDomain) groupByDomain = false
                     moveRowsToEdge(selectedRows, true)
                 }),
                 AppManagementAction(stringResource(R.string.selection_to_bottom), onClick = wrapWithSelection {
+                    if (groupByDomain) groupByDomain = false
                     moveRowsToEdge(selectedRows, false)
-                }),
-                AppManagementAction(stringResource(R.string.check_selected_interval), onClick = {
-                    if (!groupOperationBusy) selected = ArrayList(expandSelection(rows, selectedKeys))
                 }),
                 AppManagementAction(stringResource(R.string.export_selection), onClick = wrapWithSelection {
                     exportRows(selectedRows, false)
@@ -867,19 +1132,14 @@ class SourceManageActivity : BaseComposeActivity() {
                 AppManagementAction(stringResource(R.string.share_selected_source), onClick = wrapWithSelection {
                     exportRows(selectedRows, true)
                 }),
-                AppManagementAction("校验所选源", onClick = {
-                    if (!groupOperationBusy) {
-                        val urls = selectedRows.mapNotNull { it.bookUrl }
-                        if (urls.isEmpty()) {
-                            Toast.makeText(context, "所选源暂不支持校验", Toast.LENGTH_SHORT).show()
-                        } else {
-                            CheckSource.start(context, urls)
-                            Toast.makeText(context, "已开始校验所选书源", Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                AppManagementAction(stringResource(R.string.check_select_source), onClick = wrapWithSelection {
+                    if (!groupOperationBusy) checkSource(selectedRows.mapNotNull { it.bookUrl })
                 }),
-                AppManagementAction("校验全部（新界面）", onClick = {
+                AppManagementAction(stringResource(R.string.check_source_compose), onClick = {
                     if (!groupOperationBusy) context.startActivity<CheckSourceActivity>()
+                }),
+                AppManagementAction(stringResource(R.string.check_selected_interval), onClick = {
+                    if (!groupOperationBusy) selected = ArrayList(expandSelection(rows, selectedKeys))
                 }),
                 AppManagementAction("删除", danger = true, onClick = wrapWithSelection {
                     if (!groupOperationBusy) deletion = selectedRows
@@ -911,7 +1171,7 @@ class SourceManageActivity : BaseComposeActivity() {
                     val listState = rememberLazyListState()
                     var dragRows by remember(rows) { mutableStateOf(rows) }
                     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-                        if (selectedTab != null) {
+                        if (selectedTab != null && sortMode == "manual" && !groupByDomain) {
                             dragRows = dragRows.toMutableList().apply {
                                 val fromIndex = from.index.coerceIn(indices)
                                 val toIndex = to.index.coerceIn(indices)
@@ -920,111 +1180,193 @@ class SourceManageActivity : BaseComposeActivity() {
                         }
                     }
                     LaunchedEffect(reorderState.isAnyItemDragging) {
-                        if (selectedTab != null && !reorderState.isAnyItemDragging &&
+                        if (selectedTab != null && sortMode == "manual" && !groupByDomain &&
+                            !reorderState.isAnyItemDragging &&
                             dragRows.map { it.key } != rows.map { it.key }
                         ) {
                             persistOrder(selectedTab, dragRows)
                         }
                     }
                     LazyColumn(Modifier.fillMaxSize(), state = listState) {
-                        items(dragRows, key = { it.key }) { row ->
-                            ReorderableItem(reorderState, key = row.key) { dragging ->
-                                var menuExpanded by remember(row.key) { mutableStateOf(false) }
-                                Row(
-                                    Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
-                                        .then(
-                                            if (selectedTab != null) {
-                                                Modifier.longPressDraggableHandle(
-                                                    onDragStarted = { sortMode = "manual" },
-                                                )
-                                            } else Modifier
+                        itemsIndexed(dragRows, key = { _, item -> item.key }) { index, row ->
+                            val showDomainHeader = domainGrouping &&
+                                (index == 0 || dragRows[index - 1].host != row.host)
+                            Column(Modifier.fillMaxWidth()) {
+                                if (showDomainHeader) {
+                                    Text(
+                                        text = row.host?.takeIf { it.isNotBlank() && it != "#" } ?: "其他域名",
+                                        modifier = Modifier.fillMaxWidth()
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                ReorderableItem(reorderState, key = row.key) { dragging ->
+                                    var menuExpanded by remember(row.key) { mutableStateOf(false) }
+                                    Row(
+                                        Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
+                                            .then(
+                                                if (canDrag) {
+                                                    Modifier.longPressDraggableHandle(
+                                                        onDragStarted = { sortMode = "manual" },
+                                                    )
+                                                } else Modifier
+                                            )
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AndroidView(
+                                            factory = { context ->
+                                                ThemeCheckBox(context, null).apply {
+                                                    setOnUserCheckedChangeListener { checked ->
+                                                        val current = selected.toSet()
+                                                        selected = ArrayList(if (checked) current + row.key else current - row.key)
+                                                    }
+                                                }
+                                            },
+                                            update = {
+                                                it.isChecked = row.key in selectedKeys
+                                                it.isEnabled = !groupOperationBusy
+                                            },
                                         )
-                                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                AndroidView(
-                                    factory = { context ->
-                                        ThemeCheckBox(context, null).apply {
-                                            setOnUserCheckedChangeListener { checked ->
-                                                val current = selected.toSet()
-                                                selected = ArrayList(if (checked) current + row.key else current - row.key)
+                                        Column(
+                                            Modifier.weight(1f).clickable(enabled = !groupOperationBusy) {
+                                                when {
+                                                    row.bookUrl != null -> startActivity<BookSourceEditActivity> {
+                                                        putExtra("sourceUrl", row.bookUrl)
+                                                    }
+                                                    row.rssUrl != null -> startActivity<RssSourceEditActivity> {
+                                                        putExtra("sourceUrl", row.rssUrl)
+                                                    }
+                                                    else -> detailSource = row
+                                                }
                                             }
-                                        }
-                                    },
-                                    update = {
-                                        it.isChecked = row.key in selectedKeys
-                                        it.isEnabled = !groupOperationBusy
-                                    },
-                                )
-                                Text(row.name, Modifier.weight(1f).clickable(enabled = !groupOperationBusy) {
-                                    when {
-                                        row.bookUrl != null -> startActivity<BookSourceEditActivity> {
-                                            putExtra("sourceUrl", row.bookUrl)
-                                        }
-                                        row.rssUrl != null -> startActivity<RssSourceEditActivity> {
-                                            putExtra("sourceUrl", row.rssUrl)
-                                        }
-                                        else -> detailSource = row
-                                    }
-                                }, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                                AndroidView(
-                                    factory = { context ->
-                                        ThemeSwitch(context, null).apply {
-                                            setOnUserCheckedChangeListener { checked ->
-                                                setEnabled(listOf(row), checked)
-                                            }
-                                        }
-                                    },
-                                    update = {
-                                        it.isChecked = row.enabled
-                                        it.isEnabled = !groupOperationBusy
-                                    },
-                                    modifier = Modifier.padding(end = 6.dp),
-                                )
-                                    if (row.bookUrl != null || row.rssUrl != null) {
-                                        IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = {
-                                            if (row.bookUrl != null) startActivity<BookSourceEditActivity> {
-                                                putExtra("sourceUrl", row.bookUrl)
-                                            } else startActivity<RssSourceEditActivity> {
-                                                putExtra("sourceUrl", row.rssUrl)
-                                            }
-                                        }) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_edit),
-                                                "编辑 ${row.name}",
-                                                tint = MaterialTheme.colorScheme.onSurface,
+                                        ) {
+                                            Text(
+                                                text = row.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
+                                            val meta = buildList {
+                                                if (row.groups.isNotEmpty()) add(row.groups.joinToString("、"))
+                                                if (row.sourceComment.isNotBlank()) add(row.sourceComment)
+                                                if (row.bookUrl != null) {
+                                                    if (row.weight != 0) add("权重 ${row.weight}")
+                                                    if (row.respondTime > 0 && row.respondTime != 180000L) {
+                                                        add("响应 ${row.respondTime}ms")
+                                                    }
+                                                    if (row.hasExploreUrl && !row.enabledExplore) add("发现已禁用")
+                                                }
+                                            }.joinToString(" · ")
+                                            if (meta.isNotEmpty()) {
+                                                Text(
+                                                    text = meta,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
-                                    } else {
-                                        IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { deletion = listOf(row) }) {
-                                            Icon(Icons.Default.Delete, "删除 ${row.name}", tint = MaterialTheme.colorScheme.error)
+                                        AndroidView(
+                                            factory = { context ->
+                                                ThemeSwitch(context, null).apply {
+                                                    setOnUserCheckedChangeListener { checked ->
+                                                        setEnabled(listOf(row), checked)
+                                                    }
+                                                }
+                                            },
+                                            update = {
+                                                it.isChecked = row.enabled
+                                                it.isEnabled = !groupOperationBusy
+                                            },
+                                            modifier = Modifier.padding(end = 6.dp),
+                                        )
+                                        if (row.bookUrl != null || row.rssUrl != null) {
+                                            IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = {
+                                                if (row.bookUrl != null) startActivity<BookSourceEditActivity> {
+                                                    putExtra("sourceUrl", row.bookUrl)
+                                                } else startActivity<RssSourceEditActivity> {
+                                                    putExtra("sourceUrl", row.rssUrl)
+                                                }
+                                            }) {
+                                                Icon(
+                                                    painterResource(R.drawable.ic_edit),
+                                                    "编辑 ${row.name}",
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                        } else {
+                                            IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { deletion = listOf(row) }) {
+                                                Icon(Icons.Default.Delete, "删除 ${row.name}", tint = MaterialTheme.colorScheme.error)
+                                            }
                                         }
-                                    }
-                                    Box {
-                                        IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { menuExpanded = true }) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_more_vert),
-                                                stringResource(R.string.more_menu),
-                                                tint = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                            DropdownMenuItem(text = { Text("置顶", style = MaterialTheme.typography.bodyMedium) }, onClick = {
-                                                menuExpanded = false
-                                                sortMode = "manual"
-                                                moveRow(row.tab(), row.key, true)
-                                            })
-                                            DropdownMenuItem(text = { Text("置底", style = MaterialTheme.typography.bodyMedium) }, onClick = {
-                                                menuExpanded = false
-                                                sortMode = "manual"
-                                                moveRow(row.tab(), row.key, false)
-                                            })
-                                            if (row.bookUrl != null || row.rssUrl != null) {
-                                                DropdownMenuItem(text = { Text("删除", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }, onClick = {
+                                        Box {
+                                            IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { menuExpanded = true }) {
+                                                Icon(
+                                                    painterResource(R.drawable.ic_more_vert),
+                                                    stringResource(R.string.more_menu),
+                                                    tint = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                                DropdownMenuItem(text = { Text("置顶", style = MaterialTheme.typography.bodyMedium) }, onClick = {
                                                     menuExpanded = false
-                                                    deletion = listOf(row)
+                                                    sortMode = "manual"
+                                                    groupByDomain = false
+                                                    moveRow(row.tab(), row.key, true)
                                                 })
+                                                DropdownMenuItem(text = { Text("置底", style = MaterialTheme.typography.bodyMedium) }, onClick = {
+                                                    menuExpanded = false
+                                                    sortMode = "manual"
+                                                    groupByDomain = false
+                                                    moveRow(row.tab(), row.key, false)
+                                                })
+                                                if (row.hasLogin) {
+                                                    DropdownMenuItem(text = { Text("登录", style = MaterialTheme.typography.bodyMedium) }, onClick = {
+                                                        menuExpanded = false
+                                                        val isBook = row.bookUrl != null
+                                                        startActivity<SourceLoginActivity> {
+                                                            putExtra("type", if (isBook) "bookSource" else "rssSource")
+                                                            putExtra("key", row.bookUrl ?: row.rssUrl.orEmpty())
+                                                        }
+                                                    })
+                                                }
+                                                if (row.bookUrl != null) {
+                                                    DropdownMenuItem(text = { Text("搜索", style = MaterialTheme.typography.bodyMedium) }, onClick = {
+                                                        menuExpanded = false
+                                                        row.bookPart?.let { SearchActivity.start(context, it) }
+                                                    })
+                                                    DropdownMenuItem(text = { Text("调试", style = MaterialTheme.typography.bodyMedium) }, onClick = {
+                                                        menuExpanded = false
+                                                        startActivity<BookSourceDebugActivity> {
+                                                            putExtra("key", row.bookUrl)
+                                                        }
+                                                    })
+                                                    if (row.hasExploreUrl) {
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    if (row.enabledExplore) "禁用发现" else "启用发现",
+                                                                    style = MaterialTheme.typography.bodyMedium,
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                setExploreEnabled(listOf(row), !row.enabledExplore)
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                                if (row.bookUrl != null || row.rssUrl != null) {
+                                                    DropdownMenuItem(text = { Text("删除", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }, onClick = {
+                                                        menuExpanded = false
+                                                        deletion = listOf(row)
+                                                    })
+                                                }
                                             }
                                         }
                                     }
@@ -1063,9 +1405,75 @@ class SourceManageActivity : BaseComposeActivity() {
             AlertDialog(
                 onDismissRequest = { detailSource = null },
                 title = { Text(source.name) },
-                text = { Text(source.detail + "\n" + source.key) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(source.detail)
+                        Text(source.key)
+                        if (source.groups.isNotEmpty()) Text("分组：${source.groups.joinToString("、")}")
+                        if (source.sourceComment.isNotBlank()) Text("备注：${source.sourceComment}")
+                        if (source.bookUrl != null) {
+                            Text("权重：${source.weight}")
+                            Text("响应时间：${source.respondTime}ms")
+                            if (source.hasExploreUrl) {
+                                Text(if (source.enabledExplore) "发现：已启用" else "发现：已禁用")
+                            }
+                        }
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = { detailSource = null }) { Text("关闭") }
+                },
+            )
+        }
+        if (checkRunning) {
+            val refreshTick = checkRefreshTick
+            val checkItems = remember(refreshTick, books) {
+                Debug.debugMessageMap.entries.map { (url, message) ->
+                    val name = books.firstOrNull { it.bookSourceUrl == url }?.bookSourceName ?: url
+                    name to message
+                }.sortedBy { it.first }
+            }
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("正在校验书源") },
+                text = {
+                    Column(Modifier.heightIn(max = 360.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = checkMessage ?: "校验进行中...",
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                        if (checkItems.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier.padding(top = 10.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                checkItems.forEach { (name, message) ->
+                                    Text(
+                                        text = "$name：$message",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        CheckSource.stop(context)
+                        Debug.finishChecking()
+                        keepScreenOn(false)
+                        checkRunning = false
+                        checkMessage = null
+                    }) { Text("停止校验") }
                 },
             )
         }
@@ -1197,18 +1605,53 @@ class SourceManageActivity : BaseComposeActivity() {
                 onDismissRequest = { onlineImportType = null },
                 title = { Text(if (type == 0) "网络导入书源" else "网络导入订阅源") },
                 text = {
-                    OutlinedTextField(
-                        value = onlineImportUrl,
-                        onValueChange = { onlineImportUrl = it },
-                        label = { Text("URL") },
-                        singleLine = true,
-                    )
+                    Column {
+                        OutlinedTextField(
+                            value = onlineImportUrl,
+                            onValueChange = { onlineImportUrl = it },
+                            label = { Text("URL") },
+                            singleLine = true,
+                        )
+                        if (onlineImportHistory.isNotEmpty()) {
+                            Text(
+                                text = "导入历史",
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(
+                                Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                            ) {
+                                onlineImportHistory.forEach { item ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = item,
+                                            modifier = Modifier.weight(1f)
+                                                .clickable { onlineImportUrl = item }
+                                                .padding(vertical = 8.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        TextButton(onClick = {
+                                            removeImportHistory(type, item)
+                                            onlineImportHistory = getImportHistory(type)
+                                        }) { Text("删除") }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
                 confirmButton = {
                     TextButton(
                         enabled = onlineImportUrl.isNotBlank(),
                         onClick = {
                             val url = onlineImportUrl.trim()
+                            addImportHistory(type, url)
                             onlineImportType = null
                             importSource(type, url)
                         },
@@ -1332,6 +1775,13 @@ class SourceManageActivity : BaseComposeActivity() {
                 hasLogin = source.hasLoginUrl,
                 updatedTime = source.lastUpdateTime,
                 bookUrl = source.bookSourceUrl,
+                sourceComment = bookComments[source.bookSourceUrl].orEmpty(),
+                weight = source.weight,
+                respondTime = source.respondTime,
+                hasExploreUrl = source.hasExploreUrl,
+                enabledExplore = source.enabledExplore,
+                host = NetworkUtils.getSubDomainOrNull(source.bookSourceUrl) ?: "#",
+                bookPart = source,
             )
         }
         SourceTab.RSS -> rssSources.map { source ->
@@ -1344,6 +1794,8 @@ class SourceManageActivity : BaseComposeActivity() {
                 hasLogin = !source.loginUrl.isNullOrBlank(),
                 updatedTime = source.lastUpdateTime,
                 rssUrl = source.sourceUrl,
+                sourceComment = source.sourceComment.orEmpty(),
+                host = NetworkUtils.getSubDomainOrNull(source.sourceUrl) ?: "#",
             )
         }
         SourceTab.PY -> homeSources.filter { source ->
@@ -1362,7 +1814,9 @@ class SourceManageActivity : BaseComposeActivity() {
     }
 
     private fun String?.groups(): List<String> =
-        this?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty().toList()
+        this?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
 }
 
 @Composable
