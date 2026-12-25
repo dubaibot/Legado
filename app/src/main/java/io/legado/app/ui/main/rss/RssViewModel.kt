@@ -5,7 +5,6 @@ import io.legado.app.base.BaseViewModel
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssSource
 import io.legado.app.help.source.SourceHelp
-import io.legado.app.utils.toastOnUi
 
 class RssViewModel(application: Application) : BaseViewModel(application) {
 
@@ -42,27 +41,6 @@ class RssViewModel(application: Application) : BaseViewModel(application) {
             rssSource.enabled = false
             appDb.rssSourceDao.update(rssSource)
         }
-    }
-
-    fun getSingleUrl(rssSource: RssSource, onSuccess: (url: String) -> Unit) {
-        execute {
-            RssSourceLauncher.resolveSingleUrl(rssSource)
-        }.timeout(10000)
-            .onSuccess { onSuccess.invoke(it) }
-            .onError { context.toastOnUi(it.localizedMessage) }
-    }
-
-    fun launchRssWithHtml(
-        rssSource: RssSource,
-        noStartHtml: () -> Unit,
-        isStartHtml: (html: String) -> Unit,
-    ) {
-        execute {
-            RssSourceLauncher.resolveStartHtml(rssSource)
-        }.timeout(10000)
-            .onSuccess {
-                if (it.isNullOrBlank()) noStartHtml.invoke() else isStartHtml.invoke(it)
-            }.onError { context.toastOnUi(it.localizedMessage) }
     }
 
 }

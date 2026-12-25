@@ -69,6 +69,7 @@ import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJsonObject
 import io.legado.app.model.localBook.CustomContentStyle
 import io.legado.app.model.localBook.EpubFile
+import io.legado.app.model.localBook.LocalMediaDirectory
 import io.legado.app.model.localBook.MobiFile
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.receiver.TimeBatteryReceiver
@@ -1096,6 +1097,14 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun keyPage(direction: PageDirection) {
+        if (binding.customContentView.isShowing()) {
+            when (direction) {
+                PageDirection.NEXT -> binding.customContentView.onPageKey(true)
+                PageDirection.PREV -> binding.customContentView.onPageKey(false)
+                else -> {}
+            }
+            return
+        }
         binding.readView.cancelSelect()
         binding.readView.pageDelegate?.isCancel = false
         binding.readView.pageDelegate?.keyTurnPage(direction)
@@ -1159,15 +1168,24 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     private fun upCustomContentView() {
         val book = ReadBook.book
-        if (book == null || !CustomContentStyle.isEnabled(book)) {
+        if (book == null) {
             binding.customContentView.hide()
             return
         }
-        binding.customContentView.setBackgroundColor(currentReadBackgroundColor())
-        binding.customContentView.render(
-            CustomContentStyle.get(book),
-            buildCustomContentContext(book, ReadBook.curTextChapter)
-        )
+        val contentView = binding.customContentView
+        contentView.setBackgroundColor(currentReadBackgroundColor())
+        val code = CustomContentStyle.get(book)
+        if (code.isNotBlank()) {
+            contentView.render(code, buildCustomContentContext(book, ReadBook.curTextChapter))
+            return
+        }
+        val imageDirectory = book.type and BookType.image != 0 &&
+            LocalMediaDirectory.isDirectory(book)
+        if (imageDirectory) {
+            contentView.renderGallery(buildCustomContentContext(book, ReadBook.curTextChapter))
+            return
+        }
+        contentView.hide()
     }
 
     private fun buildCustomContentContext(book: Book, textChapter: TextChapter?): String {

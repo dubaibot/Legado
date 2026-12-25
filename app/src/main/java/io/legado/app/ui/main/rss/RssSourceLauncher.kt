@@ -13,7 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 经典订阅源的统一解析与打开入口，供订阅 Tab 与发现页共用 */
 object RssSourceLauncher {
@@ -25,44 +25,57 @@ object RssSourceLauncher {
                 context.toastOnUi("订阅源不存在，请刷新后重试")
                 return@launch
             }
-            open(context, scope, source)
+            openResolved(context, source)
         }
     }
 
     fun open(context: Context, scope: CoroutineScope, rssSource: RssSource) {
         scope.launch {
-            runCatching {
-                withTimeout(10000) {
+            openResolved(context, rssSource)
+        }
+    }
+
+    private suspend fun openResolved(context: Context, rssSource: RssSource) {
+        val resolved: Result<Pair<String?, String?>?> = runCatching {
+            withContext(IO) {
+                withTimeoutOrNull(10000) {
                     if (rssSource.singleUrl) {
                         resolveSingleUrl(rssSource) to null
                     } else {
                         null to resolveStartHtml(rssSource)
                     }
                 }
-            }.onSuccess { (singleUrl, startHtml) ->
-                when {
-                    singleUrl != null -> {
-                        if (singleUrl.startsWith("http", true)) {
-                            ReadRssActivity.start(
-                                context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl
-                            )
-                        } else {
-                            context.openUrl(singleUrl)
-                        }
-                    }
-                    !startHtml.isNullOrBlank() -> {
+            }
+        }
+        resolved.onSuccess { result ->
+            if (result == null) {
+                context.toastOnUi("解析订阅源超时，请重试")
+                return
+            }
+            val (singleUrl, startHtml) = result
+            when {
+                singleUrl != null -> {
+                    if (singleUrl.startsWith("http", true)) {
                         ReadRssActivity.start(
-                            context, true, rssSource.sourceUrl, rssSource.sourceName,
-                            startHtml = startHtml
+                            context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl
                         )
-                    }
-                    else -> context.startActivity<RssSortActivity> {
-                        putExtra("sourceUrl", rssSource.sourceUrl)
+                    } else {
+                        context.openUrl(singleUrl)
                     }
                 }
-            }.onFailure {
-                context.toastOnUi(it.localizedMessage)
+                !startHtml.isNullOrBlank() -> {
+                    ReadRssActivity.start(
+                        context, true, rssSource.sourceUrl, rssSource.sourceName,
+                        startHtml = startHtml
+                    )
+                }
+                else -> context.startActivity<RssSortActivity> {
+                    putExtra("sourceUrl", rssSource.sourceUrl)
+                }
             }
+        }.onFailure {
+            val message = it.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
+            context.toastOnUi(message ?: "订阅源解析失败")
         }
     }
 

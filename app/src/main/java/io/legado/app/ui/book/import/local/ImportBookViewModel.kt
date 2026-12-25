@@ -45,14 +45,16 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         val mediaNames: List<String>,
         val archiveEntry: Boolean,
         val kind: LocalMediaNames.Kind?,
-        val nested: Boolean = false
+        val nested: Boolean = false,
+        val rootImages: Boolean = false
     )
 
     data class Draft(
         val book: Book,
         val media: List<FileDoc> = emptyList(),
         val archiveEntry: Boolean = false,
-        val nested: Boolean = false
+        val nested: Boolean = false,
+        val rootImages: Boolean = false
     ) {
         var kind: LocalMediaNames.Kind? = media.firstOrNull()?.let { LocalMediaNames.kind(it.name) }
     }
@@ -66,6 +68,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         if (preparing || saving || drafts.isNotEmpty()) return
         preparing = true
         execute {
+            LocalMediaDirectory.clearCache()
             val result = arrayListOf<Draft>()
             val seenUris = hashSetOf<String>()
             files.forEach { file ->
@@ -81,7 +84,10 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                                 originName = file.name, type = BookType.local or BookType.image)
                             LocalMediaDirectory.mark(book, nested = true)
                             result.add(
-                                Draft(book, media, nested = true).also {
+                                Draft(
+                                    book, media, nested = true,
+                                    rootImages = discovery.rootImages
+                                ).also {
                                     it.kind = LocalMediaNames.Kind.IMAGE
                                 }
                             )
@@ -203,7 +209,8 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                 draft.media.map { it.name },
                 draft.archiveEntry,
                 draft.kind,
-                draft.nested
+                draft.nested,
+                draft.rootImages
             )
         }
         outState.putString("localImportDrafts", io.legado.app.utils.GSON.toJson(states))
@@ -218,7 +225,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
             Draft(state.book, state.mediaUris.mapIndexed { index, uri ->
                 val doc = FileDoc.fromUri(android.net.Uri.parse(uri), false)
                 doc.copy(name = state.mediaNames.getOrElse(index) { doc.name })
-            }, state.archiveEntry, state.nested).also { it.kind = state.kind }
+            }, state.archiveEntry, state.nested, state.rootImages).also { it.kind = state.kind }
         })
         draftIndex = state.getInt("localImportDraftIndex").coerceIn(0, (drafts.size - 1).coerceAtLeast(0))
     }

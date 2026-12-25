@@ -8,17 +8,41 @@ import io.legado.app.help.book.isLocal
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.GSON
 import io.legado.app.utils.list
+import java.util.concurrent.ConcurrentHashMap
 
 object LocalMediaDirectory {
     private const val MARKER = "localMediaDirectory"
     private const val MARKER_FLAT = "1"
     private const val MARKER_NESTED = "2"
+    private const val ROOT_CHAPTER_TITLE = "根目录图片"
+    private const val CACHE_TTL_MS = 30_000L
+
+    private data class DirectoryEntry(
+        val children: List<FileDoc>,
+        val timestamp: Long,
+    )
+
+    private val listCache = ConcurrentHashMap<String, DirectoryEntry>()
 
     data class Discovery(
         val nested: Boolean,
         val media: List<FileDoc>,
         val directories: List<FileDoc>,
+        val rootImages: Boolean = false,
     )
+
+    fun clearCache() {
+        listCache.clear()
+    }
+
+    private fun listCached(directory: FileDoc): List<FileDoc> {
+        val key = directory.uri.toString()
+        val now = System.currentTimeMillis()
+        listCache[key]?.takeIf { now - it.timestamp < CACHE_TTL_MS }?.let { return it.children }
+        val children = requireNotNull(directory.list()) { "无法读取目录，请重新授权" }
+        listCache[key] = DirectoryEntry(children, now)
+        return children
+    }
 
     fun isDirectory(book: Book): Boolean {
         val marker = book.getVariable(MARKER)
@@ -34,14 +58,12 @@ object LocalMediaDirectory {
         book.variable = GSON.toJson(book.variableMap)
     }
 
-    fun directories(directory: FileDoc): List<FileDoc> = requireNotNull(directory.list()) {
-        "无法读取目录，请重新授权"
-    }.filter { it.isDir && it.name.isNotBlank() }
+    fun directories(directory: FileDoc): List<FileDoc> = listCached(directory)
+        .filter { it.isDir && it.name.isNotBlank() }
         .sortedWith(compareBy(LocalMediaNames.comparator) { it.name })
 
-    fun files(directory: FileDoc): List<FileDoc> = requireNotNull(directory.list()) {
-        "无法读取目录，请重新授权"
-    }.filter { !it.isDir && LocalMediaNames.kind(it.name) != null }
+    fun files(directory: FileDoc): List<FileDoc> = listCached(directory)
+        .filter { !it.isDir && LocalMediaNames.kind(it.name) != null }
         .sortedWith(compareBy(LocalMediaNames.comparator) { it.name })
 
     fun discover(directory: FileDoc): Discovery {
@@ -50,7 +72,10 @@ object LocalMediaDirectory {
             files(dir).any { LocalMediaNames.kind(it.name) == LocalMediaNames.Kind.IMAGE }
         }
         if (nestedDirectories.isNotEmpty()) {
-            return Discovery(true, emptyList(), nestedDirectories)
+            val rootImages = flatMedia.any {
+                LocalMediaNames.kind(it.name) == LocalMediaNames.Kind.IMAGE
+            }
+            return Discovery(true, emptyList(), nestedDirectories, rootImages)
         }
         return Discovery(false, flatMedia, emptyList())
     }
@@ -61,9 +86,15 @@ object LocalMediaDirectory {
         val directory = FileDoc(book.originName, true, 0, 0, uri)
         val selectedKind = kind ?: if (book.type and BookType.video != 0) LocalMediaNames.Kind.VIDEO else LocalMediaNames.Kind.IMAGE
         if (isNested(book) && selectedKind == LocalMediaNames.Kind.IMAGE) {
-            return directories(directory).filter { dir ->
+            val result = directories(directory).filter { dir ->
                 files(dir).any { LocalMediaNames.kind(it.name) == LocalMediaNames.Kind.IMAGE }
+            }.toMutableList()
+            if (files(directory).any {
+                    LocalMediaNames.kind(it.name) == LocalMediaNames.Kind.IMAGE
+                }) {
+                result.add(FileDoc(ROOT_CHAPTER_TITLE, true, 0, 0, uri))
             }
+            return result
         }
         return files(directory).filter { LocalMediaNames.kind(it.name) == selectedKind }
     }

@@ -139,13 +139,17 @@ class DiscoverViewModel : ViewModel() {
                 }
                 bookItems + rssItems + homeItems()
             }.collect { list ->
-                _sources.value = list
                 val current = list.find { it.key == _currentSourceKey.value }
-                if (current == null || current.type == DiscoverSourceType.RSS) {
-                    val fallbackKey = list.firstOrNull { it.type != DiscoverSourceType.RSS }?.key.orEmpty()
-                    _currentSourceKey.value = fallbackKey
-                    appCtx.putPrefString(PreferKey.discoverSelectedSource, fallbackKey)
+                val nextKey = if (current == null || current.type == DiscoverSourceType.RSS) {
+                    list.firstOrNull { it.type != DiscoverSourceType.RSS }?.key.orEmpty()
+                } else {
+                    _currentSourceKey.value
                 }
+                if (nextKey != _currentSourceKey.value) {
+                    _currentSourceKey.value = nextKey
+                    appCtx.putPrefString(PreferKey.discoverSelectedSource, nextKey)
+                }
+                _sources.value = list
             }
         }
     }

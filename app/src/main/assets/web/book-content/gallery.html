@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: content: file: http: https:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--rd-bg, #ffffff);
+  color: var(--rd-text, #222222);
+  -webkit-tap-highlight-color: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+}
+#rd-gallery {
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.g-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--rd-bg, #ffffff);
+  border-bottom: 1px solid rgba(127, 127, 127, 0.22);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+}
+.g-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.g-row-top {
+  margin-bottom: 8px;
+}
+.g-row-nav {
+  justify-content: space-between;
+}
+.g-btn {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.15);
+  color: var(--rd-text, #222222);
+  font-size: 14px;
+  line-height: 1.2;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.g-btn:active {
+  background: rgba(127, 127, 127, 0.3);
+}
+.g-btn-accent {
+  color: var(--rd-accent, #E53935);
+  font-weight: 600;
+}
+.g-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+.g-title-text {
+  font-size: 16px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-body {
+  padding: 10px 10px calc(24px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+}
+.g-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.g-waterfall {
+  column-count: 2;
+  column-gap: 8px;
+}
+.g-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  outline: none;
+}
+.g-grid .g-item {
+  width: auto;
+}
+.g-waterfall .g-item {
+  margin-bottom: 8px;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+.g-frame {
+  display: block;
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.16);
+}
+.g-grid .g-frame {
+  aspect-ratio: 1 / 1;
+}
+.g-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.g-waterfall .g-frame img {
+  height: auto;
+}
+.g-item.seen .g-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 3px solid var(--rd-accent, #E53935);
+  border-radius: 10px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.g-item.error .g-frame::after {
+  content: "加载失败";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  opacity: 0.6;
+}
+.g-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.g-empty {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  opacity: 0.65;
+}
+.g-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: #000000;
+  color: #ffffff;
+}
+.g-viewer[hidden] {
+  display: none;
+}
+.g-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  background: rgba(0, 0, 0, 0.72);
+}
+.g-viewer-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.g-viewer-counter {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+.g-viewer-close {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.g-viewer-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.g-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+.g-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 72px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.42);
+  color: #ffffff;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+}
+.g-arrow:active {
+  background: rgba(0, 0, 0, 0.68);
+}
+.g-arrow-prev {
+  left: 8px;
+}
+.g-arrow-next {
+  right: 8px;
+}
+</style>
+<script>__RD_BOOT_SCRIPT__</script>
+<script>
+(function () {
+  "use strict";
+  var boot = window.__RD_BOOT__ || {};
+  var bridge = window.Android || null;
+  var context = (boot.context && typeof boot.context === "object") ? boot.context : {};
+  var listeners = { data: [] };
+  var layout = "grid";
+  var seen = Object.create(null);
+  var images = [];
+  var viewerIndex = -1;
+
+  var els = {
+    title: document.getElementById("g-title"),
+    meta: document.getElementById("g-meta"),
+    body: document.getElementById("g-body"),
+    layoutBtn: document.getElementById("g-layout"),
+    prevBtn: document.getElementById("g-prev"),
+    nextBtn: document.getElementById("g-next"),
+    menuBtn: document.getElementById("g-menu"),
+    viewer: document.getElementById("g-viewer"),
+    viewerImg: document.getElementById("g-viewer-img"),
+    viewerCounter: document.getElementById("g-viewer-counter"),
+    viewerTitle: document.getElementById("g-viewer-title"),
+    viewerClose: document.getElementById("g-viewer-close"),
+    viewerPrev: document.getElementById("g-viewer-prev"),
+    viewerNext: document.getElementById("g-viewer-next")
+  };
+
+  function clone(value) {
+    if (value === undefined || value === null) return null;
+    try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+  }
+
+  function emit(type, payload) {
+    var list = listeners[type] || [];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](clone(payload)); } catch (e) { reportError(e); }
+    }
+  }
+
+  function reportError(error) {
+    var message = error && error.message ? error.message : String(error || "未知错误");
+    try { if (bridge && bridge.log) bridge.log("error", message); } catch (e) {}
+  }
+
+  function callBridge(name, args) {
+    try {
+      if (!bridge || typeof bridge[name] !== "function") return false;
+      return bridge[name].apply(bridge, args || []) !== false;
+    } catch (e) {
+      reportError(e);
+      return false;
+    }
+  }
+
+  window.__RD = {
+    getContext: function () { return clone(context) || {}; },
+    on: function (event, callback) {
+      if (event !== "data" || typeof callback !== "function") return function () {};
+      listeners.data.push(callback);
+      return function () {
+        var index = listeners.data.indexOf(callback);
+        if (index >= 0) listeners.data.splice(index, 1);
+      };
+    },
+    next: function () { return callBridge("next", []); },
+    prev: function () { return callBridge("prev", []); },
+    toast: function (message) { return callBridge("toast", [String(message == null ? "" : message)]); },
+    openLink: function (url) { return callBridge("openLink", [String(url || "")]); },
+    toggleMenu: function () { return callBridge("toggleMenu", []); },
+    reportError: function (error) { reportError(error); }
+  };
+
+  function applyTheme() {
+    var theme = context.theme || {};
+    var root = document.documentElement;
+    if (theme.background) root.style.setProperty("--rd-bg", String(theme.background));
+    if (theme.text) root.style.setProperty("--rd-text", String(theme.text));
+    if (theme.accent) root.style.setProperty("--rd-accent", String(theme.accent));
+    root.classList.toggle("rd-night", !!theme.night);
+  }
+
+  function normalizeImages() {
+    if (!Array.isArray(context.images)) return [];
+    var out = [];
+    for (var i = 0; i < context.images.length; i++) {
+      var src = context.images[i] == null ? "" : String(context.images[i]).trim();
+      if (src) out.push(src);
+    }
+    return out;
+  }
+
+  function renderHeader() {
+    var title = context.title || context.chapter || context.book || "";
+    els.title.textContent = String(title);
+    var index = context.index == null ? 1 : context.index;
+    var total = context.total == null ? 1 : context.total;
+    els.meta.textContent = "第 " + index + "/" + total + " 章 · " + images.length + " 张";
+    els.layoutBtn.textContent = layout === "grid" ? "网格" : "瀑布流";
+    els.layoutBtn.setAttribute("title", layout === "grid" ? "切换到瀑布流布局" : "切换到网格布局");
+  }
+
+  function renderThumbs() {
+    els.body.innerHTML = "";
+    if (!images.length) {
+      var empty = document.createElement("div");
+      empty.className = "g-empty";
+      empty.textContent = "本章没有图片";
+      els.body.appendChild(empty);
+      return;
+    }
+    var wrap = document.createElement("div");
+    wrap.className = layout === "grid" ? "g-grid" : "g-waterfall";
+    images.forEach(function (src, index) {
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "g-item" + (seen[src] ? " seen" : "");
+      item.setAttribute("data-index", String(index));
+      item.setAttribute("aria-label", "第 " + (index + 1) + " 张");
+      item.setAttribute("data-rd-no-gesture", "1");
+      var frame = document.createElement("span");
+      frame.className = "g-frame";
+      var img = document.createElement("img");
+      img.alt = "";
+      img.decoding = "async";
+      img.loading = "lazy";
+      img.src = src;
+      img.onerror = function () { item.classList.add("error"); };
+      frame.appendChild(img);
+      var badge = document.createElement("span");
+      badge.className = "g-badge";
+      badge.textContent = String(index + 1);
+      item.appendChild(frame);
+      item.appendChild(badge);
+      item.addEventListener("click", function () { openViewer(index); });
+      wrap.appendChild(item);
+    });
+    els.body.appendChild(wrap);
+  }
+
+  function render() {
+    images = normalizeImages();
+    renderHeader();
+    renderThumbs();
+    if (viewerIndex >= images.length) closeViewer();
+  }
+
+  function markSeen(index) {
+    if (index < 0 || index >= images.length) return;
+    var src = images[index];
+    if (seen[src]) return;
+    seen[src] = true;
+    var item = els.body.querySelector('.g-item[data-index="' + index + '"]');
+    if (item) item.classList.add("seen");
+  }
+
+  function updateViewer() {
+    if (viewerIndex < 0 || viewerIndex >= images.length) {
+      closeViewer();
+      return;
+    }
+    els.viewerImg.src = images[viewerIndex];
+    els.viewerCounter.textContent = (viewerIndex + 1) + " / " + images.length;
+    els.viewerTitle.textContent = String(context.title || context.chapter || "");
+    markSeen(viewerIndex);
+  }
+
+  function openViewer(index) {
+    if (index < 0 || index >= images.length) return;
+    viewerIndex = index;
+    els.viewer.hidden = false;
+    updateViewer();
+  }
+
+  function closeViewer() {
+    viewerIndex = -1;
+    els.viewer.hidden = true;
+    els.viewerImg.removeAttribute("src");
+  }
+
+  function step(delta) {
+    if (viewerIndex < 0) return false;
+    var nextIndex = viewerIndex + delta;
+    if (nextIndex < 0) {
+      callBridge("prev", []);
+      return true;
+    }
+    if (nextIndex >= images.length) {
+      callBridge("next", []);
+      return true;
+    }
+    viewerIndex = nextIndex;
+    updateViewer();
+    return true;
+  }
+
+  window.__RD_PAGE_KEY__ = function (dir) {
+    if (viewerIndex < 0) return false;
+    return step(dir === "next" ? 1 : -1);
+  };
+
+  window.__RD_update = function (next) {
+    if (!next || typeof next !== "object") return;
+    context = next;
+    applyTheme();
+    if (viewerIndex >= 0) closeViewer();
+    render();
+    emit("data", context);
+  };
+
+  els.prevBtn.addEventListener("click", function () { callBridge("prev", []); });
+  els.nextBtn.addEventListener("click", function () { callBridge("next", []); });
+  els.menuBtn.addEventListener("click", function () { callBridge("toggleMenu", []); });
+  els.layoutBtn.addEventListener("click", function () {
+    layout = layout === "grid" ? "waterfall" : "grid";
+    render();
+  });
+  els.viewerClose.addEventListener("click", function () { closeViewer(); });
+  els.viewerPrev.addEventListener("click", function () { step(-1); });
+  els.viewerNext.addEventListener("click", function () { step(1); });
+  els.viewer.addEventListener("click", function (event) {
+    var target = event.target;
+    if (target === els.viewer || (target && target.id === "g-viewer-stage")) closeViewer();
+  });
+
+  var touch = null;
+  els.viewer.addEventListener("touchstart", function (event) {
+    if (!event.touches || event.touches.length !== 1) {
+      touch = null;
+      return;
+    }
+    var t = event.touches[0];
+    touch = { x: t.clientX, y: t.clientY, time: Date.now() };
+  }, { passive: true });
+  els.viewer.addEventListener("touchend", function (event) {
+    if (!touch) return;
+    var changed = event.changedTouches && event.changedTouches.length
+      ? event.changedTouches[0] : null;
+    var dx = changed ? changed.clientX - touch.x : 0;
+    var dy = changed ? changed.clientY - touch.y : 0;
+    var elapsed = Date.now() - touch.time;
+    touch = null;
+    if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.3 && elapsed < 800) {
+      step(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  document.addEventListener("keydown", function (event) {
+    if (viewerIndex < 0) return;
+    var key = event.key;
+    if (key === "ArrowLeft" || key === "PageUp") {
+      event.preventDefault();
+      step(-1);
+    } else if (key === "ArrowRight" || key === "PageDown" || key === " ") {
+      event.preventDefault();
+      step(1);
+    } else if (key === "Escape") {
+      event.preventDefault();
+      closeViewer();
+    }
+  });
+
+  window.onerror = function (message, source, line, column, error) {
+    reportError(error || { message: message + " (" + line + ":" + column + ")" });
+    return false;
+  };
+  window.addEventListener("unhandledrejection", function (event) {
+    reportError(event ? event.reason : "未处理的 Promise 异常");
+  });
+
+  applyTheme();
+  render();
+  emit("data", context);
+})();
+</script>
+</head>
+<body>
+<div id="rd-gallery" data-rd-no-gesture="1">
+  <header class="g-head">
+    <div class="g-row g-row-top">
+      <button id="g-menu" class="g-btn" type="button">菜单</button>
+      <div class="g-title">
+        <div id="g-title" class="g-title-text"></div>
+        <div id="g-meta" class="g-meta"></div>
+      </div>
+      <button id="g-layout" class="g-btn g-btn-accent" type="button" data-rd-no-gesture="1">网格</button>
+    </div>
+    <div class="g-row g-row-nav">
+      <button id="g-prev" class="g-btn" type="button">‹ 上一章</button>
+      <button id="g-next" class="g-btn" type="button">下一章 ›</button>
+    </div>
+  </header>
+  <main id="g-body" class="g-body"></main>
+</div>
+<div id="g-viewer" class="g-viewer" data-rd-no-gesture="1" hidden>
+  <div class="g-viewer-bar">
+    <button id="g-viewer-close" class="g-viewer-close" type="button" aria-label="关闭">×</button>
+    <div id="g-viewer-title" class="g-viewer-title"></div>
+    <div id="g-viewer-counter" class="g-viewer-counter"></div>
+  </div>
+  <div id="g-viewer-stage" class="g-viewer-stage">
+    <img id="g-viewer-img" class="g-viewer-img" alt="">
+    <button id="g-viewer-prev" class="g-arrow g-arrow-prev" type="button" aria-label="上一张">‹</button>
+    <button id="g-viewer-next" class="g-arrow g-arrow-next" type="button" aria-label="下一张">›</button>
+  </div>
+</div>
+</body>
+</html>

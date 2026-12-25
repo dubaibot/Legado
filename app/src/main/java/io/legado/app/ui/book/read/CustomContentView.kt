@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.util.Log
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.RenderProcessGoneDetail
@@ -123,11 +125,18 @@ class CustomContentView @JvmOverloads constructor(
     @Volatile
     private var contextJson: String = "{}"
     private var currentCode: String? = null
+    private var galleryMode = false
     private var pageReady = false
+    private var webViewDead = false
     private var pendingContextJson: String? = null
     private var loadedContextJson: String? = null
     private var lastAppliedContextJson: String? = null
     private var destroyed = false
+    private val density = resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bridge = CustomContentBridge(
@@ -189,6 +198,7 @@ class CustomContentView @JvmOverloads constructor(
                 val pending = pendingContextJson
                 if (pending != null && pending != loadedContextJson) {
                     loadedContextJson = pending
+                    lastAppliedContextJson = pending
                     evaluateUpdate(pending)
                 }
             }
@@ -197,8 +207,8 @@ class CustomContentView @JvmOverloads constructor(
                 view: WebView?,
                 detail: RenderProcessGoneDetail?,
             ): Boolean {
-                pageReady = false
-                currentCode = null
+                webViewDead = true
+                hide()
                 callback?.onError("渲染进程已退出")
                 return true
             }
@@ -213,15 +223,17 @@ class CustomContentView @JvmOverloads constructor(
         )
     }
 
+    fun isShowing(): Boolean = !destroyed && !webViewDead && visibility == VISIBLE
+
     fun render(code: String, nextContextJson: String) {
         if (destroyed) return
-        if (code.isBlank()) {
+        if (code.isBlank() || webViewDead) {
             hide()
             return
         }
         if (visibility != VISIBLE) visibility = VISIBLE
         contextJson = nextContextJson
-        if (currentCode != code) {
+        if (currentCode != code || galleryMode) {
             loadPage(code, nextContextJson)
             return
         }
@@ -234,10 +246,108 @@ class CustomContentView @JvmOverloads constructor(
         }
     }
 
+    fun renderGallery(nextContextJson: String) {
+        if (destroyed) return
+        if (webViewDead) {
+            hide()
+            return
+        }
+        if (visibility != VISIBLE) visibility = VISIBLE
+        contextJson = nextContextJson
+        if (!galleryMode || !pageReady) {
+            if (galleryMode) {
+                pendingContextJson = nextContextJson
+            } else {
+                loadGalleryPage(nextContextJson)
+            }
+            return
+        }
+        if (nextContextJson == lastAppliedContextJson) return
+        lastAppliedContextJson = nextContextJson
+        pendingContextJson = nextContextJson
+        loadedContextJson = nextContextJson
+        evaluateUpdate(nextContextJson)
+    }
+
+    fun onPageKey(next: Boolean) {
+        if (!isShowing()) return
+        val direction = if (next) "next" else "prev"
+        webView.evaluateJavascript(
+            "(function(){try{return typeof window.__RD_PAGE_KEY__==='function'&&window.__RD_PAGE_KEY__('$direction')===true;}catch(e){return false;}})()"
+        ) { result ->
+            if (!isShowing()) return@evaluateJavascript
+            if (result != "true") {
+                if (next) callback?.onNextChapter() else callback?.onPrevChapter()
+            }
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        if (isShowing()) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    downY = ev.y
+                    downTime = ev.eventTime
+                }
+                MotionEvent.ACTION_UP -> {
+                    handleGestureUp(ev.x, ev.y, ev.eventTime - downTime)
+                }
+            }
+        }
+        return handled
+    }
+
+    private fun handleGestureUp(upX: Float, upY: Float, duration: Long) {
+        val viewWidth = width
+        if (viewWidth <= 0) return
+        val dx = upX - downX
+        val dy = upY - downY
+        val absX = kotlin.math.abs(dx)
+        val absY = kotlin.math.abs(dy)
+        val action = when {
+            absX < touchSlop && absY < touchSlop && duration < 350L -> {
+                val ratio = downX / viewWidth
+                when {
+                    ratio < 0.25f -> ACTION_PREV
+                    ratio > 0.75f -> ACTION_NEXT
+                    else -> ACTION_MENU
+                }
+            }
+            absX > SWIPE_DP * density && absX > absY * 1.5f && duration < 700L -> {
+                if (dx < 0) ACTION_NEXT else ACTION_PREV
+            }
+            else -> ACTION_NONE
+        }
+        if (action == ACTION_NONE) return
+        val cssX = downX / density
+        val cssY = downY / density
+        val js = "(function(){var el=document.elementFromPoint($cssX,$cssY);" +
+            "while(el){if(el.hasAttribute&&el.hasAttribute('data-rd-no-gesture'))return 'no';" +
+            "var t=el.tagName;if(t==='BUTTON'||t==='A'||t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||t==='LABEL'||t==='OPTION'||t==='SUMMARY')return 'no';" +
+            "if(el.isContentEditable)return 'no';" +
+            "if(typeof el.onclick==='function')return 'no';" +
+            "if(el.hasAttribute&&el.hasAttribute('onclick'))return 'no';" +
+            "if(el.getAttribute&&el.getAttribute('role')==='button')return 'no';" +
+            "var cs=window.getComputedStyle?getComputedStyle(el):null;" +
+            "if(cs&&(cs.overflowX==='auto'||cs.overflowX==='scroll')&&el.scrollWidth>el.clientWidth+4)return 'no';" +
+            "el=el.parentElement;}return 'yes';})()"
+        webView.evaluateJavascript(js) { result ->
+            if (!isShowing() || result?.trim('"') != "yes") return@evaluateJavascript
+            when (action) {
+                ACTION_PREV -> callback?.onPrevChapter()
+                ACTION_NEXT -> callback?.onNextChapter()
+                ACTION_MENU -> callback?.onToggleMenu()
+            }
+        }
+    }
+
     fun hide() {
         if (destroyed) return
         visibility = GONE
         currentCode = null
+        galleryMode = false
         pageReady = false
         pendingContextJson = null
         loadedContextJson = null
@@ -281,27 +391,57 @@ class CustomContentView @JvmOverloads constructor(
     }
 
     private fun loadPage(code: String, nextContextJson: String) {
+        val runtime = loadAsset(RUNTIME_ASSET)
+        if (runtime == null) {
+            hide()
+            callback?.onError("缺少内置正文运行时资源")
+            return
+        }
         currentCode = code
+        galleryMode = false
         pageReady = false
         pendingContextJson = nextContextJson
         loadedContextJson = nextContextJson
         lastAppliedContextJson = nextContextJson
         webView.loadDataWithBaseURL(
             BASE_URL,
-            buildHtml(code, nextContextJson),
+            buildHtml(runtime, code, nextContextJson),
             "text/html",
             "UTF-8",
             null,
         )
     }
 
-    private fun buildHtml(code: String, nextContextJson: String): String {
-        val runtime = runCatching {
-            context.applicationContext.assets.open(RUNTIME_ASSET)
-                .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        }.getOrDefault(fallbackRuntime())
+    private fun loadGalleryPage(nextContextJson: String) {
+        val runtime = loadAsset(GALLERY_ASSET)
+        if (runtime == null) {
+            hide()
+            callback?.onError("缺少内置图集样式资源")
+            return
+        }
+        currentCode = null
+        galleryMode = true
+        pageReady = false
+        pendingContextJson = nextContextJson
+        loadedContextJson = nextContextJson
+        lastAppliedContextJson = nextContextJson
+        webView.loadDataWithBaseURL(
+            BASE_URL,
+            buildHtml(runtime, null, nextContextJson),
+            "text/html",
+            "UTF-8",
+            null,
+        )
+    }
+
+    private fun loadAsset(path: String): String? = runCatching {
+        context.applicationContext.assets.open(path)
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }.getOrNull()
+
+    private fun buildHtml(runtime: String, code: String?, nextContextJson: String): String {
         val boot = JsonObject().apply {
-            addProperty("code", code)
+            if (code != null) addProperty("code", code)
             val parsed = runCatching { JsonParser.parseString(nextContextJson) }.getOrNull()
             if (parsed != null && parsed.isJsonObject) {
                 add("context", parsed)
@@ -327,167 +467,14 @@ class CustomContentView @JvmOverloads constructor(
         .replace("\u2028", "\\u2028")
         .replace("\u2029", "\\u2029")
 
-    private fun fallbackRuntime(): String = """<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: content: file: http: https:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<style>html,body{margin:0;padding:0;background:var(--rd-bg,transparent);color:var(--rd-text,#222);}#rd-root{width:100%;box-sizing:border-box;}#rd-root *{box-sizing:border-box;}</style>
-<style id="rd-user-css"></style>
-<script>__RD_BOOT_SCRIPT__</script>
-<script>
-(function () {
-  "use strict";
-  var boot = window.__RD_BOOT__ || {};
-  var bridge = window.Android || null;
-  var context = boot.context || {};
-  var listeners = { data: [], theme: [], error: [] };
-  var user = { css: "", html: "", js: "" };
-  function clone(v) { if (v == null) return null; try { return JSON.parse(JSON.stringify(v)); } catch (e) { return v; } }
-  function emit(type, payload) {
-    var list = listeners[type] || [];
-    for (var i = 0; i < list.length; i++) { try { list[i](clone(payload)); } catch (e) { reportError(e); } }
-  }
-  function reportError(error) {
-    var message = error && error.message ? error.message : String(error || "未知错误");
-    emit("error", { message: message });
-    try { if (bridge && bridge.log) bridge.log("error", message); } catch (e) {}
-  }
-  function escapeHtml(v) {
-    return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) {
-      if (ch === "&") return "&amp;";
-      if (ch === "<") return "&lt;";
-      if (ch === ">") return "&gt;";
-      if (ch === '"') return "&quot;";
-      return "&#39;";
-    });
-  }
-  function replaceToken(text, token, value) {
-    return text.replace(new RegExp("\\{\\{\\s*" + token + "\\s*\\}\\}", "g"), function () { return value; });
-  }
-  function applyTemplate(template, asHtml) {
-    var vals = {
-      book: context.book == null ? "" : String(context.book),
-      author: context.author == null ? "" : String(context.author),
-      chapter: context.chapter == null ? "" : String(context.chapter),
-      title: context.title == null ? "" : String(context.title),
-      index: context.index == null ? "" : String(context.index),
-      total: context.total == null ? "" : String(context.total),
-      content: context.content == null ? "" : String(context.content),
-      images: Array.isArray(context.images) ? context.images.map(function (src) {
-        return '<img src="' + escapeHtml(String(src == null ? "" : src).trim()) + '" alt="">';
-      }).join("\n") : ""
-    };
-    var result = template || "";
-    var textTokens = ["book", "author", "chapter", "title", "index", "total"];
-    for (var i = 0; i < textTokens.length; i++) {
-      var token = textTokens[i];
-      var value = asHtml ? escapeHtml(vals[token]) : vals[token];
-      result = replaceToken(result, token, value);
-    }
-    result = replaceToken(result, "images", vals.images);
-    result = replaceToken(result, "content", vals.content);
-    return result;
-  }
-  function extractBlocks(code, tag) {
-    var regex = new RegExp("<" + tag + "\\b([^>]*)>([\\s\\S]*?)<\\/" + tag + ">", "gi");
-    var blocks = [];
-    var rest = code.replace(regex, function (_, attrs, body) { blocks.push(body); return ""; });
-    return { blocks: blocks, rest: rest };
-  }
-  function applyTheme() {
-    var theme = context.theme || {};
-    var root = document.documentElement;
-    if (theme.background) root.style.setProperty("--rd-bg", String(theme.background));
-    if (theme.text) root.style.setProperty("--rd-text", String(theme.text));
-    if (theme.accent) root.style.setProperty("--rd-accent", String(theme.accent));
-    root.classList.toggle("rd-night", !!theme.night);
-  }
-  function applyContent() {
-    var styleEl = document.getElementById("rd-user-css");
-    if (styleEl) styleEl.textContent = applyTemplate(user.css, false);
-    var root = document.getElementById("rd-root");
-    if (root) root.innerHTML = applyTemplate(user.html, true);
-  }
-  function callBridge(name, args) {
-    try {
-      if (!bridge || typeof bridge[name] !== "function") return false;
-      return bridge[name].apply(bridge, args || []) !== false;
-    } catch (e) { reportError(e); return false; }
-  }
-  window.__RD = {
-    getContext: function () { return clone(context) || {}; },
-    on: function (event, callback) {
-      if (!listeners[event] || typeof callback !== "function") return function () {};
-      listeners[event].push(callback);
-      return function () {
-        var index = listeners[event].indexOf(callback);
-        if (index >= 0) listeners[event].splice(index, 1);
-      };
-    },
-    next: function () { return callBridge("next", []); },
-    prev: function () { return callBridge("prev", []); },
-    toast: function (message) { return callBridge("toast", [String(message == null ? "" : message)]); },
-    openLink: function (url) { return callBridge("openLink", [String(url || "")]); },
-    toggleMenu: function () { return callBridge("toggleMenu", []); },
-    reportError: function (error) { reportError(error); }
-  };
-  window.__RD_update = function (next) {
-    if (!next || typeof next !== "object") return;
-    context = next;
-    applyTheme();
-    applyContent();
-    emit("data", context);
-    emit("theme", context.theme || {});
-  };
-  window.onerror = function (message, source, line, column, error) {
-    reportError(error || { message: message + " (" + line + ":" + column + ")" });
-    return false;
-  };
-  window.addEventListener("unhandledrejection", function (event) {
-    reportError(event ? event.reason : "未处理的 Promise 异常");
-  });
-  document.addEventListener("click", function (event) {
-    var node = event.target;
-    if (!node || node.tagName !== "A") return;
-    var href = node.getAttribute("href") || "";
-    if (!href) return;
-    event.preventDefault();
-    window.__RD.openLink(href);
-  }, false);
-  function init() {
-    var code = boot.code || "";
-    var style = extractBlocks(code, "style");
-    code = style.rest;
-    var script = extractBlocks(code, "script");
-    user.css = style.blocks.join("\n");
-    user.js = script.blocks.join("\n");
-    user.html = script.rest;
-    applyTheme();
-    applyContent();
-    if (user.js) {
-      try {
-        var scriptEl = document.createElement("script");
-        scriptEl.textContent = user.js;
-        document.head.appendChild(scriptEl);
-      } catch (e) { reportError(e); }
-    }
-    emit("data", context);
-    emit("theme", context.theme || {});
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
-})();
-</script>
-</head>
-<body>
-<div id="rd-root"></div>
-</body>
-</html>"""
-
     companion object {
         private const val RUNTIME_ASSET = "web/book-content/runtime.html"
+        private const val GALLERY_ASSET = "web/book-content/gallery.html"
         private const val BASE_URL = "file:///android_asset/"
+        private const val SWIPE_DP = 72f
+        private const val ACTION_NONE = 0
+        private const val ACTION_PREV = 1
+        private const val ACTION_NEXT = 2
+        private const val ACTION_MENU = 3
     }
 }

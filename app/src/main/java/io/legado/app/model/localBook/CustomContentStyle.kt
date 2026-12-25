@@ -1,5 +1,7 @@
 package io.legado.app.model.localBook
 
+import android.text.InputFilter
+import android.text.Spanned
 import io.legado.app.data.entities.Book
 import io.legado.app.utils.GSON
 
@@ -68,12 +70,81 @@ object CustomContentStyle {
 
     fun isEnabled(book: Book?): Boolean = get(book).isNotBlank()
 
-    fun isValid(code: String?): Boolean {
-        val value = code.orEmpty()
-        return value.length <= MAX_LENGTH && value.toByteArray(Charsets.UTF_8).size <= MAX_LENGTH
+    fun utf8Length(value: CharSequence?): Int {
+        if (value == null) return 0
+        var bytes = 0
+        var index = 0
+        val length = value.length
+        while (index < length) {
+            val ch = value[index]
+            val code = ch.code
+            when {
+                code < 0x80 -> bytes += 1
+                code < 0x800 -> bytes += 2
+                Character.isHighSurrogate(ch) &&
+                    index + 1 < length &&
+                    Character.isLowSurrogate(value[index + 1]) -> {
+                    bytes += 4
+                    index++
+                }
+                else -> bytes += 3
+            }
+            index++
+        }
+        return bytes
     }
+
+    fun truncateToUtf8(value: String, maxBytes: Int): String {
+        if (utf8Length(value) <= maxBytes) return value
+        if (maxBytes <= 0) return ""
+        var bytes = 0
+        val builder = StringBuilder(value.length)
+        var index = 0
+        val length = value.length
+        while (index < length) {
+            val codePoint = value.codePointAt(index)
+            val charCount = Character.charCount(codePoint)
+            val size = when {
+                codePoint <= 0x7F -> 1
+                codePoint <= 0x7FF -> 2
+                codePoint <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (bytes + size > maxBytes) break
+            bytes += size
+            builder.appendCodePoint(codePoint)
+            index += charCount
+        }
+        return builder.toString()
+    }
+
+    fun isValid(code: String?): Boolean = utf8Length(code) <= MAX_LENGTH
 
     fun validate(code: String?): String? {
         return if (isValid(code)) null else "正文内容样式不能超过 $MAX_LABEL"
+    }
+
+    class Utf8LengthFilter(private val maxBytes: Int = MAX_LENGTH) : InputFilter {
+        override fun filter(
+            source: CharSequence?,
+            start: Int,
+            end: Int,
+            dest: Spanned?,
+            dstart: Int,
+            dend: Int,
+        ): CharSequence? {
+            if (source == null || start >= end) return null
+            val inserted = source.subSequence(start, end).toString()
+            val destLength = dest?.length ?: 0
+            val from = dstart.coerceIn(0, destLength)
+            val to = dend.coerceIn(from, destLength)
+            val baseBytes = utf8Length(dest?.subSequence(0, from)) +
+                utf8Length(dest?.subSequence(to, destLength))
+            val allowed = (maxBytes - baseBytes).coerceAtLeast(0)
+            if (utf8Length(inserted) <= allowed) return null
+            if (allowed == 0) return ""
+            val cut = truncateToUtf8(inserted, allowed)
+            return if (cut == inserted) null else cut
+        }
     }
 }

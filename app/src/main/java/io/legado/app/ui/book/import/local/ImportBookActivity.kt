@@ -8,8 +8,8 @@ import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.Menu
-import android.view.ViewGroup
 import android.view.MenuItem
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -102,6 +102,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         if (viewModel.drafts.isEmpty()) viewModel.restoreDraftState(savedInstanceState)
         searchView.queryHint = getString(R.string.screen) + " • " + getString(R.string.local_book)
         onBackPressedDispatcher.addCallback(this) {
+            if (viewModel.saving) return@addCallback
             if (!goBackDir()) {
                 finish()
             }
@@ -202,8 +203,12 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         }
         layout.addView(TextView(this).apply {
             text = when {
+                draft.nested -> if (draft.rootImages) {
+                    "按 A/B 两层目录导入：子文件夹 B 为章节，B 内图片为该章内容；根目录图片将作为额外章节「根目录图片」导入，按名称自然排序。"
+                } else {
+                    "按 A/B 两层目录导入：子文件夹 B 为章节，B 内图片为该章内容，按名称自然排序。"
+                }
                 draft.media.isEmpty() -> "小说 · ${book.originName}"
-                draft.nested -> "按 A/B 两层目录导入：子文件夹 B 为章节，B 内图片为该章内容，按名称自然排序。"
                 else -> "仅导入当前目录匹配媒体，每个文件为一章，按文件名自然排序。混合目录请选择类型。"
             }
         })
@@ -220,15 +225,20 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             layout.addView(this)
         } else null
         groupButton = Button(this).apply {
-            text = "选择分组 (${book.group})"
+            text = "分组：${groupLabel(book.group)}"
             setOnClickListener {
                 showDialogFragment(GroupSelectDialog(book.group, IMPORT_GROUP_REQUEST))
             }
             layout.addView(this)
         }
         layout.addView(TextView(this).apply {
-            text = "正文内容样式（HTML/CSS/JS，留空使用默认阅读器）"
+            text = "正文内容样式（HTML/CSS/JS，通用能力；留空时本地图片目录启用内置图集样式）"
         })
+        val styleCounter = TextView(this).apply {
+            textSize = 12f
+            alpha = 0.7f
+            text = styleSizeLabel(CustomContentStyle.utf8Length(CustomContentStyle.get(book)))
+        }
         val styleInput = EditText(this).apply {
             setText(CustomContentStyle.get(book))
             typeface = Typeface.MONOSPACE
@@ -239,12 +249,13 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             setHorizontallyScrolling(false)
             minLines = 8
             maxLines = 16
-            filters = arrayOf(InputFilter.LengthFilter(CustomContentStyle.MAX_LENGTH))
+            filters = arrayOf<InputFilter>(CustomContentStyle.Utf8LengthFilter())
             addTextChangedListener { text ->
                 val value = text?.toString() ?: return@addTextChangedListener
                 if (CustomContentStyle.isValid(value)) {
                     CustomContentStyle.set(book, value)
                 }
+                styleCounter.text = styleSizeLabel(CustomContentStyle.utf8Length(value))
             }
         }
         layout.addView(
@@ -254,6 +265,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 (180 * resources.displayMetrics.density).toInt()
             )
         )
+        layout.addView(styleCounter)
         layout.addView(Button(this).apply {
             text = "插入示例样式模板"
             isAllCaps = false
@@ -265,6 +277,19 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         layout.addView(TextView(this).apply {
             text = "同 URI 已导入项自动跳过；名称与作者相同时请重命名。取消将放弃本批全部草稿，最后确认后统一写入书架。"
         })
+        val allButton = Button(this).apply {
+            text = "全部导入（共 ${viewModel.drafts.size} 项）"
+            isAllCaps = false
+        }
+        layout.addView(
+            allButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (12 * resources.displayMetrics.density).toInt()
+            }
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle("确认导入 ${index + 1}/${viewModel.drafts.size}")
             .setView(ScrollView(this).apply { addView(layout) })
@@ -272,7 +297,10 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             .setNeutralButton(if (index > 0) "上一项" else "放弃本批", null)
             .setPositiveButton(if (index == viewModel.drafts.lastIndex) "确认导入全部" else "下一项", null)
             .create()
-        dialog.setOnCancelListener { viewModel.drafts.clear() }
+        dialog.setOnCancelListener { if (!viewModel.saving) viewModel.drafts.clear() }
+        dialog.setOnKeyListener { _, keyCode, _ ->
+            keyCode == KeyEvent.KEYCODE_BACK && viewModel.saving
+        }
         dialog.setOnShowListener {
             fun validateCurrent(): Boolean {
                 if (book.name.isBlank()) {
@@ -290,28 +318,9 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 return true
             }
 
-            val allButton = Button(this@ImportBookActivity).apply {
-                text = "全部导入（共 ${viewModel.drafts.size} 项）"
-                isAllCaps = false
-            }
             val positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             val negativeButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
             val neutralButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-            val buttonParent = positiveButton.parent as? ViewGroup
-            if (buttonParent is LinearLayout) {
-                buttonParent.addView(
-                    allButton,
-                    LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    )
-                )
-            } else if (buttonParent != null) {
-                val lp = positiveButton.layoutParams
-                buttonParent.addView(allButton, ViewGroup.LayoutParams(lp.width, lp.height))
-            } else {
-                layout.addView(allButton)
-            }
 
             fun setButtonsEnabled(enabled: Boolean) {
                 positiveButton.isEnabled = enabled
@@ -384,10 +393,19 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     override fun upGroup(requestCode: Int, groupId: Long) {
         if (requestCode == IMPORT_GROUP_REQUEST) {
             viewModel.drafts.getOrNull(draftIndex)?.book?.group = groupId
-            val names = appDb.bookGroupDao.all.filter { it.groupId > 0 && groupId and it.groupId != 0L }
-            groupButton?.text = names.joinToString { it.groupName }.ifBlank { "小说" }.let { "分组：$it" }
+            groupButton?.text = "分组：${groupLabel(groupId)}"
         }
     }
+
+    private fun groupLabel(groupId: Long): String =
+        appDb.bookGroupDao.getGroupNames(groupId).joinToString().ifBlank { "小说" }
+
+    private fun styleSizeLabel(bytes: Int): String = String.format(
+        java.util.Locale.ROOT,
+        "已用 %.1f / %s（UTF-8）",
+        bytes / 1024.0,
+        CustomContentStyle.MAX_LABEL
+    )
 
     private fun initView() {
         binding.layTop.setBackgroundColor(backgroundColor)
