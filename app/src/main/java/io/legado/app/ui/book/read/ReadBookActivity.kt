@@ -69,6 +69,7 @@ import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJsonObject
 import io.legado.app.model.localBook.CustomContentStyle
 import io.legado.app.model.localBook.EpubFile
+import io.legado.app.model.localBook.GalleryTemplate
 import io.legado.app.model.localBook.LocalMediaDirectory
 import io.legado.app.model.localBook.MobiFile
 import io.legado.app.receiver.NetworkChangedListener
@@ -319,11 +320,11 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
 
         override fun onError(message: String) {
-            AppLog.put("正文内容样式错误：$message")
+            AppLog.put("自定义内容错误：$message")
             val now = System.currentTimeMillis()
             if (now - lastCustomContentErrorAt > 2000L) {
                 lastCustomContentErrorAt = now
-                toastOnUi("正文样式错误：${message.take(160)}")
+                toastOnUi("自定义内容错误：${message.take(160)}")
             }
         }
     }
@@ -332,6 +333,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
         binding.customContentView.callback = customContentCallback
+        binding.galleryReaderView.callback = customContentCallback
         binding.cursorLeft.setColorFilter(accentColor)
         binding.cursorRight.setColorFilter(accentColor)
         binding.cursorLeft.setOnTouchListener(this)
@@ -340,6 +342,9 @@ class ReadBookActivity : BaseReadBookActivity(),
         upScreenTimeOut()
         ReadBook.register(this)
         onBackPressedDispatcher.addCallback(this) {
+            if (binding.galleryReaderView.consumeBack()) {
+                return@addCallback
+            }
             if (isShowingSearchResult) {
                 exitSearchMenu()
                 restoreLastBookProcess()
@@ -932,6 +937,9 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean {
+        if (binding.galleryReaderView.isShowing()) {
+            return binding.galleryReaderView.onTouchEvent(event)
+        }
         return binding.readView.onTouchEvent(event)
     }
 
@@ -1097,6 +1105,13 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun keyPage(direction: PageDirection) {
+        if (binding.galleryReaderView.isShowing()) {
+            when (direction) {
+                PageDirection.NEXT, PageDirection.PREV -> binding.galleryReaderView.onPageKey(direction)
+                else -> {}
+            }
+            return
+        }
         if (binding.customContentView.isShowing()) {
             when (direction) {
                 PageDirection.NEXT -> binding.customContentView.onPageKey(true)
@@ -1170,22 +1185,39 @@ class ReadBookActivity : BaseReadBookActivity(),
         val book = ReadBook.book
         if (book == null) {
             binding.customContentView.hide()
+            binding.galleryReaderView.hide()
             return
         }
-        val contentView = binding.customContentView
-        contentView.setBackgroundColor(currentReadBackgroundColor())
-        val code = CustomContentStyle.get(book)
-        if (code.isNotBlank()) {
-            contentView.render(code, buildCustomContentContext(book, ReadBook.curTextChapter))
-            return
-        }
-        val imageDirectory = book.type and BookType.image != 0 &&
+        val isGalleryBook = book.type and BookType.image != 0 ||
             LocalMediaDirectory.isDirectory(book)
-        if (imageDirectory) {
-            contentView.renderGallery(buildCustomContentContext(book, ReadBook.curTextChapter))
+        if (isGalleryBook && GalleryTemplate.isEnabled(book)) {
+            binding.customContentView.hide()
+            binding.galleryReaderView.callback = customContentCallback
+            binding.galleryReaderView.render(
+                book = book,
+                chapter = ReadBook.curTextChapter?.chapter,
+                fallbackImages = extractChapterImages(ReadBook.curTextChapter),
+                chapterIndex = ReadBook.durChapterIndex,
+                chapterTotal = ReadBook.chapterSize,
+                template = GalleryTemplate.get(book),
+                theme = GalleryTheme(
+                    background = cssColor(currentReadBackgroundColor()),
+                    text = cssColor(ReadBookConfig.textColor),
+                    accent = cssColor(ReadBookConfig.textAccentColor),
+                    night = AppConfig.isNightTheme,
+                ),
+            )
             return
         }
-        contentView.hide()
+        binding.galleryReaderView.hide()
+        val contentView = binding.customContentView
+        val code = if (isGalleryBook) "" else CustomContentStyle.get(book)
+        if (code.isNotBlank()) {
+            contentView.setBackgroundColor(currentReadBackgroundColor())
+            contentView.render(code, buildCustomContentContext(book, ReadBook.curTextChapter))
+        } else {
+            contentView.hide()
+        }
     }
 
     private fun buildCustomContentContext(book: Book, textChapter: TextChapter?): String {
@@ -1464,6 +1496,59 @@ class ReadBookActivity : BaseReadBookActivity(),
      */
     override fun showReadStyle() {
         showDialogFragment<ReadStyleDialog>()
+    }
+
+    override fun showGalleryTemplate() {
+        val book = ReadBook.book ?: return
+        val items = arrayOf("选择预设模板", "编辑并预览模板", "恢复原生图片阅读")
+        AlertDialog.Builder(this)
+            .setTitle("图集模板（默认原生）")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showGalleryPresetDialog(book)
+                    1 -> {
+                        val dialog = GalleryTemplateEditorDialogFragment().apply {
+                            this.book = book
+                            onSaved = {
+                                ReadBook.saveRead()
+                                upCustomContentView()
+                                toastOnUi("图集模板已保存")
+                            }
+                        }
+                        showDialogFragment(dialog)
+                    }
+                    2 -> {
+                        GalleryTemplate.resetToNative(book)
+                        ReadBook.saveRead()
+                        upCustomContentView()
+                        toastOnUi("已恢复原生图片阅读")
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showGalleryPresetDialog(book: Book) {
+        val presets = GalleryTemplate.PRESETS
+        val labels = presets.map { "${it.name} — ${it.desc}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("选择预设模板")
+            .setItems(labels) { _, which ->
+                val preset = presets[which]
+                val code = GalleryTemplate.presetCode(this, preset.id)
+                val error = GalleryTemplate.validate(code)
+                if (error != null) {
+                    toastOnUi(error)
+                } else {
+                    GalleryTemplate.set(book, code)
+                    ReadBook.saveRead()
+                    upCustomContentView()
+                    toastOnUi("已应用预设：${preset.name}")
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /**
@@ -1966,6 +2051,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         textActionMenu.dismiss()
         popupAction.dismiss()
         binding.customContentView.destroy()
+        binding.galleryReaderView.destroy()
         binding.readView.onDestroy()
         ReadBook.unregister(this)
         handler.removeCallbacksAndMessages(null) // 清理Handler消息

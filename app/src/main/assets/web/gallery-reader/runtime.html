@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+  :root {
+    --rd-bg: #ffffff;
+    --rd-text: #222222;
+    --rd-accent: #E53935;
+    --rd-night: 0;
+    --rd-safe-top: env(safe-area-inset-top, 0px);
+    --rd-safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--rd-bg);
+    color: var(--rd-text);
+    -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+  }
+  #rd-root { width: 100%; height: 100%; box-sizing: border-box; }
+  #rd-user-css { display: block; }
+  #rd-gallery-root { width: 100%; height: 100%; box-sizing: border-box; }
+  #rd-gallery-root * { box-sizing: border-box; }
+  .rd-night { color-scheme: dark; }
+</style>
+<style id="rd-user-css"></style>
+<script>__RD_BOOT_SCRIPT__</script>
+<script>
+(function () {
+  "use strict";
+  var boot = window.__RD_BOOT__ || {};
+  var bridge = window.Android || null;
+  var context = boot.context || {};
+  var user = { css: "", html: "", js: "" };
+  var listeners = { data: [], theme: [], image: [], error: [] };
+  var gestureMode = "auto";
+  var pageKeyHandler = null;
+  var backHandler = null;
+  var viewerIndex = -1;
+  var IMAGE_BASE = "https://appassets.androidplatform.net/gallery/img/";
+
+  function clone(value) {
+    if (value === undefined || value === null) return null;
+    try { return JSON.parse(JSON.stringify(value)); } catch (e) { return value; }
+  }
+
+  function emit(type, payload) {
+    var list = listeners[type] || [];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](clone(payload)); } catch (e) { reportError(e); }
+    }
+  }
+
+  function reportError(error) {
+    var message = error && error.message ? error.message : String(error || "未知错误");
+    emit("error", { message: message });
+    try { if (bridge && bridge.log) bridge.log("error", message); } catch (e) {}
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      if (ch === "&") return "&amp;";
+      if (ch === "<") return "&lt;";
+      if (ch === ">") return "&gt;";
+      if (ch === '"') return "&quot;";
+      return "&#39;";
+    });
+  }
+
+  function replaceToken(text, token, value) {
+    return String(text || "").replace(
+      new RegExp("\\{\\{\\s*" + token + "\\s*\\}\\}", "g"),
+      function () { return value; }
+    );
+  }
+
+  function imageHtml(images) {
+    if (!Array.isArray(images)) return "";
+    return images.map(function (im) {
+      var src = typeof im === "string" ? im : (im && im.src);
+      return '<img src="' + escapeHtml(src) + '" alt="">';
+    }).join("\n");
+  }
+
+  function applyTemplate(template, asHtml) {
+    var out = template || "";
+    var txt = ["book", "author", "chapter", "title", "index", "total"];
+    for (var i = 0; i < txt.length; i++) {
+      var v = context[txt[i]] == null ? "" : String(context[txt[i]]);
+      out = replaceToken(out, txt[i], asHtml ? escapeHtml(v) : v);
+    }
+    out = replaceToken(out, "images", imageHtml(context.images));
+    return out;
+  }
+
+  function normalizeHtml(html) {
+    var v = html || "";
+    v = v.replace(/<head\b[^>]*>[\s\S]*?<\/head>/ig, "");
+    var bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(v);
+    if (bodyMatch) v = bodyMatch[1];
+    return v.replace(/<!doctype[^>]*>/ig, "")
+      .replace(/<\/?html\b[^>]*>/ig, "")
+      .replace(/<\/?body\b[^>]*>/ig, "");
+  }
+
+  function extractBlocks(code, tag) {
+    var regex = new RegExp("<" + tag + "\\b([^>]*)>([\\s\\S]*?)<\\/" + tag + ">", "gi");
+    var blocks = [];
+    var rest = code.replace(regex, function (_, attrs, body) {
+      blocks.push(body);
+      return "";
+    });
+    return { blocks: blocks, rest: rest };
+  }
+
+  function parseUserCode(code) {
+    var value = code || "";
+    var style = extractBlocks(value, "style");
+    value = style.rest;
+    var script = extractBlocks(value, "script");
+    value = script.rest;
+    user.css = style.blocks.join("\n");
+    user.js = script.blocks.join("\n");
+    user.html = value;
+  }
+
+  function applyTheme() {
+    var theme = context.theme || {};
+    var root = document.documentElement;
+    if (theme.background) root.style.setProperty("--rd-bg", String(theme.background));
+    if (theme.text) root.style.setProperty("--rd-text", String(theme.text));
+    if (theme.accent) root.style.setProperty("--rd-accent", String(theme.accent));
+    root.classList.toggle("rd-night", !!theme.night);
+    root.style.setProperty("--rd-night", theme.night ? "1" : "0");
+  }
+
+  function callBridge(name, args) {
+    try {
+      if (!bridge || typeof bridge[name] !== "function") return false;
+      return bridge[name].apply(bridge, args || []) !== false;
+    } catch (e) {
+      reportError(e);
+      return false;
+    }
+  }
+
+  window.__GALLERY = {
+    getContext: function () { return clone(context) || {}; },
+    imageUrl: function (index) {
+      return IMAGE_BASE + String(Math.max(0, Number(index) || 0));
+    },
+    on: function (event, callback) {
+      if (!listeners[event] || typeof callback !== "function") return function () {};
+      listeners[event].push(callback);
+      return function () {
+        var index = listeners[event].indexOf(callback);
+        if (index >= 0) listeners[event].splice(index, 1);
+      };
+    },
+    // 仅「目录/缩略图 → 看图浮层」类模板需要调用 openImage(i) 通知原生处于浮层态；
+    // 退出浮层时调用 openImage(-1)。单页/条漫/画册等无浮层层级的模板不要调用。
+    openImage: function (index) {
+      viewerIndex = Math.max(-1, Number(index) || 0);
+      try { if (bridge && bridge.onImageChanged) bridge.onImageChanged(viewerIndex); } catch (e) {}
+      emit("image", { index: viewerIndex, total: (context.images || []).length });
+      return true;
+    },
+    next: function () { return callBridge("next", []); },
+    prev: function () { return callBridge("prev", []); },
+    toggleMenu: function () { return callBridge("toggleMenu", []); },
+    toast: function (message) { return callBridge("toast", [String(message == null ? "" : message)]); },
+    openLink: function (url) { return callBridge("openLink", [String(url || "")]); },
+    setGesture: function (mode) {
+      gestureMode = ["auto", "image", "none"].indexOf(mode) >= 0 ? mode : "auto";
+    },
+    getGesture: function () { return gestureMode; },
+    setPageKey: function (fn) {
+      pageKeyHandler = typeof fn === "function" ? fn : null;
+    },
+    setBackHandler: function (fn) {
+      backHandler = typeof fn === "function" ? fn : null;
+    },
+    reportError: reportError
+  };
+
+  // 原生通过 evaluateJavascript("__GALLERY_PAGE_KEY__('next')") 取得模板是否消费本次翻页；
+  // 原生侧做 pageKeyBusy 串行化 + 代次校验，避免重复按键与切章竞态。
+  window.__GALLERY_PAGE_KEY__ = function (direction) {
+    if (gestureMode === "none") return false;
+    try {
+      if (pageKeyHandler) return pageKeyHandler(direction === "next" ? "next" : "prev") === true;
+    } catch (e) { reportError(e); }
+    return false;
+  };
+
+  window.__GALLERY_ON_BACK__ = function () {
+    try {
+      if (backHandler) return backHandler() === true;
+    } catch (e) { reportError(e); }
+    return false;
+  };
+
+  window.__GALLERY_update = function (next) {
+    if (!next || typeof next !== "object") return;
+    context = next;
+    applyTheme();
+    emit("data", context);
+    emit("theme", context.theme || {});
+  };
+
+  window.__GALLERY_CLEAR_IMAGE__ = function () {
+    viewerIndex = -1;
+    emit("image", { index: -1, total: (context.images || []).length });
+  };
+
+  window.onerror = function (message, source, line, column, error) {
+    reportError(error || { message: message + " (" + line + ":" + column + ")" });
+    return false;
+  };
+  window.addEventListener("unhandledrejection", function (event) {
+    reportError(event ? event.reason : "未处理的 Promise 异常");
+  });
+  document.addEventListener("click", function (event) {
+    var node = event.target;
+    if (!node || node.tagName !== "A") return;
+    var href = node.getAttribute("href") || "";
+    if (!href) return;
+    event.preventDefault();
+    window.__GALLERY.openLink(href);
+  }, false);
+
+  function initRuntime() {
+    parseUserCode(boot.code || "");
+    applyTheme();
+    var styleEl = document.getElementById("rd-user-css");
+    if (styleEl) styleEl.textContent = applyTemplate(user.css, false);
+    var root = document.getElementById("rd-gallery-root");
+    if (root) root.innerHTML = applyTemplate(normalizeHtml(user.html), true);
+    if (user.js) {
+      try {
+        var scriptEl = document.createElement("script");
+        scriptEl.textContent = user.js;
+        document.head.appendChild(scriptEl);
+      } catch (e) { reportError(e); }
+    }
+    emit("data", context);
+    emit("theme", context.theme || {});
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initRuntime);
+  } else {
+    initRuntime();
+  }
+})();
+</script>
+</head>
+<body>
+<div id="rd-root"><div id="rd-gallery-root"></div></div>
+</body>
+</html>

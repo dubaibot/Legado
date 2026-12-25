@@ -390,7 +390,52 @@
                 <View
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="2"
+                    android:layout_weight="1"
+                    android:importantForAccessibility="no" />
+
+                <!--图集模板按钮-->
+                <LinearLayout
+                    android:id="@+id/ll_gallery_template"
+                    android:layout_width="60dp"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="图集模板（默认原生）"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:paddingBottom="7dp"
+                    android:visibility="gone"
+                    tools:ignore="VisualLintBounds">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:id="@+id/iv_gallery_template"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="图集模板（默认原生）"
+                        android:maxHeight="20dp"
+                        android:src="@drawable/ic_gallery_template"
+                        app:tint="@color/primaryText"
+                        tools:ignore="NestedWeights" />
+
+                    <TextView
+                        android:id="@+id/tv_gallery_template"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="3dp"
+                        android:ellipsize="middle"
+                        android:singleLine="true"
+                        android:text="图集"
+                        android:textColor="@color/primaryText"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
                     android:importantForAccessibility="no" />
 
                 <!--界面按钮-->

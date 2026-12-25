@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -37,9 +38,11 @@ import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.ui.book.import.BaseImportBookActivity
+import io.legado.app.ui.book.read.GalleryTemplateEditorDialogFragment
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.model.localBook.CustomContentStyle
+import io.legado.app.model.localBook.GalleryTemplate
 import io.legado.app.model.localBook.LocalMediaNames
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.utils.ArchiveUtils
@@ -231,8 +234,9 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             }
             layout.addView(this)
         }
-        layout.addView(TextView(this).apply {
-            text = "正文内容样式（HTML/CSS/JS，通用能力；留空时本地图片目录启用内置图集样式）"
+        val stylePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        stylePanel.addView(TextView(this).apply {
+            text = "正文内容样式（HTML/CSS/JS，仅用于文本书）"
         })
         val styleCounter = TextView(this).apply {
             textSize = 12f
@@ -252,21 +256,21 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             filters = arrayOf<InputFilter>(CustomContentStyle.Utf8LengthFilter())
             addTextChangedListener { text ->
                 val value = text?.toString() ?: return@addTextChangedListener
-                if (CustomContentStyle.isValid(value)) {
+                if (!isGalleryDraft(draft) && CustomContentStyle.isValid(value)) {
                     CustomContentStyle.set(book, value)
                 }
                 styleCounter.text = styleSizeLabel(CustomContentStyle.utf8Length(value))
             }
         }
-        layout.addView(
+        stylePanel.addView(
             styleInput,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (180 * resources.displayMetrics.density).toInt()
             )
         )
-        layout.addView(styleCounter)
-        layout.addView(Button(this).apply {
+        stylePanel.addView(styleCounter)
+        stylePanel.addView(Button(this).apply {
             text = "插入示例样式模板"
             isAllCaps = false
             setOnClickListener {
@@ -274,6 +278,81 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 styleInput.setSelection(styleInput.text.length)
             }
         })
+        val galleryPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        galleryPanel.addView(TextView(this).apply {
+            text = "图集阅读器模板（可选，默认使用阅读原生图片阅读器）"
+        })
+        val galleryStatus = TextView(this).apply {
+            textSize = 12f
+            alpha = 0.7f
+        }
+        galleryPanel.addView(galleryStatus)
+        fun refreshGalleryStatus() {
+            galleryStatus.text = galleryStatusText(book)
+        }
+        galleryPanel.addView(Button(this).apply {
+            text = "选择预设模板"
+            isAllCaps = false
+            setOnClickListener {
+                val presets = GalleryTemplate.PRESETS
+                AlertDialog.Builder(this@ImportBookActivity)
+                    .setTitle("选择预设模板")
+                    .setItems(presets.map { "${it.name} · ${it.desc}" }.toTypedArray()) { _, which ->
+                        val preset = presets[which]
+                        val code = GalleryTemplate.presetCode(this@ImportBookActivity, preset.id)
+                        val error = GalleryTemplate.validate(code)
+                        if (error != null) {
+                            toastOnUi(error)
+                        } else {
+                            GalleryTemplate.set(book, code)
+                            refreshGalleryStatus()
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        })
+        galleryPanel.addView(Button(this).apply {
+            text = "编辑并预览"
+            isAllCaps = false
+            setOnClickListener {
+                val fragment = GalleryTemplateEditorDialogFragment().apply {
+                    this.book = book
+                    onSaved = { refreshGalleryStatus() }
+                }
+                showDialogFragment(fragment)
+            }
+        })
+        galleryPanel.addView(Button(this).apply {
+            text = "恢复原生图片阅读"
+            isAllCaps = false
+            setOnClickListener {
+                GalleryTemplate.resetToNative(book)
+                refreshGalleryStatus()
+            }
+        })
+        layout.addView(stylePanel)
+        layout.addView(galleryPanel)
+        fun refreshDraftTypeUi() {
+            val gallery = isGalleryDraft(draft)
+            stylePanel.visible(!gallery)
+            galleryPanel.visible(gallery)
+            if (gallery) refreshGalleryStatus()
+        }
+        refreshDraftTypeUi()
+        typeSelect?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: android.view.View?,
+                position: Int,
+                id: Long
+            ) {
+                draft.kind = kinds[position]
+                refreshDraftTypeUi()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
         layout.addView(TextView(this).apply {
             text = "同 URI 已导入项自动跳过；名称与作者相同时请重命名。取消将放弃本批全部草稿，最后确认后统一写入书架。"
         })
@@ -308,13 +387,21 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                     return false
                 }
                 if (typeSelect != null) draft.kind = kinds[typeSelect.selectedItemPosition]
-                val style = styleInput.text?.toString().orEmpty()
-                val error = CustomContentStyle.validate(style)
-                if (error != null) {
-                    toastOnUi(error)
-                    return false
+                if (isGalleryDraft(draft)) {
+                    val error = GalleryTemplate.validate(GalleryTemplate.get(book))
+                    if (error != null) {
+                        toastOnUi(error)
+                        return false
+                    }
+                } else {
+                    val style = styleInput.text?.toString().orEmpty()
+                    val error = CustomContentStyle.validate(style)
+                    if (error != null) {
+                        toastOnUi(error)
+                        return false
+                    }
+                    CustomContentStyle.set(book, style)
                 }
-                CustomContentStyle.set(book, style)
                 return true
             }
 
@@ -344,9 +431,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             fun validateAllOrJump(): Boolean {
                 if (!validateCurrent()) return false
                 for (i in viewModel.drafts.indices) {
-                    val target = viewModel.drafts[i].book
+                    val targetDraft = viewModel.drafts[i]
+                    val target = targetDraft.book
                     val error = when {
                         target.name.isBlank() -> "第 ${i + 1} 项名称不能为空，请修正"
+                        isGalleryDraft(targetDraft) -> {
+                            val galleryError = GalleryTemplate.validate(GalleryTemplate.get(target))
+                            galleryError?.let { "第 ${i + 1} 项$it，请修正" }
+                        }
                         CustomContentStyle.validate(CustomContentStyle.get(target)) != null ->
                             "第 ${i + 1} 项正文内容样式超过 ${CustomContentStyle.MAX_LABEL}，请修正"
                         else -> null
@@ -406,6 +498,23 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         bytes / 1024.0,
         CustomContentStyle.MAX_LABEL
     )
+
+    private fun isGalleryDraft(draft: ImportBookViewModel.Draft): Boolean =
+        draft.nested || draft.kind == LocalMediaNames.Kind.IMAGE
+
+    private fun galleryStatusText(book: io.legado.app.data.entities.Book): String {
+        val code = GalleryTemplate.get(book)
+        if (code.isBlank()) return "当前：阅读原生图片阅读器（默认）"
+        val matched = GalleryTemplate.PRESETS.firstOrNull { preset ->
+            GalleryTemplate.presetCode(this, preset.id) == code
+        }
+        if (matched != null) return "当前：${matched.name}"
+        return String.format(
+            java.util.Locale.ROOT,
+            "当前：自定义模板（%.1f KB）",
+            CustomContentStyle.utf8Length(code) / 1024.0
+        )
+    }
 
     private fun initView() {
         binding.layTop.setBackgroundColor(backgroundColor)

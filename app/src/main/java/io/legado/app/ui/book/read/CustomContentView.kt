@@ -125,7 +125,6 @@ class CustomContentView @JvmOverloads constructor(
     @Volatile
     private var contextJson: String = "{}"
     private var currentCode: String? = null
-    private var galleryMode = false
     private var pageReady = false
     private var webViewDead = false
     private var pendingContextJson: String? = null
@@ -233,7 +232,7 @@ class CustomContentView @JvmOverloads constructor(
         }
         if (visibility != VISIBLE) visibility = VISIBLE
         contextJson = nextContextJson
-        if (currentCode != code || galleryMode) {
+        if (currentCode != code) {
             loadPage(code, nextContextJson)
             return
         }
@@ -244,29 +243,6 @@ class CustomContentView @JvmOverloads constructor(
             loadedContextJson = nextContextJson
             evaluateUpdate(nextContextJson)
         }
-    }
-
-    fun renderGallery(nextContextJson: String) {
-        if (destroyed) return
-        if (webViewDead) {
-            hide()
-            return
-        }
-        if (visibility != VISIBLE) visibility = VISIBLE
-        contextJson = nextContextJson
-        if (!galleryMode || !pageReady) {
-            if (galleryMode) {
-                pendingContextJson = nextContextJson
-            } else {
-                loadGalleryPage(nextContextJson)
-            }
-            return
-        }
-        if (nextContextJson == lastAppliedContextJson) return
-        lastAppliedContextJson = nextContextJson
-        pendingContextJson = nextContextJson
-        loadedContextJson = nextContextJson
-        evaluateUpdate(nextContextJson)
     }
 
     fun onPageKey(next: Boolean) {
@@ -347,7 +323,6 @@ class CustomContentView @JvmOverloads constructor(
         if (destroyed) return
         visibility = GONE
         currentCode = null
-        galleryMode = false
         pageReady = false
         pendingContextJson = null
         loadedContextJson = null
@@ -398,7 +373,6 @@ class CustomContentView @JvmOverloads constructor(
             return
         }
         currentCode = code
-        galleryMode = false
         pageReady = false
         pendingContextJson = nextContextJson
         loadedContextJson = nextContextJson
@@ -406,28 +380,6 @@ class CustomContentView @JvmOverloads constructor(
         webView.loadDataWithBaseURL(
             BASE_URL,
             buildHtml(runtime, code, nextContextJson),
-            "text/html",
-            "UTF-8",
-            null,
-        )
-    }
-
-    private fun loadGalleryPage(nextContextJson: String) {
-        val runtime = loadAsset(GALLERY_ASSET)
-        if (runtime == null) {
-            hide()
-            callback?.onError("缺少内置图集样式资源")
-            return
-        }
-        currentCode = null
-        galleryMode = true
-        pageReady = false
-        pendingContextJson = nextContextJson
-        loadedContextJson = nextContextJson
-        lastAppliedContextJson = nextContextJson
-        webView.loadDataWithBaseURL(
-            BASE_URL,
-            buildHtml(runtime, null, nextContextJson),
             "text/html",
             "UTF-8",
             null,
@@ -469,7 +421,6 @@ class CustomContentView @JvmOverloads constructor(
 
     companion object {
         private const val RUNTIME_ASSET = "web/book-content/runtime.html"
-        private const val GALLERY_ASSET = "web/book-content/gallery.html"
         private const val BASE_URL = "file:///android_asset/"
         private const val SWIPE_DP = 72f
         private const val ACTION_NONE = 0

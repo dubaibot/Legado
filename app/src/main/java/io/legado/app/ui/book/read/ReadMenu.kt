@@ -37,6 +37,7 @@ import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
+import io.legado.app.model.localBook.LocalMediaDirectory
 import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
 import io.legado.app.utils.ColorUtils
@@ -220,6 +221,8 @@ class ReadMenu @JvmOverloads constructor(
         tvCatalog.setTextColor(textColor)
         ivReadAloud.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         tvReadAloud.setTextColor(textColor)
+        ivGalleryTemplate.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
+        tvGalleryTemplate.setTextColor(textColor)
         ivFont.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         tvFont.setTextColor(textColor)
         ivSetting.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
@@ -235,10 +238,18 @@ class ReadMenu @JvmOverloads constructor(
             titleBarAddition.gone()
         }
         upBrightnessVwPos()
+        upGalleryTemplateEntry()
         /**
          * 确保视图不被导航栏遮挡
          */
         applyNavigationBarPadding()
+    }
+
+    private fun upGalleryTemplateEntry() = binding.run {
+        val book = ReadBook.book
+        llGalleryTemplate.visible(
+            book != null && (book.type and BookType.image != 0 || LocalMediaDirectory.isDirectory(book))
+        )
     }
 
     fun reset() {
@@ -587,6 +598,12 @@ class ReadMenu @JvmOverloads constructor(
                 callBack.showReadAloudDialog()
             }
         }
+        //图集模板
+        llGalleryTemplate.setOnClickListener {
+            runMenuOut {
+                callBack.showGalleryTemplate()
+            }
+        }
         //界面
         llFont.setOnClickListener {
             runMenuOut {
@@ -609,6 +626,7 @@ class ReadMenu @JvmOverloads constructor(
 
     fun upBookView() {
         binding.titleBar.title = ReadBook.book?.name
+        upGalleryTemplateEntry()
         ReadBook.curTextChapter?.let {
             binding.tvChapterName.text = it.title
             binding.tvChapterName.visible()
@@ -682,6 +700,7 @@ class ReadMenu @JvmOverloads constructor(
         fun openSourceEditActivity()
         fun openBookInfoActivity()
         fun showReadStyle()
+        fun showGalleryTemplate()
         fun showMoreSetting()
         fun showReadAloudDialog()
         fun upSystemUiVisibility()

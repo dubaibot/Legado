@@ -1,0 +1,73 @@
+<style>
+  html, body { overflow: hidden; }
+  .t-scroll { width: 100%; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .t-scroll img { display: block; width: 100%; height: auto; }
+  .t-head { position: fixed; top: 0; left: 0; right: 0; z-index: 15;
+            padding: calc(10px + var(--rd-safe-top)) 14px 10px;
+            background: color-mix(in srgb, var(--rd-bg) 88%, transparent);
+            backdrop-filter: blur(8px); color: var(--rd-text);
+            display: flex; align-items: center; gap: 8px; }
+  .t-title { flex: 1; min-width: 0; text-align: center; font-size: 15px; font-weight: 700;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-btn { border: 0; border-radius: 9px; min-height: 34px; padding: 6px 12px;
+           background: color-mix(in srgb, var(--rd-text) 10%, transparent);
+           color: var(--rd-text); font-size: 13px; font-family: inherit; cursor: pointer; }
+  .t-dock { position: fixed; left: 50%; transform: translateX(-50%);
+            bottom: calc(14px + var(--rd-safe-bottom)); z-index: 15;
+            display: flex; gap: 6px; padding: 6px; border-radius: 99px;
+            background: color-mix(in srgb, var(--rd-bg) 90%, transparent);
+            backdrop-filter: blur(10px); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .t-dock .t-btn { border-radius: 99px; padding: 6px 16px; }
+  .t-empty { padding: 60px 16px; text-align: center; opacity: .6; font-size: 14px; }
+</style>
+<div class="t-head" data-rd-gesture="none">
+  <button class="t-btn" id="t-menu">菜单</button>
+  <div class="t-title" id="t-title"></div>
+  <button class="t-btn" id="t-top">顶部</button>
+</div>
+<div class="t-scroll" id="t-scroll" data-rd-gesture="scroll"></div>
+<div class="t-dock" data-rd-gesture="none">
+  <button class="t-btn" id="t-prev">‹ 上一章</button>
+  <button class="t-btn" id="t-next">下一章 ›</button>
+</div>
+<script>
+(function () {
+  "use strict";
+  var scroll = document.getElementById("t-scroll");
+  function render(ctx) {
+    document.getElementById("t-title").textContent =
+      (ctx.chapter || "") + " · " + (ctx.index || 1) + "/" + (ctx.total || 1);
+    var images = ctx.images || [];
+    if (!images.length) {
+      scroll.innerHTML = '<div class="t-empty">本章没有图片</div>';
+      return;
+    }
+    scroll.innerHTML = images.map(function (im) {
+      return '<img src="' + im.src + '" alt="">';
+    }).join("");
+    scroll.scrollTop = 0;
+  }
+  // 条漫模式无看图浮层层级，无需调用 openImage(i)
+
+  __GALLERY.setGesture("auto");
+  __GALLERY.setPageKey(function (dir) {
+    var step = Math.round(scroll.clientHeight * 0.85);
+    if (dir === "next") {
+      if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 40) return false;
+      scroll.scrollBy({ top: step, behavior: "smooth" });
+    } else {
+      if (scroll.scrollTop <= 20) return false;
+      scroll.scrollBy({ top: -step, behavior: "smooth" });
+    }
+    return true;
+  });
+  __GALLERY.on("data", render);
+  document.getElementById("t-prev").onclick = function () { __GALLERY.prev(); };
+  document.getElementById("t-next").onclick = function () { __GALLERY.next(); };
+  document.getElementById("t-menu").onclick = function () { __GALLERY.toggleMenu(); };
+  document.getElementById("t-top").onclick = function () {
+    scroll.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  render(__GALLERY.getContext());
+})();
+</script>
