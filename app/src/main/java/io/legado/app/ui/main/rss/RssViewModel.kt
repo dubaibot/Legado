@@ -1,7 +1,6 @@
 package io.legado.app.ui.main.rss
 
 import android.app.Application
-import com.script.rhino.runScriptWithContext
 import io.legado.app.base.BaseViewModel
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssSource
@@ -47,63 +46,23 @@ class RssViewModel(application: Application) : BaseViewModel(application) {
 
     fun getSingleUrl(rssSource: RssSource, onSuccess: (url: String) -> Unit) {
         execute {
-            var sortUrl = rssSource.sortUrl
-            if (!sortUrl.isNullOrBlank()) {
-                if (sortUrl.startsWith("<js>", false)
-                    || sortUrl.startsWith("@js:", false)
-                ) {
-                    val jsStr = if (sortUrl.startsWith("@")) {
-                        sortUrl.substring(4)
-                    } else {
-                        sortUrl.substring(4, sortUrl.lastIndexOf("<"))
-                    }
-                    val result = runScriptWithContext {
-                        rssSource.evalJS(jsStr)?.toString()
-                    }
-                    if (!result.isNullOrBlank()) {
-                        sortUrl = result
-                    }
-                }
-                if (sortUrl.contains("::")) {
-                    return@execute sortUrl.split("::")[1]
-                } else {
-                    return@execute sortUrl
-                }
-            }
-            rssSource.sourceUrl
+            RssSourceLauncher.resolveSingleUrl(rssSource)
         }.timeout(10000)
-            .onSuccess {
-                onSuccess.invoke(it)
-            }.onError {
-                context.toastOnUi(it.localizedMessage)
-            }
+            .onSuccess { onSuccess.invoke(it) }
+            .onError { context.toastOnUi(it.localizedMessage) }
     }
 
-    fun  launchRssWithHtml(rssSource: RssSource, noStartHtml: () -> Unit, isStartHtml: (html: String) -> Unit) {
+    fun launchRssWithHtml(
+        rssSource: RssSource,
+        noStartHtml: () -> Unit,
+        isStartHtml: (html: String) -> Unit,
+    ) {
         execute {
-            val startHtml = rssSource.startHtml ?: return@execute null
-            return@execute when {
-                startHtml.startsWith("@js:") -> runScriptWithContext {
-                    rssSource.evalJS(startHtml.substring(4)).toString()
-                }
-
-                startHtml.startsWith("<js>") -> runScriptWithContext {
-                    rssSource.evalJS(startHtml.substring(4, startHtml.lastIndexOf("<"))).toString()
-                }
-
-                else -> startHtml
-            }
+            RssSourceLauncher.resolveStartHtml(rssSource)
         }.timeout(10000)
             .onSuccess {
-                if (it.isNullOrBlank()) {
-                    noStartHtml.invoke()
-                } else {
-                    isStartHtml.invoke(it)
-                }
-            }.onError {
-                context.toastOnUi(it.localizedMessage)
-            }
+                if (it.isNullOrBlank()) noStartHtml.invoke() else isStartHtml.invoke(it)
+            }.onError { context.toastOnUi(it.localizedMessage) }
     }
-
 
 }

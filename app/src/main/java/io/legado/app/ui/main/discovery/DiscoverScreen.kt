@@ -222,6 +222,7 @@ fun DiscoverScreen(
     onStartHtmlVisibilityChanged: (Boolean) -> Unit,
     onLoginRequested: (DiscoverSourceItem) -> Unit,
     onHomeSourceTapped: (DiscoverSourceItem) -> Unit,
+    onRssSourceTapped: (DiscoverSourceItem) -> Unit,
     onBookTapped: (SearchBook) -> Unit,
     onArticleTapped: (RssArticle, String, List<RssArticle>, Pair<String, String>?, String?, Int) -> Unit,
 ) {
@@ -435,6 +436,10 @@ fun DiscoverScreen(
                 showSourceMenu = false
                 viewModel.selectSource(source.key)
             },
+            onRssSelected = { source ->
+                showSourceMenu = false
+                onRssSourceTapped(source)
+            },
         )
 
         if (showExploreSettings && selected?.type == DiscoverSourceType.BOOK && settingKinds.isNotEmpty()) {
@@ -609,6 +614,7 @@ private fun SourcePickerDialog(
     currentSource: DiscoverSourceItem?,
     onDismiss: () -> Unit,
     onSelected: (DiscoverSourceItem) -> Unit,
+    onRssSelected: (DiscoverSourceItem) -> Unit,
 ) {
     val kinds = listOf("ALL" to "全部", "BOOK" to "书源", "RSS" to "订阅源", "PY" to "py源")
     var selectedKind by remember { mutableStateOf(currentSource?.pickerType ?: "BOOK") }
@@ -681,7 +687,10 @@ private fun SourcePickerDialog(
                         items(filteredSources, key = { it.key }) { source ->
                             val selected = source.key == currentSource?.key
                             Surface(
-                                modifier = Modifier.fillMaxWidth().clickable { onSelected(source) },
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    if (source.type == DiscoverSourceType.RSS) onRssSelected(source)
+                                    else onSelected(source)
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, Color.Black),

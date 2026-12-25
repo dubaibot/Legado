@@ -80,6 +80,7 @@ class DiscoverViewModel : ViewModel() {
 
     /** 切换顶栏当前源，并记录来源以便返回上一发现首页 */
     fun selectSource(key: String) {
+        if (_sources.value.find { it.key == key }?.type == DiscoverSourceType.RSS) return
         val previous = _currentSourceKey.value
         if (previous.isNotBlank() && previous != key) {
             sourceHistory.remove(previous)
@@ -94,7 +95,7 @@ class DiscoverViewModel : ViewModel() {
     fun backSource(): Boolean {
         while (sourceHistory.isNotEmpty()) {
             val key = sourceHistory.removeLast()
-            if (_sources.value.any { it.key == key }) {
+            if (_sources.value.any { it.key == key && it.type != DiscoverSourceType.RSS }) {
                 _currentSourceKey.value = key
                 appCtx.putPrefString(PreferKey.discoverSelectedSource, key)
                 return true
@@ -139,8 +140,9 @@ class DiscoverViewModel : ViewModel() {
                 bookItems + rssItems + homeItems()
             }.collect { list ->
                 _sources.value = list
-                if (list.none { it.key == _currentSourceKey.value }) {
-                    val fallbackKey = list.firstOrNull()?.key.orEmpty()
+                val current = list.find { it.key == _currentSourceKey.value }
+                if (current == null || current.type == DiscoverSourceType.RSS) {
+                    val fallbackKey = list.firstOrNull { it.type != DiscoverSourceType.RSS }?.key.orEmpty()
                     _currentSourceKey.value = fallbackKey
                     appCtx.putPrefString(PreferKey.discoverSelectedSource, fallbackKey)
                 }

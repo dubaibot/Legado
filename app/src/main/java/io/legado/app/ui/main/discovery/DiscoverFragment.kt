@@ -30,6 +30,7 @@ import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.main.homepage.PyHomepageViewModel
 import io.legado.app.ui.rss.read.ReadRss
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
+import io.legado.app.ui.main.rss.RssSourceLauncher
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.startActivity
@@ -217,6 +218,13 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                         },
                         onHomeSourceTapped = { source ->
                             pyViewModel.selectSource(source.id)
+                        },
+                        onRssSourceTapped = { item ->
+                            RssSourceLauncher.openByUrl(
+                                requireContext(),
+                                viewLifecycleOwner.lifecycleScope,
+                                item.url
+                            )
                         },
                         onBookTapped = { book ->
                             if (book.type and BookType.video > 0) {
