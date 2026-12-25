@@ -272,6 +272,10 @@
         <activity
             android:name=".ui.book.search.SearchActivity"
             android:launchMode="standard" />
+        <activity
+            android:name=".ui.book.search.HotSourcesSettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <!-- 关于界面 -->
         <activity
             android:name=".ui.about.AboutActivity"
@@ -280,6 +284,10 @@
         <!-- 书源管理 -->
         <activity
             android:name=".ui.main.homepage.HomeSourceManageActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.main.homepage.HomepageWidgetEditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity

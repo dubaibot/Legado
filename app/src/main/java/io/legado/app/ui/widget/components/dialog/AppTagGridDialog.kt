@@ -56,6 +56,10 @@ import io.legado.app.ui.widget.components.VerticalScrollbar
  * @param onDismissRequest 取消或点击弹窗外部时的回调
  * @param itemSpecs 选项宽度声明（书源 style 的 flex 声明），与 [options] 等长时按声明流式排布，
  *   为空或长度不符时退回固定 [AppDimens.TAG_DIALOG_COLUMNS] 列网格
+ * @param selectedIndices 多选模式下已选下标集合；为 null 时按单选 [selectedIndex] 高亮
+ * @param onToggle 多选点击回调，传入即切到多选模式（点击只切换勾选、不关闭弹窗）
+ * @param confirmText 多选模式确认按钮文案，默认「确定」
+ * @param onConfirm 多选模式确认回调；未提供时等价于 [onDismissRequest]
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +71,18 @@ fun AppTagGridDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     itemSpecs: List<FlexWrapItemSpec>? = null,
+    selectedIndices: Set<Int>? = null,
+    onToggle: ((Int) -> Unit)? = null,
+    confirmText: String? = null,
+    onConfirm: (() -> Unit)? = null,
 ) {
+    val multiSelect = onToggle != null
+    val isSelected: (Int) -> Boolean = { index ->
+        if (multiSelect) index in selectedIndices.orEmpty() else index == selectedIndex
+    }
+    val handleClick: (Int) -> Unit = { index ->
+        if (multiSelect) onToggle?.invoke(index) else onSelect(index)
+    }
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
         Surface(
             // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
@@ -118,8 +133,8 @@ fun AppTagGridDialog(
                             ) { index ->
                                 TagGridOptionChip(
                                     label = options[index],
-                                    selected = index == selectedIndex,
-                                    onClick = { onSelect(index) },
+                                    selected = isSelected(index),
+                                    onClick = { handleClick(index) },
                                 )
                             }
                             VerticalScrollbar(
@@ -148,8 +163,8 @@ fun AppTagGridDialog(
                                 itemsIndexed(options) { index, label ->
                                     TagGridOptionChip(
                                         label = label,
-                                        selected = index == selectedIndex,
-                                        onClick = { onSelect(index) },
+                                        selected = isSelected(index),
+                                        onClick = { handleClick(index) },
                                     )
                                 }
                             }
@@ -171,6 +186,11 @@ fun AppTagGridDialog(
                 ) {
                     TextButton(onClick = onDismissRequest) {
                         Text(text = stringResource(R.string.cancel))
+                    }
+                    if (multiSelect) {
+                        TextButton(onClick = { onConfirm?.invoke() ?: onDismissRequest() }) {
+                            Text(text = confirmText ?: "确定")
+                        }
                     }
                 }
             }

@@ -172,6 +172,11 @@ class MainActivity :
         binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idExplore), false)
     }
 
+    /** 订阅源从发现页返回：切回阅读首页 Tab */
+    fun switchToHomePage() {
+        binding.viewPagerMain.setCurrentItem(bookshelfPosition(), false)
+    }
+
     /** 切到我的 Tab */
     fun switchToMyTab() {
         binding.viewPagerMain.setCurrentItem(realPositions.indexOf(idMy), false)

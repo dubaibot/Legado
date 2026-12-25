@@ -1,12 +1,14 @@
 package io.legado.app.ui.book.search
 
 import android.app.Application
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.appDb
@@ -15,9 +17,13 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.CacheManager
+import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.help.source.sortUrls
-import io.legado.app.help.source.isOpenableExploreCategory
+import io.legado.app.ui.main.discovery.explore.DiscoverTagItem
+import io.legado.app.ui.main.discovery.explore.buildDiscoverSettingItems
+import io.legado.app.ui.main.discovery.explore.buildDiscoverTagItems
+import io.legado.app.ui.main.discovery.explore.isLoadableTag
 import io.legado.app.data.video.SourceType
 import io.legado.app.data.video.VideoSourceRegistry
 import io.legado.app.model.rss.Rss
@@ -27,6 +33,7 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.defaultSharedPreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -61,7 +68,9 @@ data class HotExtraCard(
 class SearchHotViewModel(application: Application) : AndroidViewModel(application) {
     var sources: List<BookSourcePart> by mutableStateOf(emptyList(), neverEqualPolicy())
         private set
-    var kinds: Map<String, List<ExploreKind>> by mutableStateOf(emptyMap())
+    var discoverKinds: Map<String, List<DiscoverTagItem>> by mutableStateOf(emptyMap())
+        private set
+    var discoverSettingKinds: Map<String, List<ExploreKind>> by mutableStateOf(emptyMap())
         private set
     var rssKinds: Map<String, List<Pair<String, String>>> by mutableStateOf(emptyMap())
         private set
@@ -86,7 +95,16 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
     var loadingKinds: Set<String> by mutableStateOf(emptySet())
         private set
 
+    private val appContext = application.applicationContext
     private val preferences = application.defaultSharedPreferences
+    private val configListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SELECTIONS_KEY || key == SOURCE_ORDER_KEY ||
+                key == ADDRESS_ORDER_KEY
+            ) {
+                reloadSavedConfiguration()
+            }
+        }
     var sourceOrder: List<String> by mutableStateOf(readOrder(SOURCE_ORDER_KEY))
         private set
     var addressOrders: Map<String, List<String>> by mutableStateOf(readAddressOrders())
@@ -102,6 +120,7 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         selections = readSelections()
+        preferences.registerOnSharedPreferenceChangeListener(configListener)
         viewModelScope.launch {
             appDb.rssSourceDao.flowEnabled().catch {}.collectLatest { rssSources = it }
         }
@@ -117,12 +136,10 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
                     sourceOrder.indexOf(it.bookSourceUrl).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
                 }
                 sourcesLoaded = true
-                kindJobs.values.forEach { it.cancel() }
-                kindJobs.clear()
-                loadingKinds = emptySet()
-                kinds = emptyMap()
                 cancelRefresh()
                 val validUrls = sources.map { it.bookSourceUrl }.toSet()
+                discoverKinds = discoverKinds.filterKeys { it in validUrls }
+                discoverSettingKinds = discoverSettingKinds.filterKeys { it in validUrls }
                 val validSelections = selections.filter {
                     isExtraSelection(it) || it.sourceUrl in validUrls
                 }
@@ -141,13 +158,16 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
                         val editVersion = selectionVersion
                         val defaults = mutableListOf<HotSelection>()
                         for (source in sources.filter { it.bookSourceName.contains("骨朵") }) {
-                            val categories = fetchKinds(source.bookSourceUrl)
+                            val result = fetchDiscoverKinds(source.bookSourceUrl, force = false)
                             currentCoroutineContext().ensureActive()
                             if (version != sourceVersion) return@collectLatest
-                            if (categories != null) {
-                                kinds = kinds + (source.bookSourceUrl to categories)
+                            if (result != null) {
+                                val (categories, settings) = result
+                                discoverKinds = discoverKinds + (source.bookSourceUrl to categories)
+                                discoverSettingKinds =
+                                    discoverSettingKinds + (source.bookSourceUrl to settings)
                                 defaults += categories.map {
-                                    HotSelection(source.bookSourceUrl, it.title, it.url!!)
+                                    HotSelection(source.bookSourceUrl, it.text, it.url!!)
                                 }
                             }
                         }
@@ -169,29 +189,39 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Lazily loads openable categories; repeat calls reuse the current result/job. */
-    fun loadKinds(sourceUrl: String) {
-        if (sourceUrl in kinds || kindJobs[sourceUrl]?.isActive == true ||
-            sources.none { it.bookSourceUrl == sourceUrl }
-        ) return
-        val version = sourceVersion
+    /**
+     * Loads discover categories with the same extraction as the discover page.
+     * [force] clears the source explore-kinds cache and re-evaluates the rule.
+     */
+    fun loadDiscoverKinds(sourceUrl: String, force: Boolean = false) {
+        if (sourceUrl.isBlank()) return
+        if (!force && (sourceUrl in discoverKinds || sourceUrl in loadingKinds)) return
+        if (force) {
+            discoverKinds = discoverKinds - sourceUrl
+            discoverSettingKinds = discoverSettingKinds - sourceUrl
+        }
+        kindJobs[sourceUrl]?.cancel()
         loadingKinds = loadingKinds + sourceUrl
         updateConfigLoading()
-        kindJobs[sourceUrl] = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val result = fetchKinds(sourceUrl)
+                val result = fetchDiscoverKinds(sourceUrl, force)
                 currentCoroutineContext().ensureActive()
-                if (version == sourceVersion && result != null) {
-                    kinds = kinds + (sourceUrl to result)
+                if (result != null && (!sourcesLoaded || sources.any { it.bookSourceUrl == sourceUrl })) {
+                    discoverKinds = discoverKinds + (sourceUrl to result.first)
+                    discoverSettingKinds = discoverSettingKinds + (sourceUrl to result.second)
                 }
             } finally {
-                if (version == sourceVersion) {
+                val self = currentCoroutineContext()[Job]
+                if (kindJobs[sourceUrl] === self) {
                     loadingKinds = loadingKinds - sourceUrl
                     kindJobs.remove(sourceUrl)
                     updateConfigLoading()
                 }
             }
         }
+        kindJobs[sourceUrl] = job
+        job.start()
     }
 
     fun loadRssKinds(sourceUrl: String) {
@@ -255,6 +285,36 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
             sourceOrder.indexOf(it.bookSourceUrl).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
         }
         saveSelections(list)
+    }
+
+    override fun onCleared() {
+        preferences.unregisterOnSharedPreferenceChangeListener(configListener)
+        super.onCleared()
+    }
+
+    /** Reloads the configuration written by the standalone settings page. */
+    fun reloadSavedConfiguration() {
+        val savedSelections = readSelections()
+        val savedSourceOrder = readOrder(SOURCE_ORDER_KEY)
+        val savedAddressOrders = readAddressOrders()
+        if (savedSelections == selections && savedSourceOrder == sourceOrder &&
+            savedAddressOrders == addressOrders
+        ) return
+        sourceOrder = savedSourceOrder
+        addressOrders = savedAddressOrders
+        sources = sources.sortedBy {
+            sourceOrder.indexOf(it.bookSourceUrl).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
+        }
+        selectionVersion++
+        val validUrls = sources.map { it.bookSourceUrl }.toSet()
+        selections = savedSelections.filter {
+            it.url.isNotBlank() && it.sourceUrl.isNotBlank() &&
+                (isExtraSelection(it) || !sourcesLoaded || it.sourceUrl in validUrls)
+        }.distinctBy { it.sourceUrl to it.url }
+        if (activeSelection !in selections) activeSelection = selections.firstOrNull()
+        cards = emptyList()
+        extraCards = emptyList()
+        refresh(force = false)
     }
 
     /** Preserves UI order. Saving an empty list explicitly opts out of defaults. */
@@ -474,20 +534,30 @@ class SearchHotViewModel(application: Application) : AndroidViewModel(applicatio
         loading = false
     }
 
-    private suspend fun fetchKinds(sourceUrl: String): List<ExploreKind>? {
+    private suspend fun fetchDiscoverKinds(
+        sourceUrl: String,
+        force: Boolean,
+    ): Pair<List<DiscoverTagItem>, List<ExploreKind>>? {
         return try {
             semaphore.withPermit {
                 withContext(Dispatchers.IO) {
                     withTimeout(15_000L) {
                         val source = appDb.bookSourceDao.getBookSource(sourceUrl)
                             ?: error("Source removed: $sourceUrl")
-                        check(source.enabled && source.enabledExplore) { "Source disabled" }
+                        if (force) source.clearExploreKindsCache()
                         val raw = source.exploreKinds()
                         raw.filter { it.title.startsWith("ERROR:") }.forEach {
                             AppLog.put("Search hot: categories $sourceUrl ${it.title}")
                         }
                         if (raw.any { it.title.startsWith("ERROR:") }) return@withTimeout null
-                        raw.filter { it.isOpenableExploreCategory() }
+                        val model = buildDiscoverTagItems(
+                            kinds = raw,
+                            allLabel = appContext.getString(R.string.all),
+                            otherLabel = appContext.getString(R.string.other),
+                        )
+                        val loadable = model.items.filter { it.isLoadableTag() }
+                        val settings = buildDiscoverSettingItems(model.items).map { it.kind }
+                        loadable to settings
                     }
                 }
             }

@@ -43,6 +43,7 @@ import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
 import io.legado.app.ui.main.discovery.SourcePickerDialog
+import io.legado.app.ui.rss.favorites.RssFavoritesActivity
 import io.legado.app.ui.rss.read.RssDiscoverTopBar
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
@@ -83,12 +84,14 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
     private val tabRows = mutableListOf<LinearLayout>()
     var maxTagsPerRow = 10 // 每行尽量容纳10个标签,横屏20
     private val tabScrollViews = mutableListOf<HorizontalScrollView>() // 添加滚动视图列表
+    private val tabOverflowButtons = mutableListOf<TextView>() // 每行溢出时显示的「...」按钮
 
     private fun setupMultiLineTabs() {
         val tabsContainer = binding.tabsContainer
         tabsContainer.removeAllViews()
         tabRows.clear()
         tabScrollViews.clear()
+        tabOverflowButtons.clear()
         if (sortList.isEmpty()) {
             tabsContainer.gone()
             return
@@ -102,16 +105,27 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         if (rowCount > 1 && orientation == Configuration.ORIENTATION_LANDSCAPE) rowCount-- //横屏最多2行
         maxTagsPerRow = (sortList.size + rowCount - 1) / rowCount
         sortList.chunked(maxTagsPerRow).forEachIndexed { rowIndex, rowItems ->
-            // 创建横向滚动容器
-            val scrollView = HorizontalScrollView(this).apply {
-                overScrollMode = View.OVER_SCROLL_NEVER
-                isHorizontalScrollBarEnabled = false
+            // 每行 = 横向滚动区 + 固定「...」按钮（仅该行放不下时显示）
+            val rowContainer = LinearLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
                     bottomMargin = 6.dpToPx()
                 }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            // 创建横向滚动容器
+            val scrollView = HorizontalScrollView(this).apply {
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = false
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
                 tabScrollViews.add(this)
             }
             // 创建行容器
@@ -130,11 +144,64 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                 rowLayout.addView(tabView)
             }
             scrollView.addView(rowLayout)
-            tabsContainer.addView(scrollView)
+            val overflowButton = TextView(this).apply {
+                text = "..."
+                gravity = Gravity.CENTER
+                textSize = 14f
+                background = createTabBackground(accentColor, context)
+                setPadding(10.dpToPx(), 6.dpToPx(), 10.dpToPx(), 6.dpToPx())
+                setTextColor(context.getCompatColor(R.color.primaryText))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = 4.dpToPx()
+                }
+                visibility = View.GONE
+                setOnClickListener { showTabPicker() }
+            }
+            rowContainer.addView(scrollView)
+            rowContainer.addView(overflowButton)
+            tabsContainer.addView(rowContainer)
             tabRows.add(rowLayout)
+            tabOverflowButtons.add(overflowButton)
+            scrollView.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
+                if ((r - l) != (or - ol)) {
+                    scrollView.post { updateOverflowButton(rowIndex) }
+                }
+            }
+            scrollView.post { updateOverflowButton(rowIndex) }
         }
         // 初始选中状态
         updateTabSelection(binding.viewPager.currentItem)
+    }
+
+    private fun updateOverflowButton(rowIndex: Int) {
+        val scrollView = tabScrollViews.getOrNull(rowIndex) ?: return
+        val rowLayout = tabRows.getOrNull(rowIndex) ?: return
+        val button = tabOverflowButtons.getOrNull(rowIndex) ?: return
+        val container = scrollView.parent as? View ?: return
+        val fullWidth = container.width
+        if (fullWidth <= 0) return
+        button.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val overflow = rowLayout.width > fullWidth
+        button.visibility = if (overflow) View.VISIBLE else View.GONE
+    }
+
+    private fun showTabPicker() {
+        if (sortList.isEmpty()) return
+        val titles = sortList.map { it.first }.toTypedArray()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("选择分类")
+            .setSingleChoiceItems(titles, binding.viewPager.currentItem) { dialog, which ->
+                dialog.dismiss()
+                binding.viewPager.currentItem = which
+                updateTabSelection(which)
+            }
+            .show()
     }
 
     private fun createTabView(title: String, position: Int): TextView {
@@ -243,6 +310,7 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         }
         onBackPressedDispatcher.addCallback(this) { //监听返回
             if (intent.getBooleanExtra("fromDiscover", false)) {
+                setResult(RESULT_OK, Intent().putExtra("backToHomePage", true))
                 finish()
                 return@addCallback
             }
@@ -269,14 +337,13 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                 RssDiscoverTopBar(
                     sourceName = titleText.ifBlank { viewModel.sourceName ?: "订阅源" },
                     loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
-                    favoriteVisible = false,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
                     onPickSource = { showSourcePicker = true },
                     onRefresh = {
                         sortUrls = null
                         viewModel.clearSortCache { upFragments() }
                     },
-                    onFavorite = {},
+                    onFavorite = { startActivity<RssFavoritesActivity>() },
                     onLogin = {
                         startActivity<SourceLoginActivity> {
                             putExtra("type", "rssSource")
@@ -402,6 +469,7 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
         fragmentMap.clear()
         tabScrollViews.clear()
         tabRows.clear()
+        tabOverflowButtons.clear()
     }
 
     private fun upFragments() {

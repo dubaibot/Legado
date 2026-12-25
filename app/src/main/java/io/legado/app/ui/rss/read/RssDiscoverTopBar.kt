@@ -68,24 +68,24 @@ fun RssDiscoverTopBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (sourceName.length > 10) sourceName.take(10) + "..." else sourceName,
+                    text = sourceName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     color = colors.contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Icon(
                     Icons.Default.KeyboardArrowDown, "切换源",
-                    Modifier.size(18.dp), tint = colors.contentColor,
+                    Modifier.size(24.dp), tint = colors.contentColor,
                 )
             }
             if (loginVisible) {
                 IconButton(onClick = onLogin) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_login_person_bold),
+                        painter = painterResource(R.drawable.ic_topbar_person),
                         contentDescription = "登录",
-                        modifier = Modifier.size(20.dp),
                         tint = colors.contentColor,
                     )
                 }
@@ -97,9 +97,8 @@ fun RssDiscoverTopBar(
             }
             IconButton(onClick = onRefresh) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_refresh_black_24dp),
+                    painter = painterResource(R.drawable.ic_topbar_refresh),
                     contentDescription = "刷新",
-                    modifier = Modifier.size(20.dp),
                     tint = colors.contentColor,
                 )
             }
@@ -107,10 +106,10 @@ fun RssDiscoverTopBar(
                 IconButton(onClick = onFavorite) {
                     Icon(
                         painter = painterResource(
-                            if (favoriteActive) R.drawable.ic_star else R.drawable.ic_star_border
+                            if (favoriteActive) R.drawable.ic_topbar_star_filled
+                            else R.drawable.ic_topbar_star_outline
                         ),
                         contentDescription = "收藏",
-                        modifier = Modifier.size(20.dp),
                         tint = colors.contentColor,
                     )
                 }

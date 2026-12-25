@@ -1252,7 +1252,6 @@ class SourceManageActivity : BaseComposeActivity() {
                                             )
                                             val meta = buildList {
                                                 if (row.groups.isNotEmpty()) add(row.groups.joinToString("、"))
-                                                if (row.sourceComment.isNotBlank()) add(row.sourceComment)
                                                 if (row.bookUrl != null) {
                                                     if (row.weight != 0) add("权重 ${row.weight}")
                                                     if (row.respondTime > 0 && row.respondTime != 180000L) {

@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
@@ -58,6 +59,7 @@ import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.constant.AppPattern
 import io.legado.app.utils.splitNotBlank
+import io.legado.app.utils.startActivity
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageTopBarBackground
@@ -95,6 +97,7 @@ fun BookSearchScreen(
     onHotExtraCard: (HotExtraCard) -> Unit = {},
 ) {
     val isBook = type == SearchContentType.BOOK
+    val context = LocalContext.current
     val unifiedGroups = if (isBook) emptyList() else
         unifiedModel.searchableSources(type).flatMap { it.groups }.distinct().sorted()
     val unifiedSourceName = if (!isBook && unifiedModel.sourceKey.isNotEmpty())
@@ -207,7 +210,7 @@ fun BookSearchScreen(
                                             menu = false
                                             when (index) {
                                                 0 -> onManageSources()
-                                                1 -> dialog = "hot"
+                                                1 -> context.startActivity<HotSourcesSettingsActivity>()
                                                 2 -> dialog = "cards"
                                                 3 -> onLog()
                                             }
@@ -499,7 +502,6 @@ fun BookSearchScreen(
             onSearch = onSearch,
             onDismiss = { dialog = "" },
         )
-        "hot" -> HotSourcesDialog(hotViewModel) { dialog = "" }
         "clear" -> AlertDialog(onDismissRequest = { dialog = "" }, title = { Text("清空搜索历史") },
             text = { Text("确定清空全部搜索历史？") },
             confirmButton = { TextButton(onClick = { onClearHistory(); dialog = "" }) { Text("清空") } },
@@ -540,11 +542,24 @@ private fun SectionHeading(title: String, action: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun HotBookCard(card: HotCard, onClick: () -> Unit) {
+internal fun HotBookCard(
+    card: HotCard,
+    onClick: () -> Unit,
+    onCoverLongClick: (() -> Unit)? = null,
+) {
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BookCover(card.book, Modifier.fillMaxWidth().aspectRatio(.72f))
+            val coverModifier = if (onCoverLongClick != null) {
+                Modifier.fillMaxWidth().aspectRatio(.72f).combinedClickable(
+                    onClick = onClick,
+                    onLongClickLabel = "搜索该书",
+                    onLongClick = onCoverLongClick,
+                )
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(.72f)
+            }
+            BookCover(card.book, coverModifier)
             Text(card.book.name, style = MaterialTheme.typography.labelLarge,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(card.book.author.ifBlank { "佚名" }, style = MaterialTheme.typography.bodySmall,
@@ -796,200 +811,9 @@ private fun SettingCheck(title: String, checked: Boolean, onChange: (Boolean) ->
     }
 }
 
-@Composable
-internal fun HotSourcesDialog(viewModel: SearchHotViewModel, onDismiss: () -> Unit) {
-    var draft by remember { mutableStateOf(viewModel.selections) }
-    var selectedKind by rememberSaveable { mutableStateOf("ALL") }
-    val selectedGroups = remember { mutableStateMapOf<String, String>() }
-    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    var sourceQuery by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { viewModel.refreshExtraSources() }
-    val pyAssignments = remember(viewModel.videoSources) {
-        HomeSourceManagementStore.groups("PY").assignments
-    }
-    fun groupsOf(raw: String?): List<String> =
-        raw?.splitNotBlank(AppPattern.splitGroupRegex)?.toList().orEmpty()
-            .ifEmpty { listOf("未分组") }
-    val allOptions = remember(viewModel.sources, viewModel.rssSources, viewModel.videoSources,
-        pyAssignments) {
-        buildList {
-            viewModel.sources.forEach {
-                add(HotSourceOption("BOOK", it.bookSourceUrl, it.bookSourceName,
-                    groupsOf(it.bookSourceGroup)))
-            }
-            viewModel.rssSources.forEach {
-                add(HotSourceOption("RSS", "rss:${it.sourceUrl}", it.sourceName,
-                    groupsOf(it.sourceGroup)))
-            }
-            viewModel.videoSources.filter { it.id != "test_video" }.forEach { info ->
-                add(HotSourceOption("PY", "py:${info.id}", info.name,
-                    groupsOf(pyAssignments["PY:${info.id}"])))
-            }
-        }
-    }
-    val kindOptions = allOptions.filter { selectedKind == "ALL" || it.kind == selectedKind }
-    val groups = buildList {
-        add("全部")
-        add("未分组")
-        kindOptions.forEach { option -> option.groups.forEach { if (it !in this) add(it) } }
-    }
-    val selectedGroup = selectedGroups[selectedKind]?.takeIf { it in groups } ?: "全部"
-    val query = sourceQuery.trim()
-    val matchingOptions = kindOptions.filter { option ->
-        (selectedGroup == "全部" || selectedGroup in option.groups) &&
-            (query.isEmpty() || option.name.contains(query, true) ||
-                option.key.contains(query, true))
-    }.sortedBy { option -> if (draft.any { it.sourceUrl == option.key }) 0 else 1 }
-    val rows = buildList {
-        matchingOptions.forEach { option ->
-            add(HotDialogRow("src:${option.key}", option))
-            if (expanded == option.key) {
-                val rawCategories = when (option.kind) {
-                    "BOOK" -> viewModel.kinds[option.key].orEmpty().map {
-                        HotSelection(option.key, it.title, it.url.orEmpty())
-                    }
-                    "RSS" -> viewModel.rssKinds[option.key.removePrefix("rss:")].orEmpty().map {
-                        HotSelection(option.key, it.first.ifBlank { option.name }, it.second)
-                    }
-                    "PY" -> viewModel.videoKinds[option.key].orEmpty().map {
-                        HotSelection(option.key, it.second.ifBlank { it.first }, it.first)
-                    }
-                    else -> emptyList()
-                }
-                val categories = (rawCategories + draft.filter { it.sourceUrl == option.key })
-                    .distinctBy { it.url }
-                categories.forEach { selection ->
-                    add(HotDialogRow("cat:${option.key}:${selection.url}", option, selection))
-                }
-                add(HotDialogRow("status:${option.key}", option, status = true))
-            }
-        }
-    }
-    val selectedBlue = MaterialTheme.colorScheme.primary
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("推荐设置") },
-        text = {
-            Column {
-                Text("已选 ${draft.size} 项", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value = sourceQuery, onValueChange = { sourceQuery = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-                    placeholder = { Text("搜索源名称或地址") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    trailingIcon = {
-                        if (sourceQuery.isNotEmpty()) IconButton(onClick = { sourceQuery = "" }) {
-                            Icon(Icons.Default.Close, "清空搜索")
-                        }
-                    }, shape = RoundedCornerShape(16.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ALL" to "全部", "BOOK" to "书源", "RSS" to "订阅源",
-                        "PY" to "py源").forEach { (kind, label) ->
-                        SearchPill(selectedKind == kind, label) {
-                            selectedKind = kind
-                            expanded = null
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    groups.forEach { group ->
-                        SearchPill(selectedGroup == group, group) {
-                            selectedGroups[selectedKind] = group
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { draft = emptyList() }) { Text("清除选择") }
-                }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
-                    if (matchingOptions.isEmpty()) item {
-                        Text(if (kindOptions.isEmpty()) "暂无可用源" else "没有匹配的源")
-                    }
-                    items(rows, key = { it.key }) { row ->
-                        val option = row.option
-                        if (row.status) {
-                            val loaded = when (option.kind) {
-                                "BOOK" -> viewModel.kinds.containsKey(option.key)
-                                "RSS" -> viewModel.rssKinds.containsKey(option.key.removePrefix("rss:"))
-                                "PY" -> viewModel.videoKinds.containsKey(option.key)
-                                else -> true
-                            }
-                            val empty = when (option.kind) {
-                                "BOOK" -> viewModel.kinds[option.key]?.isEmpty() == true
-                                "RSS" -> viewModel.rssKinds[option.key.removePrefix("rss:")]?.isEmpty() == true
-                                "PY" -> viewModel.videoKinds[option.key]?.isEmpty() == true
-                                else -> false
-                            }
-                            when {
-                                option.key in viewModel.loadingKinds ->
-                                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                                !loaded -> TextButton(onClick = { loadCategories(viewModel, option) }) {
-                                    Text("加载失败，点击重试")
-                                }
-                                empty -> Text("该源暂无可用分类",
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                        } else if (row.selection == null) {
-                            val count = draft.count { it.sourceUrl == option.key }
-                            val expandedNow = expanded == option.key
-                            CompositionLocalProvider(LocalContentColor provides
-                                if (count > 0) selectedBlue else MaterialTheme.colorScheme.onSurface) {
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    expanded = if (expandedNow) null else option.key
-                                    if (!expandedNow) loadCategories(viewModel, option)
-                                }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${if (expandedNow) "▾" else "▸"} ${option.name} ($count)",
-                                        Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        } else {
-                            val category = row.selection
-                            val index = draft.indexOfFirst {
-                                it.sourceUrl == category.sourceUrl && it.url == category.url
-                            }
-                            CompositionLocalProvider(LocalContentColor provides
-                                if (index >= 0) selectedBlue else MaterialTheme.colorScheme.onSurface) {
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    draft = if (index >= 0) draft.filterNot {
-                                        it.sourceUrl == category.sourceUrl && it.url == category.url
-                                    } else draft + category
-                                }, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(category.title.ifBlank { "默认" }, Modifier.weight(1f)
-                                        .padding(start = 16.dp), style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Checkbox(index >= 0, null,
-                                        colors = CheckboxDefaults.colors(checkedColor = selectedBlue))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = {
-            viewModel.saveConfiguration(draft, viewModel.sourceOrder, viewModel.addressOrders)
-            onDismiss()
-        }) { Text("确定") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
-}
-
-private fun loadCategories(viewModel: SearchHotViewModel, option: HotSourceOption) {
-    when (option.kind) {
-        "BOOK" -> viewModel.loadKinds(option.key)
-        "RSS" -> viewModel.loadRssKinds(option.key.removePrefix("rss:"))
-        "PY" -> viewModel.loadVideoKinds("py", option.key.removePrefix("py:"))
-    }
-}
-
-private data class HotSourceOption(
+internal data class HotSourceOption(
     val kind: String,
     val key: String,
     val name: String,
     val groups: List<String>,
-)
-
-private data class HotDialogRow(
-    val key: String,
-    val option: HotSourceOption,
-    val selection: HotSelection? = null,
-    val status: Boolean = false,
 )

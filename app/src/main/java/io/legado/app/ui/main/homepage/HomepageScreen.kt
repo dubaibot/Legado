@@ -9,11 +9,9 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.legado.app.constant.AppLog
-import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
 import io.legado.app.help.source.SourceHelp
-import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.GSON
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
@@ -53,8 +51,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
@@ -65,7 +61,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -85,7 +80,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -133,9 +127,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.legado.app.ui.book.search.HotBookCard
 import io.legado.app.ui.book.search.HotExtraCardView
-import io.legado.app.ui.book.search.HotSourcesDialog
-import io.legado.app.ui.main.discovery.DiscoverSourceType
-import io.legado.app.ui.main.discovery.DiscoverViewModel
+import io.legado.app.ui.book.search.HotSourcesSettingsActivity
+import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.main.discovery.SourceManageActivity
 import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
 import io.legado.app.ui.main.homepage.HomepageWidgetStore
@@ -156,7 +149,6 @@ import io.legado.app.ui.main.homepage.modules.HomepageBookCover
 import io.legado.app.ui.main.homepage.modules.HomepageModuleSkeleton
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.search.SearchHotViewModel
-import io.legado.app.ui.book.search.HotSourcesDialog
 import io.legado.app.ui.book.search.SearchPill
 import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.readRecord.ReadRecordActivity
@@ -214,6 +206,8 @@ fun HomepageScreen(
     onModuleHeaderClick: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit = { _, _ -> },
     onLocalImportRequested: () -> Unit = {},
+    localImportNotice: ImportedSourceNotice? = null,
+    onLocalImportNoticeConsumed: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hotViewModel: SearchHotViewModel = viewModel()
@@ -312,6 +306,8 @@ fun HomepageScreen(
             onOpenReadRecord = { context.startActivity<ReadRecordActivity>() },
             onOpenQuickSource = onOpenQuickSource,
             onLocalImportRequested = onLocalImportRequested,
+            localImportNotice = localImportNotice,
+            onLocalImportNoticeConsumed = onLocalImportNoticeConsumed,
         )
     }
 
@@ -379,7 +375,7 @@ fun HomepageScreen(
 /**
  * 首页组件化主内容
  *
- * 顶栏：我的头像 + 搜索框（点击进入独立搜索页）+ 导入 + 三点菜单（源管理/推荐设置/编辑首页组件/日志）。
+ * 顶栏：源管理 + 搜索框（点击进入独立搜索页）+ 导入 + 三点菜单（添加本地/阅读记录/添加快捷入口/添加推荐分类/编辑首页组件/日志）。
  * 组件区按 HomepageWidgetStore 配置的顺序渲染：书架、快捷入口（选中的源卡片）、推荐（热门榜单）。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -398,6 +394,8 @@ private fun HomepageHomeContent(
     onOpenReadRecord: () -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit,
     onLocalImportRequested: () -> Unit,
+    localImportNotice: ImportedSourceNotice?,
+    onLocalImportNoticeConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -405,9 +403,7 @@ private fun HomepageHomeContent(
     var widgetConfigs by remember {
         mutableStateOf(HomepageWidgetStore.load(context))
     }
-    var showEditDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
-    var showHotSettingsDialog by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var openQuickSourceEditor by remember { mutableStateOf(false) }
@@ -419,6 +415,12 @@ private fun HomepageHomeContent(
             delay(3000)
             importedNotice = null
         }
+    }
+    LaunchedEffect(localImportNotice) {
+        val notice = localImportNotice ?: return@LaunchedEffect
+        importedNotice = notice
+        importedNoticeVersion++
+        onLocalImportNoticeConsumed()
     }
     val widgetContextColorScheme = MaterialTheme.colorScheme
     val widgetConfiguration = LocalConfiguration.current
@@ -463,7 +465,7 @@ private fun HomepageHomeContent(
             .windowInsetsPadding(WindowInsets.statusBars)
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // ---- 顶栏：我的 + 搜索框 + 三点菜单 ----
+        // ---- 顶栏：源管理 + 搜索框 + 三点菜单 ----
         val topBarColors = pageTopBarColors()
         Box(
             modifier = Modifier.pageTopBarBackground(topBarColors),
@@ -472,11 +474,18 @@ private fun HomepageHomeContent(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = { context.startActivity<SourceManageActivity>() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_cfg_source),
+                        contentDescription = "源管理",
+                        tint = topBarColors.contentColor,
+                    )
+                }
                 // 伪搜索框：点击进入独立搜索页
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
+                        .padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable { onOpenSearch() }
@@ -534,17 +543,10 @@ private fun HomepageHomeContent(
                         onDismissRequest = { showMoreMenu = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("源管理") },
+                            text = { Text("添加本地") },
                             onClick = {
                                 showMoreMenu = false
-                                context.startActivity<SourceManageActivity>()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("推荐设置") },
-                            onClick = {
-                                showMoreMenu = false
-                                showHotSettingsDialog = true
+                                context.startActivity<ImportBookActivity>()
                             },
                         )
                         DropdownMenuItem(
@@ -555,24 +557,24 @@ private fun HomepageHomeContent(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("添加本地") },
+                            text = { Text("添加快捷入口") },
                             onClick = {
                                 showMoreMenu = false
-                                context.startActivity<ImportBookActivity>()
+                                openQuickSourceEditor = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("添加推荐分类") },
+                            onClick = {
+                                showMoreMenu = false
+                                context.startActivity<HotSourcesSettingsActivity>()
                             },
                         )
                         DropdownMenuItem(
                             text = { Text("编辑首页组件") },
                             onClick = {
                                 showMoreMenu = false
-                                showEditDialog = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("添加快捷入口") },
-                            onClick = {
-                                showMoreMenu = false
-                                openQuickSourceEditor = true
+                                HomepageWidgetEditorActivity.start(context)
                             },
                         )
                         DropdownMenuItem(
@@ -647,7 +649,9 @@ private fun HomepageHomeContent(
                         "recommend" -> HomepageHotRecommendSection(
                             hotViewModel = hotViewModel,
                             onBookClick = onBookClick,
-                            onSettings = { showHotSettingsDialog = true },
+                            onBookLongClick = { book -> SearchActivity.start(context, book.name) },
+                            onSettings = { context.startActivity<HotSourcesSettingsActivity>() },
+                            onWidgetsEdit = { HomepageWidgetEditorActivity.start(context) },
                             title = style.title ?: "推荐",
                             columns = 3,
                             modifier = Modifier.padding(top = 8.dp),
@@ -659,11 +663,7 @@ private fun HomepageHomeContent(
     }
     importedNotice?.let { notice ->
         val label = notice.name.ifBlank { "新导入的源" }
-        val message = if (notice.count > 1) {
-            "已导入 ${notice.count} 个源，是否打开「$label」？"
-        } else {
-            "已导入「$label」，是否打开？"
-        }
+        val message = "已导入「$label」，是否打开刚导入源？"
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -705,19 +705,6 @@ private fun HomepageHomeContent(
     }
     }
 
-    if (showEditDialog) {
-        HomepageWidgetEditDialog(
-            configs = widgetConfigs,
-            buildContextJson = { widget, meta -> buildWidgetContextJson(widget.id, meta) },
-            onDismiss = { showEditDialog = false },
-            onWidgetChanged = { widgetRevision++ },
-            onConfirm = { updated ->
-                widgetConfigs = updated
-                HomepageWidgetStore.save(context, updated)
-                showEditDialog = false
-            },
-        )
-    }
     if (showImportDialog) {
         HomepageImportDialog(
             onDismiss = { showImportDialog = false },
@@ -727,9 +714,6 @@ private fun HomepageHomeContent(
             },
             onLocalImportRequested = onLocalImportRequested,
         )
-    }
-    if (showHotSettingsDialog) {
-        HotSourcesDialog(hotViewModel) { showHotSettingsDialog = false }
     }
     LaunchedEffect(showLogDialog) {
         if (showLogDialog) {
@@ -755,7 +739,9 @@ private fun HomepageHomeContent(
 private fun HomepageHotRecommendSection(
     hotViewModel: SearchHotViewModel,
     onBookClick: (SearchBook) -> Unit,
+    onBookLongClick: (SearchBook) -> Unit,
     onSettings: () -> Unit,
+    onWidgetsEdit: () -> Unit,
     title: String,
     columns: Int,
     modifier: Modifier = Modifier,
@@ -769,8 +755,13 @@ private fun HomepageHotRecommendSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(title, style = MaterialTheme.typography.subtitleLarge, fontWeight = FontWeight.Bold)
-            HomepageLinkAction(text = "设置", onClick = onSettings)
+            Text(
+                title,
+                style = MaterialTheme.typography.subtitleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onSettings() },
+            )
+            HomepageLinkAction(text = "组件", onClick = onWidgetsEdit)
         }
         val tabListState = rememberLazyListState()
         val activeIndex = hotViewModel.selections.indexOf(hotViewModel.activeSelection)
@@ -871,7 +862,11 @@ private fun HomepageHotRecommendSection(
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { card ->
                                 Box(Modifier.weight(1f)) {
-                                    HotBookCard(card, onClick = { onBookClick(card.book) })
+                                    HotBookCard(
+                                        card,
+                                        onClick = { onBookClick(card.book) },
+                                        onCoverLongClick = { onBookLongClick(card.book) },
+                                    )
                                 }
                             }
                             repeat(columns - row.size) {
@@ -1205,332 +1200,6 @@ private fun QuickEntryCell(
     }
 }
 
-/**
- * 快捷入口源选择弹窗：书源/订阅源/py源 三个类型标签 + 勾选列表
- */
-@Composable
-private fun HomepageQuickSourceSelectDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (List<HomepageQuickSourceStore.QuickSource>) -> Unit,
-) {
-    val discoverViewModel: DiscoverViewModel = viewModel()
-    val pyViewModel: PyHomepageViewModel = viewModel()
-    val discoverSources by discoverViewModel.sources.collectAsStateWithLifecycle()
-    val pySources by pyViewModel.sources.collectAsStateWithLifecycle()
-
-    val pyGroups = remember(pySources) {
-        HomeSourceManagementStore.groups("PY").assignments
-    }
-    fun groupsOf(raw: String?): List<String> =
-        raw?.splitNotBlank(AppPattern.splitGroupRegex)?.toList().orEmpty()
-    val allItems = remember(discoverSources, pySources, pyGroups) {
-        buildList {
-            discoverSources.filter { it.type == DiscoverSourceType.BOOK }.forEach {
-                add(HomepageQuickSourceStore.QuickSource("book", it.key, it.name) to groupsOf(it.group))
-            }
-            discoverSources.filter { it.type == DiscoverSourceType.RSS }.forEach {
-                add(HomepageQuickSourceStore.QuickSource("rss", it.key, it.name) to groupsOf(it.group))
-            }
-            pySources.forEach {
-                add(HomepageQuickSourceStore.QuickSource("py", it.id, it.name) to
-                    groupsOf(pyGroups["PY:${it.id}"]))
-            }
-        }
-    }
-    val tabs = listOf(
-        "全部" to allItems,
-        "书源" to allItems.filter { it.first.type == "book" },
-        "订阅源" to allItems.filter { it.first.type == "rss" },
-        "py源" to allItems.filter { it.first.type == "py" },
-    )
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
-    var selectedGroup by rememberSaveable { mutableStateOf("全部") }
-    val selected = remember {
-        mutableStateMapOf<String, HomepageQuickSourceStore.QuickSource>()
-    }
-    LaunchedEffect(Unit) {
-        HomepageQuickSourceStore.load().forEach { selected[HomepageQuickSourceStore.identity(it)] = it }
-    }
-    var query by remember { mutableStateOf("") }
-    val tabItems = tabs[selectedTab].second
-    val groups = buildList {
-        add("全部")
-        tabItems.forEach { (_, sourceGroups) ->
-            sourceGroups.forEach { if (it !in this) add(it) }
-        }
-    }
-    val activeGroup = selectedGroup.takeIf { it in groups } ?: "全部"
-    val currentItems = tabItems
-        .filter { (source, sourceGroups) ->
-            (activeGroup == "全部" || activeGroup in sourceGroups) &&
-                source.name.contains(query, ignoreCase = true)
-        }
-        .map { it.first }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("选择快捷入口源") },
-        text = {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    tabs.forEachIndexed { index, (label, _) ->
-                        val selected = selectedTab == index
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            onClick = {
-                                selectedTab = index
-                                selectedGroup = "全部"
-                            },
-                        ) {
-                            Text(
-                                text = label,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    pageSecondaryTextColor()
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    groups.forEach { group ->
-                        val selected = activeGroup == group
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            onClick = { selectedGroup = group },
-                        ) {
-                            Text(
-                                text = group,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    pageSecondaryTextColor()
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    singleLine = true,
-                    label = { Text("搜索源") },
-                )
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(320.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items(currentItems, key = { it.type + it.key }) { source ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val identity = HomepageQuickSourceStore.identity(source)
-                                    if (identity in selected.keys) {
-                                        selected.remove(identity)
-                                    } else {
-                                        selected[identity] = source
-                                    }
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = HomepageQuickSourceStore.identity(source) in selected.keys,
-                                onCheckedChange = { checked ->
-                                    val identity = HomepageQuickSourceStore.identity(source)
-                                    if (checked) selected[identity] = source
-                                    else selected.remove(identity)
-                                },
-                            )
-                            Text(
-                                text = source.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "已选 ${selected.size} 个",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = pageSecondaryTextColor(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(selected.values.toList()) }) { Text("确定") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
-}
-
-/**
- * 组件编辑弹窗：勾选显隐 + 长按拖动调整顺序 + 每个组件可编辑 HTML 样式模板
- */
-@Composable
-private fun HomepageWidgetEditDialog(
-    configs: List<Pair<HomepageWidget, Boolean>>,
-    buildContextJson: (HomepageWidget, HomepageWidgetMeta) -> String,
-    onDismiss: () -> Unit,
-    onWidgetChanged: () -> Unit,
-    onConfirm: (List<Pair<HomepageWidget, Boolean>>) -> Unit,
-) {
-    val context = LocalContext.current
-    val items = remember(configs) {
-        mutableStateOf(configs.map { (widget, visible) -> widget to visible })
-    }
-    var editingTemplateFor by remember { mutableStateOf<HomepageWidget?>(null) }
-
-    // 拖动排序状态
-    val rowHeightPx = with(LocalDensity.current) { 52.dp.toPx() }
-    var draggingIndex by remember { mutableStateOf<Int?>(null) }
-    var dragAccumulated by remember { mutableStateOf(0f) }
-
-    fun moveItem(from: Int, to: Int) {
-        if (from == to) return
-        items.value = items.value.toMutableList().apply {
-            val item = removeAt(from)
-            add(to, item)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("编辑首页组件") },
-        text = {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "勾选显示组件，长按拖动调整顺序",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = pageSecondaryTextColor(),
-                    )
-                    TextButton(
-                        onClick = { showHomepageWidgetGuide(context) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    ) { Text("说明文档") }
-                }
-                Spacer(Modifier.height(8.dp))
-                items.value.forEachIndexed { index, (widget, visible) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .background(
-                                if (draggingIndex == index) {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .pointerInput(widget.id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        draggingIndex = index
-                                        dragAccumulated = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        if (draggingIndex == index) {
-                                            dragAccumulated += dragAmount.y
-                                            while (dragAccumulated >= rowHeightPx &&
-                                                items.value.getOrNull(index + 1) != null
-                                            ) {
-                                                moveItem(index, index + 1)
-                                                dragAccumulated -= rowHeightPx
-                                            }
-                                            while (dragAccumulated <= -rowHeightPx && index > 0) {
-                                                moveItem(index, index - 1)
-                                                dragAccumulated += rowHeightPx
-                                            }
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        draggingIndex = null
-                                        dragAccumulated = 0f
-                                    },
-                                    onDragCancel = {
-                                        draggingIndex = null
-                                        dragAccumulated = 0f
-                                    },
-                                )
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = visible,
-                            onCheckedChange = { checked ->
-                                items.value = items.value.toMutableList().apply {
-                                    set(index, widget to checked)
-                                }
-                            },
-                        )
-                        Text(
-                            text = widget.title,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        IconButton(onClick = { editingTemplateFor = widget }) {
-                            Icon(Icons.Default.Edit, contentDescription = "编辑样式")
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(items.value) }) { Text("确定") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
-
-    val editing = editingTemplateFor
-    if (editing != null) {
-        val files = remember(editing.id) { HomepageWidgetStore.loadFiles(context, editing.id) }
-        val contextJson = remember(editing.id) { buildContextJson(editing, files.meta) }
-        HomepageWidgetEditorDialog(
-            widget = editing,
-            contextJson = contextJson,
-            onDismiss = { editingTemplateFor = null },
-            onWidgetChanged = {
-                onWidgetChanged()
-                items.value = items.value.toList()
-            },
-        )
-    }
-}
 
 /**
  * 首页导入弹窗：粘贴书源/订阅源内容或链接，自动识别类型并支持修改名称和分组
@@ -1841,11 +1510,11 @@ private data class ImportSourceDraft(
     val group: String,
 )
 
-private data class ImportedSourceNotice(
+data class ImportedSourceNotice(
     val type: String,
     val key: String,
     val name: String,
-    val count: Int,
+    val count: Int = 1,
 )
 
 private val URL_REGEX = Regex("""https?://[^\s"'<>]+""")

@@ -30,9 +30,16 @@ import android.webkit.WebViewClient
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowInsetsCompat
@@ -93,6 +100,7 @@ import java.io.ByteArrayInputStream
 import java.util.regex.PatternSyntaxException
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.rss.article.ReadRecordDialog
+import io.legado.app.ui.rss.article.RssSortActivity
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.utils.StartActivityContract
 import kotlinx.coroutines.runBlocking
@@ -232,6 +240,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 return@addCallback
             }
             if (intent.getBooleanExtra("fromDiscover", false)) {
+                setResult(RESULT_OK, Intent().putExtra("backToHomePage", true))
                 finish()
                 return@addCallback
             }
@@ -289,6 +298,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 val currentRss = sources.firstOrNull {
                     it.type == DiscoverSourceType.RSS && it.url == viewModel.rssSource?.sourceUrl
                 } ?: currentSource
+                var showSearch by remember { mutableStateOf(false) }
+                var searchText by remember { mutableStateOf("") }
                 RssDiscoverTopBar(
                     sourceName = titleText.ifBlank { viewModel.rssSource?.sourceName ?: "订阅源" },
                     loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
@@ -318,7 +329,46 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                         add(R.id.menu_edit_source to stringResource(R.string.edit_source))
                         add(R.id.menu_log to stringResource(R.string.log))
                     },
+                    onSearch = if (!viewModel.rssSource?.searchUrl.isNullOrBlank()) {
+                        {
+                            searchText = ""
+                            showSearch = true
+                        }
+                    } else null,
                 )
+                if (showSearch) {
+                    AlertDialog(
+                        onDismissRequest = { showSearch = false },
+                        title = { Text(stringResource(R.string.search)) },
+                        text = {
+                            OutlinedTextField(
+                                value = searchText,
+                                onValueChange = { searchText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showSearch = false
+                                val query = searchText.trim()
+                                if (query.isNotEmpty()) {
+                                    viewModel.rssSource?.let { source ->
+                                        RssSortActivity.start(
+                                            this@ReadRssActivity,
+                                            null,
+                                            source.sourceUrl,
+                                            query,
+                                        )
+                                    }
+                                }
+                            }) { Text("确定") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSearch = false }) { Text("取消") }
+                        },
+                    )
+                }
                 SourcePickerDialog(
                     visible = showSourcePicker,
                     sources = sources,

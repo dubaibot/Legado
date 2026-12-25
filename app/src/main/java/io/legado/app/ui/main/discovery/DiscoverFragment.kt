@@ -100,6 +100,9 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
         if (result.resultCode != android.app.Activity.RESULT_OK) return@registerForActivityResult
         val data = result.data ?: return@registerForActivityResult
         when {
+            data.getBooleanExtra("backToHomePage", false) -> {
+                (activity as? MainActivity)?.switchToHomePage()
+            }
             !data.getStringExtra("switchRssUrl").isNullOrBlank() -> {
                 RssSourceLauncher.openByUrl(
                     requireContext(), viewLifecycleOwner.lifecycleScope,

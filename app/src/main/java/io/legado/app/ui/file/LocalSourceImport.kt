@@ -19,11 +19,18 @@ object LocalSourceImport {
 
     val allowExtensions = arrayOf("txt", "json", "py")
 
+    data class ImportedSource(
+        val type: String,
+        val key: String,
+        val name: String,
+    )
+
     data class Summary(
         val bookCount: Int = 0,
         val rssCount: Int = 0,
         val pyCount: Int = 0,
         val failedCount: Int = 0,
+        val imported: List<ImportedSource> = emptyList(),
     ) {
         val total: Int get() = bookCount + rssCount + pyCount
 
@@ -43,6 +50,7 @@ object LocalSourceImport {
         var failedCount = 0
         val books = ArrayList<BookSource>()
         val rssSources = ArrayList<RssSource>()
+        val imported = ArrayList<ImportedSource>()
 
         uris.distinct().forEach { uri ->
             runCatching {
@@ -51,7 +59,12 @@ object LocalSourceImport {
                     it.readBytes().toString(Charsets.UTF_8)
                 }.orEmpty()
                 if (isPy(name, content)) {
-                    if (PyLoader.installFromUri(uri, name)) pyCount++ else failedCount++
+                    if (PyLoader.installFromUri(uri, name)) {
+                        pyCount++
+                        imported.add(ImportedSource("py", pyPluginId(uri, name), name))
+                    } else {
+                        failedCount++
+                    }
                 } else {
                     val parsed = parseSources(content)
                     books.addAll(parsed.first)
@@ -64,15 +77,31 @@ object LocalSourceImport {
         }
         if (books.isNotEmpty()) {
             runCatching { SourceHelp.insertBookSource(*books.toTypedArray()) }
-                .onSuccess { bookCount += books.size }
+                .onSuccess {
+                    bookCount += books.size
+                    imported.addAll(books.map {
+                        ImportedSource("book", "BOOK:${it.bookSourceUrl}", it.bookSourceName)
+                    })
+                }
                 .onFailure { failedCount += books.size }
         }
         if (rssSources.isNotEmpty()) {
             runCatching { SourceHelp.insertRssSource(*rssSources.toTypedArray()) }
-                .onSuccess { rssCount += rssSources.size }
+                .onSuccess {
+                    rssCount += rssSources.size
+                    imported.addAll(rssSources.map {
+                        ImportedSource("rss", "RSS:${it.sourceUrl}", it.sourceName)
+                    })
+                }
                 .onFailure { failedCount += rssSources.size }
         }
-        Summary(bookCount, rssCount, pyCount, failedCount)
+        Summary(bookCount, rssCount, pyCount, failedCount, imported)
+    }
+
+    private fun pyPluginId(uri: Uri, displayName: String): String {
+        val name = uri.lastPathSegment?.substringAfterLast('/')
+            ?: displayName.ifBlank { "plugin.py" }
+        return name.substringBeforeLast('.').ifBlank { "plugin" }
     }
 
     private fun displayName(context: Context, uri: Uri): String = runCatching {

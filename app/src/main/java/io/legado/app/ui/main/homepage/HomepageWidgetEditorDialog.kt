@@ -1,25 +1,31 @@
 package io.legado.app.ui.main.homepage
 
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
@@ -49,12 +55,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import io.legado.app.R
+import io.legado.app.ui.theme.pageTopBarBackground
+import io.legado.app.ui.theme.pageTopBarColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,26 +74,27 @@ import java.util.Locale
 private val widgetEditorTabs = listOf("HTML", "CSS", "JS")
 
 @Composable
-fun HomepageWidgetEditorDialog(
-    widget: HomepageWidget,
-    contextJson: String,
-    onDismiss: () -> Unit,
-    onWidgetChanged: () -> Unit,
-    onMessage: (String) -> Unit = {},
+fun HomepageWidgetEditorScreen(
+    initialWidget: HomepageWidget,
+    buildContextJson: (HomepageWidget, HomepageWidgetMeta) -> String,
+    onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
-    val initialFiles = remember(widget.id) { HomepageWidgetStore.loadFiles(context, widget.id) }
-    var draft by remember(widget.id) { mutableStateOf(initialFiles) }
-    var lastSaved by remember(widget.id) { mutableStateOf(initialFiles) }
-    val meta = remember(widget.id) { initialFiles.meta }
-    var previewFiles by remember(widget.id) { mutableStateOf(initialFiles) }
-    var previewRevision by remember(widget.id) { mutableStateOf(0) }
+    val topBarColors = pageTopBarColors()
+    var currentWidget by remember { mutableStateOf(initialWidget) }
+    val initialFiles = remember(currentWidget.id) { HomepageWidgetStore.loadFiles(context, currentWidget.id) }
+    var draft by remember(currentWidget.id) { mutableStateOf(initialFiles) }
+    var lastSaved by remember(currentWidget.id) { mutableStateOf(initialFiles) }
+    val meta = remember(currentWidget.id) { initialFiles.meta }
+    var previewFiles by remember(currentWidget.id) { mutableStateOf(initialFiles) }
+    var previewRevision by remember(currentWidget.id) { mutableStateOf(0) }
     var previewEnabled by remember { mutableStateOf(false) }
     var previewError by remember { mutableStateOf<String?>(null) }
     var editorTab by remember { mutableStateOf(0) }
     var showMore by remember { mutableStateOf(false) }
+    var showWidgetMenu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showPresets by remember { mutableStateOf(false) }
@@ -96,25 +105,27 @@ fun HomepageWidgetEditorDialog(
 
     fun notify(message: String, toast: Boolean = true) {
         statusMessage = message
-        onMessage(message)
         if (toast) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    suspend fun persist(files: HomepageWidgetFiles): Result<Unit> {
+    suspend fun persist(
+        widgetId: String,
+        widgetMeta: HomepageWidgetMeta,
+        files: HomepageWidgetFiles,
+    ): Result<Unit> {
         HomepageWidgetStore.validateFiles(files)?.let {
             return Result.failure(IllegalArgumentException(it))
         }
         saving = true
         val result = withContext(Dispatchers.IO) {
-            HomepageWidgetStore.saveFiles(context, widget.id, files.copy(meta = meta))
+            HomepageWidgetStore.saveFiles(context, widgetId, files.copy(meta = widgetMeta))
         }.map { }
         saving = false
-        if (result.isSuccess) {
+        if (result.isSuccess && widgetId == currentWidget.id) {
             lastSaved = files
             previewFiles = files
             previewRevision++
             previewError = null
-            onWidgetChanged()
         }
         return result
     }
@@ -124,31 +135,32 @@ fun HomepageWidgetEditorDialog(
         message: String? = null,
         saveImmediately: Boolean = true,
     ) {
+        val widgetId = currentWidget.id
+        val widgetMeta = meta
         draft = files
         previewFiles = files
         previewRevision++
         if (saveImmediately) {
             scope.launch {
-                persist(files).onSuccess {
+                persist(widgetId, widgetMeta, files).onSuccess {
                     message?.let { notify(it) }
                 }.onFailure { notify(it.message ?: "保存失败") }
             }
         } else {
             lastSaved = files
             previewError = null
-            onWidgetChanged()
             message?.let { notify(it) }
         }
     }
 
-    LaunchedEffect(statusMessage) {
+    LaunchedEffect(currentWidget.id, statusMessage) {
         if (statusMessage != null) {
             delay(2500)
             statusMessage = null
         }
     }
 
-    LaunchedEffect(draft) {
+    LaunchedEffect(currentWidget.id, draft) {
         delay(300)
         previewFiles = draft
         previewRevision++
@@ -159,9 +171,38 @@ fun HomepageWidgetEditorDialog(
             notify("没有需要保存的修改", toast = false)
             return
         }
+        val widgetId = currentWidget.id
+        val widgetMeta = meta
+        val files = draft
         scope.launch {
-            persist(draft).onSuccess {
+            persist(widgetId, widgetMeta, files).onSuccess {
                 notify("已保存并应用")
+            }.onFailure {
+                notify(it.message ?: "保存失败")
+            }
+        }
+    }
+
+    fun switchWidget(target: HomepageWidget) {
+        if (target.id == currentWidget.id || saving) return
+        val widgetId = currentWidget.id
+        val widgetMeta = meta
+        val files = draft
+        val dirty = draft != lastSaved
+        val applySwitch = {
+            statusMessage = null
+            previewError = null
+            previewEnabled = false
+            editorTab = 0
+            currentWidget = target
+        }
+        if (!dirty) {
+            applySwitch()
+            return
+        }
+        scope.launch {
+            persist(widgetId, widgetMeta, files).onSuccess {
+                applySwitch()
             }.onFailure {
                 notify(it.message ?: "保存失败")
             }
@@ -202,10 +243,11 @@ fun HomepageWidgetEditorDialog(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val widgetId = currentWidget.id
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 HomepageWidgetImportExport.readUriBytes(context, uri).mapCatching { bytes ->
-                    HomepageWidgetImportExport.parseZip(bytes, widget.id).getOrThrow()
+                    HomepageWidgetImportExport.parseZip(bytes, widgetId).getOrThrow()
                 }
             }
             result.onSuccess {
@@ -240,203 +282,248 @@ fun HomepageWidgetEditorDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
+    val contextJson = buildContextJson(currentWidget, meta)
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pageTopBarBackground(topBarColors)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .height(48.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_arrow_back),
+                    contentDescription = "返回",
+                    tint = topBarColors.contentColor,
+                )
+            }
+            Box(Modifier.weight(1f)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showWidgetMenu = true }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "编辑「${widget.title}」",
-                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        text = currentWidget.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = topBarColors.contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(onClick = { previewEnabled = !previewEnabled }) {
-                        Icon(
-                            if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                            contentDescription = "预览",
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "切换组件",
+                        tint = topBarColors.contentColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showWidgetMenu,
+                    onDismissRequest = { showWidgetMenu = false },
+                ) {
+                    HomepageWidgetStore.allWidgets
+                        .filter { it.id != currentWidget.id }
+                        .forEach { widget ->
+                            DropdownMenuItem(
+                                text = { Text(widget.title) },
+                                onClick = {
+                                    showWidgetMenu = false
+                                    switchWidget(widget)
+                                },
+                            )
+                        }
+                }
+            }
+            IconButton(onClick = { previewEnabled = !previewEnabled }) {
+                Icon(
+                    if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    contentDescription = "预览",
+                    tint = topBarColors.contentColor,
+                )
+            }
+            IconButton(onClick = { saveDraft() }, enabled = !saving) {
+                Icon(
+                    Icons.Default.Save,
+                    contentDescription = "保存",
+                    tint = topBarColors.contentColor,
+                )
+            }
+            Box {
+                IconButton(onClick = { showMore = true }) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "更多",
+                        tint = topBarColors.contentColor,
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMore,
+                    onDismissRequest = { showMore = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("选择预设") },
+                        onClick = {
+                            showMore = false
+                            showPresets = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("导入 HTML") },
+                        onClick = {
+                            showMore = false
+                            importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("导入压缩包") },
+                        onClick = {
+                            showMore = false
+                            importZipLauncher.launch(
+                                arrayOf("application/zip", "application/x-zip-compressed", "*/*"),
+                            )
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("导出 HTML") },
+                        onClick = {
+                            showMore = false
+                            pendingExportBytes = HomepageWidgetImportExport.buildExportHtml(draft)
+                            exportHtmlLauncher.launch("homepage_widget.html")
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("导出压缩包") },
+                        onClick = {
+                            showMore = false
+                            pendingExportBytes = HomepageWidgetImportExport.buildExportZip(draft, meta)
+                            exportZipLauncher.launch("homepage_widget.zip")
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("历史记录") },
+                        onClick = {
+                            showMore = false
+                            historyEntries = HomepageWidgetStore.listHistory(context, currentWidget.id)
+                            showHistory = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("恢复默认") },
+                        onClick = {
+                            showMore = false
+                            showResetConfirm = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("说明文档") },
+                        onClick = {
+                            showMore = false
+                            showHomepageWidgetGuide(context)
+                        },
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        statusMessage?.let { message ->
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = message,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val landscape = maxWidth > maxHeight || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (previewEnabled && landscape) {
+                Row(Modifier.fillMaxSize()) {
+                    WidgetCodeEditor(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        selectedTab = editorTab,
+                        onTabChange = { editorTab = it },
+                        code = currentCode,
+                        onCodeChange = { updateCurrentCode(it) },
+                        saving = saving,
+                    )
+                    Box(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
+                        WidgetPreview(
+                            widgetId = currentWidget.id,
+                            files = previewFiles,
+                            revision = previewRevision,
+                            contextJson = contextJson,
+                            onError = { previewError = it },
                         )
                     }
-                    IconButton(onClick = { saveDraft() }, enabled = !saving) {
-                        Icon(Icons.Default.Save, contentDescription = "保存")
-                    }
-                    Box {
-                        IconButton(onClick = { showMore = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
-                        }
-                        DropdownMenu(
-                            expanded = showMore,
-                            onDismissRequest = { showMore = false },
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    WidgetCodeEditor(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        selectedTab = editorTab,
+                        onTabChange = { editorTab = it },
+                        code = currentCode,
+                        onCodeChange = { updateCurrentCode(it) },
+                        saving = saving,
+                    )
+                    if (previewEnabled) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("选择预设") },
-                                onClick = {
-                                    showMore = false
-                                    showPresets = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("导入 HTML") },
-                                onClick = {
-                                    showMore = false
-                                    importHtmlLauncher.launch(arrayOf("text/html", "*/*"))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("导入压缩包") },
-                                onClick = {
-                                    showMore = false
-                                    importZipLauncher.launch(
-                                        arrayOf("application/zip", "application/x-zip-compressed", "*/*"),
-                                    )
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("导出 HTML") },
-                                onClick = {
-                                    showMore = false
-                                    pendingExportBytes = HomepageWidgetImportExport.buildExportHtml(draft)
-                                    exportHtmlLauncher.launch("homepage_widget.html")
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("导出压缩包") },
-                                onClick = {
-                                    showMore = false
-                                    pendingExportBytes = HomepageWidgetImportExport.buildExportZip(draft, meta)
-                                    exportZipLauncher.launch("homepage_widget.zip")
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("历史记录") },
-                                onClick = {
-                                    showMore = false
-                                    historyEntries = HomepageWidgetStore.listHistory(context, widget.id)
-                                    showHistory = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("恢复默认") },
-                                onClick = {
-                                    showMore = false
-                                    showResetConfirm = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("说明文档") },
-                                onClick = {
-                                    showMore = false
-                                    showHomepageWidgetGuide(context)
-                                },
+                            WidgetPreview(
+                                widgetId = currentWidget.id,
+                                files = previewFiles,
+                                revision = previewRevision,
+                                contextJson = contextJson,
+                                onError = { previewError = it },
                             )
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
 
-                statusMessage?.let { message ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = message,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val landscape = maxWidth > maxHeight || configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                    if (previewEnabled && landscape) {
-                        Row(Modifier.fillMaxSize()) {
-                            WidgetCodeEditor(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                selectedTab = editorTab,
-                                onTabChange = { editorTab = it },
-                                code = currentCode,
-                                onCodeChange = { updateCurrentCode(it) },
-                                saving = saving,
-                            )
-                            Box(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
-                                WidgetPreview(
-                                    widgetId = widget.id,
-                                    files = previewFiles,
-                                    revision = previewRevision,
-                                    contextJson = contextJson,
-                                    onError = { previewError = it },
-                                )
-                            }
-                        }
-                    } else {
-                        Column(Modifier.fillMaxSize()) {
-                            WidgetCodeEditor(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                selectedTab = editorTab,
-                                onTabChange = { editorTab = it },
-                                code = currentCode,
-                                onCodeChange = { updateCurrentCode(it) },
-                                saving = saving,
-                            )
-                            if (previewEnabled) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .verticalScroll(rememberScrollState()),
-                                ) {
-                                    WidgetPreview(
-                                        widgetId = widget.id,
-                                        files = previewFiles,
-                                        revision = previewRevision,
-                                        contextJson = contextJson,
-                                        onError = { previewError = it },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                previewError?.let { error ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "预览脚本错误：$error",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            TextButton(onClick = { previewError = null }) { Text("关闭") }
-                        }
-                    }
+        previewError?.let { error ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "预览脚本错误：$error",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = { previewError = null }) { Text("关闭") }
                 }
             }
         }
@@ -444,7 +531,7 @@ fun HomepageWidgetEditorDialog(
 
     if (showPresets) {
         val presets = remember { HomepageWidgetPresets.list(context) }
-        val available = presets.filter { widget.id in it.widgets || it.widgets.isEmpty() }
+        val available = presets.filter { currentWidget.id in it.widgets || it.widgets.isEmpty() }
         AlertDialog(
             onDismissRequest = { showPresets = false },
             title = { Text("选择预设") },
@@ -495,14 +582,15 @@ fun HomepageWidgetEditorDialog(
                     historyEntries.forEachIndexed { index, entry ->
                         Surface(
                             onClick = {
+                                val widgetId = currentWidget.id
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
-                                        HomepageWidgetStore.rollback(context, widget.id, entry.name)
+                                        HomepageWidgetStore.rollback(context, widgetId, entry.name)
                                     }
                                     result.onSuccess {
-                                        val restored = HomepageWidgetStore.loadFiles(context, widget.id)
+                                        val restored = HomepageWidgetStore.loadFiles(context, widgetId)
                                         inject(restored.copy(meta = meta), "已回滚到历史版本", saveImmediately = false)
-                                        historyEntries = HomepageWidgetStore.listHistory(context, widget.id)
+                                        historyEntries = HomepageWidgetStore.listHistory(context, widgetId)
                                     }.onFailure { notify(it.message ?: "回滚失败") }
                                 }
                                 showHistory = false
@@ -534,12 +622,13 @@ fun HomepageWidgetEditorDialog(
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
             title = { Text("恢复默认") },
-            text = { Text("将清空「${widget.title}」的自定义代码和参数，恢复原生样式。") },
+            text = { Text("将清空「${currentWidget.title}」的自定义代码和参数，恢复原生样式。") },
             confirmButton = {
                 TextButton(onClick = {
                     showResetConfirm = false
-                    HomepageWidgetStore.reset(context, widget.id)
-                    val defaults = HomepageWidgetStore.loadFiles(context, widget.id)
+                    val widgetId = currentWidget.id
+                    HomepageWidgetStore.reset(context, widgetId)
+                    val defaults = HomepageWidgetStore.loadFiles(context, widgetId)
                     inject(defaults.copy(meta = meta), "已恢复默认", saveImmediately = false)
                 }) { Text("恢复默认") }
             },

@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -32,12 +33,21 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
     private val discoverViewModel: DiscoverViewModel by activityViewModels()
     private val pyViewModel: PyHomepageViewModel by activityViewModels()
     private var bottomPaddingPx by mutableIntStateOf(0)
+    private var localImportNotice by mutableStateOf<ImportedSourceNotice?>(null)
 
     private val importDoc = registerForActivityResult(HandleFileContract()) { result ->
         val uris = (result.uris + listOfNotNull(result.uri)).distinct()
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
             val summary = LocalSourceImport.importUris(requireContext(), uris)
+            summary.imported.firstOrNull()?.let { source ->
+                localImportNotice = ImportedSourceNotice(
+                    type = source.type,
+                    key = source.key,
+                    name = source.name,
+                    count = summary.total,
+                )
+            }
             Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
             discoverViewModel.refresh()
             pyViewModel.refreshSources()
@@ -113,6 +123,8 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
                                 multiple = true
                             }
                         },
+                        localImportNotice = localImportNotice,
+                        onLocalImportNoticeConsumed = { localImportNotice = null },
                     )
                 }
             }

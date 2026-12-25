@@ -657,6 +657,7 @@ private fun BookContent(
         allTagItems.filter { it.isLoadableTag() }.mapNotNull { it.group }.distinct()
     }
     var currentGroup by remember(sourceScope) { mutableStateOf<String?>(null) }
+    var groupCollapsed by remember(sourceScope) { mutableStateOf(false) }
     val currentGroupValue = groups.firstOrNull { it == currentGroup } ?: groups.firstOrNull()
     val tagItems = remember(allTagItems, currentGroupValue) {
         allTagItems.filter {
@@ -718,22 +719,32 @@ private fun BookContent(
             ModernTagBar(
                 items = groups,
                 selectedIndex = groups.indexOf(currentGroupValue),
-                onSelect = { index -> selectGroup(groups.getOrNull(index)) },
+                onSelect = { index ->
+                    val group = groups.getOrNull(index)
+                    if (group == currentGroupValue) {
+                        groupCollapsed = !groupCollapsed
+                    } else {
+                        groupCollapsed = false
+                        selectGroup(group)
+                    }
+                },
                 onExpand = { showGroupPicker = true },
                 verticalPadding = 2.dp,
             )
         }
-        ModernTagBar(
-            items = tagItems.map { it.text },
-            selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
-            onSelect = { index ->
-                tagItems.getOrNull(index)?.let { item ->
-                    viewModel.selectCategory(item.text to item.url.orEmpty())
-                }
-            },
-            onExpand = { showTagPicker = true },
-            verticalPadding = 2.dp,
-        )
+        if (!groupCollapsed) {
+            ModernTagBar(
+                items = tagItems.map { it.text },
+                selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
+                onSelect = { index ->
+                    tagItems.getOrNull(index)?.let { item ->
+                        viewModel.selectCategory(item.text to item.url.orEmpty())
+                    }
+                },
+                onExpand = { showTagPicker = true },
+                verticalPadding = 2.dp,
+            )
+        }
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
             onRefresh = { viewModel.retry() },
@@ -1166,6 +1177,7 @@ private fun HomeContent(
     val homeData = viewModel.homeData
     val categories = listOf("推荐" to "") + homeData?.categories.orEmpty().map { it.name to it.id }
     val selected = categories.find { it.second == viewModel.selectedCategoryId }
+    var categoriesCollapsed by remember(sourceScope) { mutableStateOf(false) }
     val filterKey = viewModel.selectedFilters.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
     val categoryKey = "home:$sourceScope:${viewModel.selectedCategoryId}:$filterKey"
     val videos = (viewModel.categoryData?.videos ?: homeData?.videos.orEmpty()).distinctBy { it.id }
@@ -1221,26 +1233,34 @@ private fun HomeContent(
                 items = categories.map { it.first },
                 selectedIndex = categories.indexOfFirst { it == selected },
                 onSelect = { index ->
-                    categories.getOrNull(index)?.let { viewModel.selectCategory(it.second) }
+                    val category = categories.getOrNull(index)
+                    if (category != null && category.second == viewModel.selectedCategoryId) {
+                        categoriesCollapsed = !categoriesCollapsed
+                    } else {
+                        categoriesCollapsed = false
+                        category?.let { viewModel.selectCategory(it.second) }
+                    }
                 },
             )
         }
         // 分类下辖细分类（py 插件 homeContent 返回的 filters），与首页 PyHomepageScreen 一致。
         // 选中「推荐」时不显示；切换到具体一级分类后，在下一栏展示对应筛选项。
-        homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
-            if (filter.values.isNotEmpty()) {
-                val selectedValue = viewModel.selectedFilters[filter.key]
-                ModernTagBar(
-                    items = filter.values.map { it.name },
-                    selectedIndex = if (selectedValue == null) -1
-                    else filter.values.indexOfFirst { it.value == selectedValue },
-                    onSelect = { index ->
-                        filter.values.getOrNull(index)?.let {
-                            viewModel.selectFilter(filter.key, it.value)
-                        }
-                    },
-                    pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
-                )
+        if (!categoriesCollapsed) {
+            homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
+                if (filter.values.isNotEmpty()) {
+                    val selectedValue = viewModel.selectedFilters[filter.key]
+                    ModernTagBar(
+                        items = filter.values.map { it.name },
+                        selectedIndex = if (selectedValue == null) -1
+                        else filter.values.indexOfFirst { it.value == selectedValue },
+                        onSelect = { index ->
+                            filter.values.getOrNull(index)?.let {
+                                viewModel.selectFilter(filter.key, it.value)
+                            }
+                        },
+                        pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
+                    )
+                }
             }
         }
         PullToRefreshBox(
