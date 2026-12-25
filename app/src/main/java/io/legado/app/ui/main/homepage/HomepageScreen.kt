@@ -305,6 +305,9 @@ fun HomepageScreen(
                     }
                 }
             },
+            onShelfBookLongClick = { book ->
+                onBookClick(book.name, book.author, book.bookUrl, book.origin, book.coverUrl)
+            },
             onEnterShelf = { context.startActivity<BookshelfActivity>() },
             onOpenReadRecord = { context.startActivity<ReadRecordActivity>() },
             onOpenQuickSource = onOpenQuickSource,
@@ -390,6 +393,7 @@ private fun HomepageHomeContent(
     onShowManageSheet: () -> Unit,
     onBookClick: (SearchBook) -> Unit,
     onShelfBookClick: (SearchBook) -> Unit,
+    onShelfBookLongClick: (SearchBook) -> Unit,
     onEnterShelf: () -> Unit,
     onOpenReadRecord: () -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit,
@@ -624,6 +628,7 @@ private fun HomepageHomeContent(
                             recentBooks = uiState.shelfBooks,
                             title = style.title?.takeUnless { it == "我的书架" } ?: "阅读记录",
                             onBookClick = onShelfBookClick,
+                            onBookLongClick = onShelfBookLongClick,
                             onShelfClick = onEnterShelf,
                             onHistoryClick = onOpenReadRecord,
                             recommendColumns = recommendColumns,

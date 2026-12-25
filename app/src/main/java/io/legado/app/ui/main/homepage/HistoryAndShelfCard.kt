@@ -1,7 +1,9 @@
 package io.legado.app.ui.main.homepage
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +40,7 @@ import io.legado.app.ui.theme.subtitleLarge
 fun HistoryAndShelfCard(
     recentBooks: List<HomepageBookItemUi>,
     onBookClick: (SearchBook) -> Unit,
+    onBookLongClick: (SearchBook) -> Unit = {},
     title: String = "阅读记录",
     onShelfClick: (() -> Unit)? = null,
     onHistoryClick: (() -> Unit)? = null,
@@ -77,7 +80,12 @@ fun HistoryAndShelfCard(
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     recentBooks.take(8).forEach { item ->
-                        BookPreview(item, onBookClick, Modifier.width(coverWidth))
+                        BookPreview(
+                            item,
+                            onBookClick,
+                            onBookLongClick,
+                            Modifier.width(coverWidth),
+                        )
                     }
                 }
             }
@@ -127,10 +135,21 @@ private fun ThinChevronRight(tint: Color) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookPreview(item: HomepageBookItemUi, onBookClick: (SearchBook) -> Unit, modifier: Modifier) {
+private fun BookPreview(
+    item: HomepageBookItemUi,
+    onBookClick: (SearchBook) -> Unit,
+    onBookLongClick: (SearchBook) -> Unit,
+    modifier: Modifier,
+) {
     val book = item.book
-    Column(modifier.clickable { onBookClick(book) }) {
+    Column(
+        modifier.combinedClickable(
+            onClick = { onBookClick(book) },
+            onLongClick = { onBookLongClick(book) },
+        )
+    ) {
         HomepageBookCover(
             name = book.name,
             author = book.author,
