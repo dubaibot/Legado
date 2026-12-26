@@ -77,6 +77,7 @@ import io.legado.app.utils.keepScreenOn
 import io.legado.app.utils.longSnackbar
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
+import io.legado.app.utils.sendToClip
 import io.legado.app.utils.setTintMutate
 import io.legado.app.utils.share
 import io.legado.app.utils.showDialogFragment
@@ -525,13 +526,13 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 hitTestResult.extra?.let { webPic ->
                     selector(
                         arrayListOf(
-                            SelectItem(getString(R.string.select_folder), "selectFolder"),
+                            SelectItem(getString(R.string.copy_link), "copyLink"),
                             SelectItem("保存本张", "save"),
                             SelectItem("多选保存", "selectBatch")
                         )
                     ) { _, charSequence, _ ->
                         when (charSequence.value) {
-                            "selectFolder" -> selectSaveFolder(null)
+                            "copyLink" -> sendToClip(webPic)
                             "save" -> saveImage(webPic)
                             "selectBatch" -> enterSelectMode()
                         }

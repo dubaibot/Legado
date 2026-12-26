@@ -198,7 +198,7 @@ data class NavigationBarConfig(
 
         /** 底栏导航项列表：首页、发现、我的 */
         val items = listOf(
-            NavItem("bookshelf", R.string.homepage, R.id.menu_bookshelf, R.drawable.ic_bottom_books),
+            NavItem("bookshelf", R.string.homepage, R.id.menu_bookshelf, R.drawable.ic_bottom_home),
             NavItem("discovery", R.string.discovery, R.id.menu_discovery, R.drawable.ic_bottom_explore),
             NavItem("my", R.string.my, R.id.menu_my_config, R.drawable.ic_bottom_person),
         )

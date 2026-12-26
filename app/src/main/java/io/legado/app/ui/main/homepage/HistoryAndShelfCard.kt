@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,11 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,17 +61,23 @@ fun HistoryAndShelfCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                title,
-                modifier = if (onShelfClick != null) {
-                    Modifier.combinedClickable(
-                        onClick = onShelfClick,
-                        onLongClick = { onTitleLongClick?.invoke() },
-                    )
-                } else Modifier,
-                style = MaterialTheme.typography.subtitleLarge,
-                fontWeight = FontWeight.Bold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    modifier = if (onShelfClick != null) {
+                        Modifier.combinedClickable(
+                            onClick = onShelfClick,
+                            onLongClick = { onTitleLongClick?.invoke() },
+                        )
+                    } else Modifier,
+                    style = MaterialTheme.typography.subtitleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (onShelfClick != null) {
+                    Spacer(Modifier.width(4.dp))
+                    StandingBooksIcon(onClick = onShelfClick)
+                }
+            }
             if (onHistoryClick != null) {
                 HomepageLinkAction(text = "记录", onClick = onHistoryClick)
             }
@@ -95,6 +107,45 @@ fun HistoryAndShelfCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StandingBooksIcon(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tint = pageSecondaryTextColor()
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "书架" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(18.dp)) {
+            val stroke = Stroke(
+                width = 1.4.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
+            val corner = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+            val bottom = 16f.dp.toPx()
+            val books = listOf(
+                Triple(1.5f, 4.5f, 5f),
+                Triple(6.75f, 2.5f, 5.5f),
+                Triple(12.25f, 5.5f, 4.5f),
+            )
+            books.forEach { (left, top, width) ->
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(left.dp.toPx(), top.dp.toPx()),
+                    size = Size(width.dp.toPx(), bottom - top.dp.toPx()),
+                    cornerRadius = corner,
+                    style = stroke,
+                )
             }
         }
     }

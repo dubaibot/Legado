@@ -839,7 +839,7 @@ class MainActivity :
         realPositions[2] = idMy
 
         menu.add(0, R.id.menu_bookshelf, 0, R.string.homepage)
-            .setIcon(R.drawable.ic_bottom_books)
+            .setIcon(R.drawable.ic_bottom_home)
         menu.add(0, R.id.menu_discovery, 1, R.string.discovery)
             .setIcon(R.drawable.ic_bottom_explore)
         menu.add(0, R.id.menu_my_config, 2, R.string.my)

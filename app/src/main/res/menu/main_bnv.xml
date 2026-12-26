@@ -5,7 +5,7 @@
 
     <item
         android:id="@+id/menu_bookshelf"
-        android:icon="@drawable/ic_bottom_books"
+        android:icon="@drawable/ic_bottom_home"
         android:title="@string/bookshelf" />
     <item
         android:id="@+id/menu_discovery"

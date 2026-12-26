@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.AlertDialog
@@ -822,13 +821,29 @@ private fun HomepageHotRecommendSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.subtitleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { onSettings() },
-            )
-            HomepageLinkAction(text = "编辑", onClick = onWidgetsEdit)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.subtitleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onSettings() },
+                )
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable { onSettings() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "选择推荐分类",
+                        tint = pageSecondaryTextColor(),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            HomepageLinkAction(text = "组件", onClick = onWidgetsEdit)
         }
         val tabListState = rememberLazyListState()
         val activeIndex = hotViewModel.selections.indexOf(hotViewModel.activeSelection)
@@ -1007,8 +1022,8 @@ private fun HomepageQuickEntries(
         }
     }
     val perRow = columns.coerceIn(1, 5)
-    val hasOverflow = quickSources.size > 6
-    val showAddCell = quickSources.size in 1..6
+    val hasOverflow = quickSources.size >= 9
+    val showAddCell = quickSources.size in 1..8
     val totalCells = if (hasOverflow) perRow * 2 else quickSources.size + if (showAddCell) 1 else 0
     val rowCount = (totalCells + perRow - 1) / perRow
 
@@ -1102,48 +1117,56 @@ private fun HomepageQuickEntries(
                 }
             },
             text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().height(320.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    quickSources.chunked(2).forEach { row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            row.forEach { source ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.weight(1f).combinedClickable(
-                                        onClick = {
-                                            showAllDialog = false
-                                            onOpenQuickSource(source.type, source.key)
-                                        },
-                                        onLongClick = {
-                                            val updated = HomepageQuickSourceStore.load(context)
-                                                .filterNot {
-                                                    HomepageQuickSourceStore.identity(it) ==
-                                                        HomepageQuickSourceStore.identity(source)
-                                                }
-                                            HomepageQuickSourceStore.save(context, updated)
-                                            quickSources = updated
-                                            Toast.makeText(context, "已清除「${source.name}」", Toast.LENGTH_SHORT).show()
-                                        },
-                                    ),
-                                ) {
-                                    Text(
-                                        text = source.name,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "长按下方入口可移除；首页长按入口图标可设置自定义图标。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = pageSecondaryTextColor(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth().height(320.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        quickSources.chunked(2).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                row.forEach { source ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.weight(1f).combinedClickable(
+                                            onClick = {
+                                                showAllDialog = false
+                                                onOpenQuickSource(source.type, source.key)
+                                            },
+                                            onLongClick = {
+                                                val updated = HomepageQuickSourceStore.load(context)
+                                                    .filterNot {
+                                                        HomepageQuickSourceStore.identity(it) ==
+                                                            HomepageQuickSourceStore.identity(source)
+                                                    }
+                                                HomepageQuickSourceStore.save(context, updated)
+                                                quickSources = updated
+                                                Toast.makeText(context, "已清除「${source.name}」", Toast.LENGTH_SHORT).show()
+                                            },
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = source.name,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                            }
-                            if (row.size < 2) {
-                                Spacer(Modifier.weight(1f))
+                                if (row.size < 2) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
