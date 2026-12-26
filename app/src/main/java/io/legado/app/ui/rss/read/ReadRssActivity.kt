@@ -30,16 +30,9 @@ import android.webkit.WebViewClient
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowInsetsCompat
@@ -62,6 +55,8 @@ import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.association.OnLineImportActivity
+import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.SearchContentType
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.discovery.DiscoverSourceType
@@ -298,8 +293,6 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 val currentRss = sources.firstOrNull {
                     it.type == DiscoverSourceType.RSS && it.url == viewModel.rssSource?.sourceUrl
                 } ?: currentSource
-                var showSearch by remember { mutableStateOf(false) }
-                var searchText by remember { mutableStateOf("") }
                 RssDiscoverTopBar(
                     sourceName = titleText.ifBlank { viewModel.rssSource?.sourceName ?: "订阅源" },
                     loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
@@ -329,44 +322,16 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                     },
                     onSearch = if (!viewModel.rssSource?.searchUrl.isNullOrBlank()) {
                         {
-                            searchText = ""
-                            showSearch = true
+                            SearchActivity.start(
+                                this@ReadRssActivity,
+                                null,
+                                searchType = SearchContentType.RSS,
+                                sourceKey = viewModel.rssSource?.sourceUrl,
+                                requestFocusOnStart = true,
+                            )
                         }
                     } else null,
                 )
-                if (showSearch) {
-                    AlertDialog(
-                        onDismissRequest = { showSearch = false },
-                        title = { Text(stringResource(R.string.search)) },
-                        text = {
-                            OutlinedTextField(
-                                value = searchText,
-                                onValueChange = { searchText = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                showSearch = false
-                                val query = searchText.trim()
-                                if (query.isNotEmpty()) {
-                                    viewModel.rssSource?.let { source ->
-                                        RssSortActivity.start(
-                                            this@ReadRssActivity,
-                                            null,
-                                            source.sourceUrl,
-                                            query,
-                                        )
-                                    }
-                                }
-                            }) { Text("确定") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showSearch = false }) { Text("取消") }
-                        },
-                    )
-                }
                 SourcePickerDialog(
                     visible = showSourcePicker,
                     sources = sources,
@@ -522,7 +487,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         binding.selectActionBar.upCountView(selectedImages.size, totalImgCount)
     }
 
-    // 模块⑥：保存所选图片
+    // 模块⑥：保存所选图片（弹窗选路径后仍走仓库原保存逻辑）
     private fun saveSelectedImages() {
         if (selectedImages.isEmpty()) {
             toastOnUi("未选择图片")
@@ -530,9 +495,10 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         }
         pendingSaveImages = selectedImages.toList()
         selectImageDir.launch {
-            title = "选择文件夹"
+            title = "保存所选图片"
             mode = HandleFileContract.DIR
-            inlinePathInput = true
+            inlineInputMode = HandleFileContract.INLINE_BATCH_SAVE
+            currentSavePath = ACache.get().getAsString(imagePathKey)
             otherActions = null
         }
     }
@@ -559,14 +525,14 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 hitTestResult.extra?.let { webPic ->
                     selector(
                         arrayListOf(
-                            SelectItem(getString(R.string.action_save), "save"),
                             SelectItem(getString(R.string.select_folder), "selectFolder"),
-                            SelectItem("批量选择", "selectBatch")
+                            SelectItem("保存本张", "save"),
+                            SelectItem("多选保存", "selectBatch")
                         )
                     ) { _, charSequence, _ ->
                         when (charSequence.value) {
-                            "save" -> saveImage(webPic)
                             "selectFolder" -> selectSaveFolder(null)
+                            "save" -> saveImage(webPic)
                             "selectBatch" -> enterSelectMode()
                         }
                     }
@@ -594,13 +560,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     private fun selectSaveFolder(webPic: String?) {
-        val default = arrayListOf<SelectItem<Int>>()
-        val path = ACache.get().getAsString(imagePathKey)
-        if (!path.isNullOrEmpty()) {
-            default.add(SelectItem(path, -1))
-        }
         selectImageDir.launch {
-            otherActions = default
+            title = "选择文件夹"
+            mode = HandleFileContract.DIR
+            inlineInputMode = HandleFileContract.INLINE_SET_FOLDER
+            otherActions = null
             value = webPic
         }
     }

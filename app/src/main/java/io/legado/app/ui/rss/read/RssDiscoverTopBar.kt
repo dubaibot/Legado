@@ -60,7 +60,7 @@ fun RssDiscoverTopBar(
             ) {
                 Text(
                     text = sourceName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     color = colors.contentColor,
                     maxLines = 1,
@@ -74,16 +74,6 @@ fun RssDiscoverTopBar(
                     tint = colors.contentColor,
                 )
             }
-            if (loginVisible) {
-                IconButton(onClick = onLogin) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_login_person_bold),
-                        contentDescription = "登录",
-                        modifier = Modifier.size(iconSize),
-                        tint = colors.contentColor,
-                    )
-                }
-            }
             if (onSearch != null) {
                 IconButton(onClick = onSearch) {
                     Icon(
@@ -94,12 +84,22 @@ fun RssDiscoverTopBar(
                     )
                 }
             }
+            if (loginVisible) {
+                IconButton(onClick = onLogin) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_login_person_bold),
+                        contentDescription = "登录",
+                        modifier = Modifier.size(iconSize),
+                        tint = colors.contentColor,
+                    )
+                }
+            }
             if (favoriteVisible) {
                 IconButton(onClick = onFavorite) {
                     Icon(
                         painter = painterResource(
-                            if (favoriteActive) R.drawable.ic_star
-                            else R.drawable.ic_star_border
+                            if (favoriteActive) R.drawable.ic_topbar_star_filled
+                            else R.drawable.ic_topbar_star_outline
                         ),
                         contentDescription = "收藏",
                         modifier = Modifier.size(iconSize),

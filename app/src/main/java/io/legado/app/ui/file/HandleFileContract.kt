@@ -41,7 +41,8 @@ class HandleFileContract :
             }
             intent.putExtra("value", it.value)
             intent.putExtra("multiple", it.multiple)
-            intent.putExtra("inlinePathInput", it.inlinePathInput)
+            intent.putExtra("inlineInputMode", it.inlineInputMode)
+            intent.putExtra("currentSavePath", it.currentSavePath)
         }
         return intent
     }
@@ -79,6 +80,9 @@ class HandleFileContract :
         const val DIR_SYS = 2
         const val EXPORT = 3
         const val IMAGE = 4
+        const val INLINE_NONE = 0
+        const val INLINE_SET_FOLDER = 1
+        const val INLINE_BATCH_SAVE = 2
     }
 
     @Suppress("ArrayInDataClass")
@@ -92,7 +96,8 @@ class HandleFileContract :
         var requestCode: Int = 0,
         var value: String? = null,
         var multiple: Boolean = false,
-        var inlinePathInput: Boolean = false,
+        var inlineInputMode: Int = INLINE_NONE,
+        var currentSavePath: String? = null,
     )
 
     data class Result(

@@ -36,13 +36,15 @@ import io.legado.app.ui.main.homepage.modules.HomepageBookCover
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.subtitleLarge
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryAndShelfCard(
     recentBooks: List<HomepageBookItemUi>,
     onBookClick: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit = {},
-    title: String = "阅读记录",
+    title: String = "我的书架",
     onShelfClick: (() -> Unit)? = null,
+    onTitleLongClick: (() -> Unit)? = null,
     onHistoryClick: (() -> Unit)? = null,
     recommendColumns: Int = 2,
     modifier: Modifier = Modifier,
@@ -55,12 +57,17 @@ fun HistoryAndShelfCard(
         ) {
             Text(
                 title,
-                modifier = if (onHistoryClick != null) Modifier.clickable(onClick = onHistoryClick) else Modifier,
+                modifier = if (onShelfClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = onShelfClick,
+                        onLongClick = { onTitleLongClick?.invoke() },
+                    )
+                } else Modifier,
                 style = MaterialTheme.typography.subtitleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            if (onShelfClick != null) {
-                HomepageLinkAction(text = "书架", onClick = onShelfClick)
+            if (onHistoryClick != null) {
+                HomepageLinkAction(text = "记录", onClick = onHistoryClick)
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {

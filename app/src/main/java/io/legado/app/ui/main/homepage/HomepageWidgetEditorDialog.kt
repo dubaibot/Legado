@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,8 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.gson.Gson
 import io.legado.app.R
-import io.legado.app.ui.theme.pageTopBarBackground
-import io.legado.app.ui.theme.pageTopBarColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +81,9 @@ private enum class MetaPolicy {
     RESET,
 }
 
+/**
+ * 首页组件编辑器：顶部「我的书架 ▼」可切换三组件（我的书架 / 快捷入口 / 推荐榜单）。
+ */
 @Composable
 fun HomepageWidgetEditorScreen(
     initialWidget: HomepageWidget,
@@ -91,7 +93,6 @@ fun HomepageWidgetEditorScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
-    val topBarColors = pageTopBarColors()
     var currentWidget by remember { mutableStateOf(initialWidget) }
     val initialFiles = remember(currentWidget.id) { HomepageWidgetStore.loadFiles(context, currentWidget.id) }
     var draft by remember(currentWidget.id) { mutableStateOf(initialFiles) }
@@ -341,7 +342,7 @@ fun HomepageWidgetEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pageTopBarBackground(topBarColors)
+                .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .height(48.dp)
                 .padding(horizontal = 4.dp),
@@ -351,7 +352,7 @@ fun HomepageWidgetEditorScreen(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_arrow_back),
                     contentDescription = "返回",
-                    tint = topBarColors.contentColor,
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
             Box(Modifier.weight(1f)) {
@@ -366,14 +367,14 @@ fun HomepageWidgetEditorScreen(
                         text = currentWidget.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = topBarColors.contentColor,
+                        color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = "切换组件",
-                        tint = topBarColors.contentColor,
+                        tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -398,14 +399,14 @@ fun HomepageWidgetEditorScreen(
                 Icon(
                     if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                     contentDescription = "预览",
-                    tint = topBarColors.contentColor,
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
             IconButton(onClick = { saveDraft() }, enabled = !saving) {
                 Icon(
                     Icons.Default.Save,
                     contentDescription = "保存",
-                    tint = topBarColors.contentColor,
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
             Box {
@@ -413,7 +414,7 @@ fun HomepageWidgetEditorScreen(
                     Icon(
                         Icons.Default.MoreVert,
                         contentDescription = "更多",
-                        tint = topBarColors.contentColor,
+                        tint = MaterialTheme.colorScheme.onBackground,
                     )
                 }
                 DropdownMenu(

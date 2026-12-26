@@ -15,10 +15,19 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
+import io.legado.app.R
 import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
+import io.legado.app.databinding.DialogEditTextBinding
+import io.legado.app.help.DirectLinkUpload
 import io.legado.app.help.book.isNotShelf
+import io.legado.app.lib.dialogs.alert
+import io.legado.app.utils.GSON
+import io.legado.app.utils.StringUtils
+import io.legado.app.utils.isAbsUrl
+import io.legado.app.utils.normalizeFileName
+import io.legado.app.utils.sendToClip
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchContentType
@@ -39,6 +48,7 @@ import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * 统一发现页 Fragment。
@@ -79,6 +89,76 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
             Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
             discoverViewModel.refresh()
             pyViewModel.refreshSources()
+        }
+    }
+
+    private var lastExportIsRss: Boolean = false
+
+    private val exportSourceResult = registerForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let { uri ->
+            alert(R.string.export_success) {
+                val url = uri.toString()
+                if (url.isAbsUrl()) {
+                    setMessage(DirectLinkUpload.getSummary())
+                    val time = System.currentTimeMillis()
+                    shibboleth {
+                        val shibbolethType = if (lastExportIsRss) StringUtils.RSS_SOURCE else StringUtils.BOOK_SOURCE
+                        val shibbolethUrl = StringUtils.toShibboleth(url, shibbolethType, time)
+                        alert(R.string.shibboleth) {
+                            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
+                                editView.setText(shibbolethUrl)
+                            }
+                            customView { alertBinding.root }
+                            okButton {
+                                requireContext().sendToClip(shibbolethUrl)
+                            }
+                        }
+                    }
+                }
+                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
+                    editView.hint = getString(R.string.path)
+                    editView.setText(url)
+                }
+                customView { alertBinding.root }
+                okButton {
+                    requireContext().sendToClip(url)
+                }
+            }
+        }
+    }
+
+    private fun exportSource(source: DiscoverSourceItem) {
+        val context = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val exportData = withContext(IO) {
+                when (source.type) {
+                    DiscoverSourceType.BOOK -> {
+                        val book = appDb.bookSourceDao.getBookSource(source.url) ?: return@withContext null
+                        lastExportIsRss = false
+                        val name = "bookSource_${book.bookSourceName.normalizeFileName()}.json"
+                        val file = File(context.filesDir, "shareBookSource.json")
+                        file.writeText(GSON.toJson(listOf(book)))
+                        HandleFileContract.FileData(name, file, "application/json")
+                    }
+                    DiscoverSourceType.RSS -> {
+                        val rss = appDb.rssSourceDao.getByKey(source.url) ?: return@withContext null
+                        lastExportIsRss = true
+                        val name = "rssSource_${rss.sourceName.normalizeFileName()}.json"
+                        val file = File(context.filesDir, "shareRssSource.json")
+                        file.writeText(GSON.toJson(listOf(rss)))
+                        HandleFileContract.FileData(name, file, "application/json")
+                    }
+                    else -> null
+                }
+            }
+            if (exportData == null) {
+                Toast.makeText(requireContext(), "导出失败", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            exportSourceResult.launch {
+                mode = HandleFileContract.EXPORT
+                fileData = exportData
+            }
         }
     }
 
@@ -225,6 +305,9 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                         },
                         onNetworkImportRequested = { type, url ->
                             (activity as? MainActivity)?.openImportUi(type, url)
+                        },
+                        onExportSourceRequested = { source ->
+                            exportSource(source)
                         },
                         onStartHtmlVisibilityChanged = { visible ->
                             (activity as? MainActivity)?.setMainBottomNavigationVisible(!visible)

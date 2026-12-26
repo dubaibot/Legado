@@ -19,16 +19,9 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.addCallback
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.viewModels
 import androidx.fragment.app.Fragment
@@ -39,6 +32,8 @@ import io.legado.app.base.VMBaseActivity
 import io.legado.app.databinding.ActivityRssArtivlesBinding
 import io.legado.app.help.source.sortUrls
 import io.legado.app.lib.theme.accentColor
+import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.SearchContentType
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
@@ -332,8 +327,6 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                 val currentRss = sources.firstOrNull {
                     it.type == DiscoverSourceType.RSS && it.url == viewModel.rssSource?.sourceUrl
                 } ?: currentSource
-                var showSearch by remember { mutableStateOf(false) }
-                var searchText by remember { mutableStateOf("") }
                 RssDiscoverTopBar(
                     sourceName = titleText.ifBlank { viewModel.sourceName ?: "订阅源" },
                     loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
@@ -356,38 +349,16 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                     ),
                     onSearch = if (!viewModel.rssSource?.searchUrl.isNullOrBlank()) {
                         {
-                            searchText = viewModel.searchKey.orEmpty()
-                            showSearch = true
+                            SearchActivity.start(
+                                this@RssSortActivity,
+                                viewModel.searchKey.orEmpty().ifBlank { null },
+                                searchType = SearchContentType.RSS,
+                                sourceKey = viewModel.rssSource?.sourceUrl,
+                                requestFocusOnStart = true,
+                            )
                         }
                     } else null,
                 )
-                if (showSearch) {
-                    AlertDialog(
-                        onDismissRequest = { showSearch = false },
-                        title = { Text("搜索") },
-                        text = {
-                            OutlinedTextField(
-                                value = searchText,
-                                onValueChange = { searchText = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                showSearch = false
-                                val query = searchText.trim()
-                                if (query.isNotEmpty()) {
-                                    viewModel.searchKey = query
-                                    upFragments()
-                                }
-                            }) { Text("确定") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showSearch = false }) { Text("取消") }
-                        },
-                    )
-                }
                 SourcePickerDialog(
                     visible = showSourcePicker,
                     sources = sources,

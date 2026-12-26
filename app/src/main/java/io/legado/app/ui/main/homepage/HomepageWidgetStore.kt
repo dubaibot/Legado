@@ -54,9 +54,9 @@ object HomepageWidgetStore {
     const val BACKUP_DIR_NAME = "homepage_widgets"
 
     val allWidgets: List<HomepageWidget> = listOf(
-        HomepageWidget("shelf", "书架"),
+        HomepageWidget("shelf", "我的书架"),
         HomepageWidget("quick", "快捷入口"),
-        HomepageWidget("recommend", "推荐"),
+        HomepageWidget("recommend", "推荐榜单"),
     )
 
     data class WidgetConfig(
@@ -270,9 +270,10 @@ object HomepageWidgetStore {
                 title = style.title,
                 columns = style.columns,
             )
-            runCatching {
+            val migrated = runCatching {
                 atomicWrite(File(dir, "meta.json"), gson.toJson(meta).toByteArray(Charsets.UTF_8))
-            }
+            }.isSuccess
+            if (migrated) revision++
         }
         prefs.edit()
             .putBoolean(MIGRATED_KEY_PREFIX + widgetId, true)

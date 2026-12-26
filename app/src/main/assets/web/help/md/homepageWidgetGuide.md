@@ -11,7 +11,7 @@
 
 ## 0. 一句话原理与总约束
 
-首页「书架 / 快捷入口 / 推荐」三个组件，除原生 Compose 样式外，可由用户编写的 **HTML + CSS + JS** 在受限本地 WebView 沙箱渲染。
+首页「我的书架 / 快捷入口 / 推荐榜单」三个组件，除原生 Compose 样式外，可由用户编写的 **HTML + CSS + JS** 在受限本地 WebView 沙箱渲染。
 
 > **总约束（C0）：原生拥有数据与能力，模板只拥有表现与意图。**
 > 模板拿到的永远是只读数据快照；模板不能访问网络、文件、其它 JS 接口，也不能直接执行页面跳转。一切跨出沙箱的动作都必须通过 `window.__HP` 向原生发出**意图**，由原生校验后决定是否执行。
@@ -100,7 +100,7 @@ filesDir/homepage_widgets/<widgetId>/
 
 ```json
 {
-  "widget": { "id": "shelf", "title": "阅读记录", "columns": 3, "params": {} },
+  "widget": { "id": "shelf", "title": "我的书架", "columns": 3, "params": {} },
   "theme": {
     "isNight": false,
     "primary": "#6750A4", "onPrimary": "#FFFFFF",
@@ -351,7 +351,7 @@ JS 只挂载 `window.Android` 白名单 Bridge，**不暴露** `WebJsExtensions`
 **index.html**
 ```html
 <section class="mini-shelf" id="root">
-  <h2><span data-act="history">阅读记录</span> <button type="button" data-act="shelf">全部 ›</button></h2>
+  <h2><span data-act="shelf">我的书架</span> <button type="button" data-act="history">记录 ›</button></h2>
   <ul id="list"></ul>
 </section>
 ```

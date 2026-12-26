@@ -379,7 +379,10 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageManageUiState())
 
     /** 最近阅读书籍列表（取最近8条阅读记录，映射为书架中的书籍） */
-    private val recentBooksFlow = appDb.readRecordDao.getAllReadRecordsSortedByLastRead()
+    private val recentBooksFlow = combine(
+        appDb.readRecordDao.getAllReadRecordsSortedByLastRead(),
+        appDb.bookDao.flowAll(),
+    ) { records, _ -> records }
         .mapLatest { records ->
             records.take(8).mapNotNull { record ->
                 appDb.bookDao.getBook(record.bookName, record.bookAuthor)

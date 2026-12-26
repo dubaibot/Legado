@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -100,12 +99,20 @@ private val quickSourceTabs = listOf(
  */
 @Composable
 fun HomepageQuickSourceSelectDialog(
-    onDismiss: () -> Unit,
     onConfirm: (List<HomepageQuickSourceStore.QuickSource>) -> Unit,
 ) {
+    val selected = remember {
+        mutableStateListOf<HomepageQuickSourceStore.QuickSource>().apply {
+            addAll(HomepageQuickSourceStore.load())
+        }
+    }
+    fun currentSelected() = selected.toList()
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = { onConfirm(currentSelected()) },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         LegadoComposeTheme {
             val context = LocalContext.current
@@ -148,11 +155,6 @@ fun HomepageQuickSourceSelectDialog(
                             )
                         )
                     }
-                }
-            }
-            val selected = remember {
-                mutableStateListOf<HomepageQuickSourceStore.QuickSource>().apply {
-                    addAll(HomepageQuickSourceStore.load())
                 }
             }
             val selectedKeySet = selected.map { HomepageQuickSourceStore.identity(it) }.toSet()
@@ -241,13 +243,13 @@ fun HomepageQuickSourceSelectDialog(
                     parent = parent.parent
                 }
                 dialogWindow?.let { w ->
-                    w.setDimAmount(0f)
-                    w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                     WindowCompat.setDecorFitsSystemWindows(w, false)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         w.attributes = w.attributes.apply { fitInsetsTypes = 0 }
                     }
                     w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    w.setDimAmount(0f)
                     @Suppress("DEPRECATION")
                     w.statusBarColor = topBarColor
                     @Suppress("DEPRECATION")
@@ -279,7 +281,7 @@ fun HomepageQuickSourceSelectDialog(
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = onDismiss) {
+                            IconButton(onClick = { onConfirm(currentSelected()) }) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_arrow_back),
                                     contentDescription = "返回",
@@ -298,16 +300,6 @@ fun HomepageQuickSourceSelectDialog(
                                     .weight(1f)
                                     .padding(horizontal = 12.dp),
                             )
-                            TextButton(
-                                onClick = { onConfirm(selected.toList()) },
-                            ) {
-                                Text(
-                                    text = "确定",
-                                    color = topBarContentColor,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
                         }
                         LegadoMiuixCard(
                             modifier = Modifier

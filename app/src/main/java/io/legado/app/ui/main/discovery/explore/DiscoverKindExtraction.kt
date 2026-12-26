@@ -40,6 +40,22 @@ private fun cleanGroupTitle(raw: String): String {
 private fun cleanKindTitle(raw: String): String =
     cleanGroupTitle(raw).ifBlank { raw.trim() }
 
+private val PLACEHOLDER_SYMBOLS = setOf(
+    '※', '*', '·', '•', '—', '-', '–', '━', '─', '☆', '★', '◇', '◆', '○', '●', '□', '■', '✧', '✦'
+)
+
+private fun ExploreKind.isLayoutPlaceholderKind(): Boolean {
+    if (type != ExploreKind.Type.button) return false
+    val actionText = action?.trim().orEmpty()
+    if (actionText.contains("占位")) return true
+    val titleText = title?.trim().orEmpty()
+    if (titleText.isEmpty()) return false
+    if (titleText.any { it !in PLACEHOLDER_SYMBOLS && !it.isWhitespace() }) return false
+    if (actionText.isEmpty()) return true
+    val normalized = actionText.replace(Regex("\\s+"), "")
+    return normalized.startsWith("java.toast(", ignoreCase = true) && normalized.endsWith(")")
+}
+
 fun buildDiscoverTagItems(
     kinds: List<ExploreKind>,
     allLabel: String,
@@ -60,6 +76,7 @@ fun buildDiscoverTagItems(
     val result = mutableListOf<DiscoverTagItem>()
 
     kinds.forEachIndexed { index, kind ->
+        if (kind.isLayoutPlaceholderKind()) return@forEachIndexed
         val action = kind.action?.takeIf { it.isNotBlank() }
         val url = kind.url?.trim()?.takeIf { it.isNotBlank() }
         val title = cleanKindTitle(kind.title)
@@ -155,8 +172,10 @@ fun isDiscoverMajorGroupKind(kind: ExploreKind, hasStartedGroup: Boolean): Boole
 }
 
 fun buildDiscoverSettingItems(items: List<DiscoverTagItem>): List<DiscoverTagItem> = items.filter {
-    it.kind.type == ExploreKind.Type.select ||
-        it.kind.type == ExploreKind.Type.text ||
-        it.kind.type == ExploreKind.Type.toggle ||
-        (it.kind.type == ExploreKind.Type.button && !it.kind.action.isNullOrBlank())
+    !it.kind.isLayoutPlaceholderKind() && (
+        it.kind.type == ExploreKind.Type.select ||
+            it.kind.type == ExploreKind.Type.text ||
+            it.kind.type == ExploreKind.Type.toggle ||
+            (it.kind.type == ExploreKind.Type.button && !it.kind.action.isNullOrBlank())
+        )
 }

@@ -48,6 +48,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,8 +98,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.legado.app.R
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
+import io.legado.app.data.entities.RssStar
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.PreferKey
@@ -152,8 +155,10 @@ import splitties.init.appCtx
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class DiscoverLayout(val prefValue: Int, val label: String) {
@@ -218,6 +223,7 @@ fun DiscoverScreen(
     onImportRequested: () -> Unit,
     onLocalImportRequested: () -> Unit,
     onNetworkImportRequested: (Int, String) -> Unit,
+    onExportSourceRequested: (DiscoverSourceItem) -> Unit,
     onStartHtmlVisibilityChanged: (Boolean) -> Unit,
     onLoginRequested: (DiscoverSourceItem) -> Unit,
     onHomeSourceTapped: (DiscoverSourceItem) -> Unit,
@@ -238,6 +244,12 @@ fun DiscoverScreen(
     val loginVisible by viewModel.loginVisible.collectAsStateWithLifecycle()
     val homeSources by pyViewModel.sources.collectAsStateWithLifecycle()
     val selected = currentSource
+    var startHtmlOnHomePage by remember { mutableStateOf(true) }
+    var startHtmlPageUrl by remember { mutableStateOf<String?>(null) }
+    var startHtmlPageTitle by remember { mutableStateOf<String?>(null) }
+    var startHtmlExistingStar by remember { mutableStateOf<RssStar?>(null) }
+    var favoriteRevision by remember { mutableIntStateOf(0) }
+    var showFavoriteDialog by remember { mutableStateOf(false) }
     var layout by remember {
         mutableStateOf(DiscoverLayout.fromPref(appCtx.getPrefInt(PreferKey.discoverLayout, 0)))
     }
@@ -315,6 +327,24 @@ fun DiscoverScreen(
     // 分类浏览位置记录仅在当前源发现有效：切换源后清空全部缓存
     LaunchedEffect(selected?.key) {
         scrollPositionCache.clear()
+        startHtmlOnHomePage = true
+        startHtmlPageUrl = null
+        startHtmlPageTitle = null
+        startHtmlExistingStar = null
+        showFavoriteDialog = false
+    }
+    LaunchedEffect(selected?.key, startHtmlOnHomePage, startHtmlPageUrl, favoriteRevision) {
+        val source = selected
+        val pageUrl = startHtmlPageUrl
+        startHtmlExistingStar = if (
+            source?.type == DiscoverSourceType.RSS &&
+            !startHtmlOnHomePage &&
+            !pageUrl.isNullOrBlank()
+        ) {
+            withContext(IO) { appDb.rssStarDao.get(source.url, pageUrl) }
+        } else {
+            null
+        }
     }
 
     // 诊断只针对影视列表源（py），书源/订阅源不在范围内
@@ -339,7 +369,7 @@ fun DiscoverScreen(
                 ) {
                         Text(
                             currentSourceName.let { if (it.length > 10) it.take(10) + "..." else it },
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Medium,
                             color = topBarColors.contentColor,
                             maxLines = 1,
@@ -377,14 +407,25 @@ fun DiscoverScreen(
                     }
                 }
                 if (selected?.type == DiscoverSourceType.RSS) {
+                    val source = selected
+                    val isStartHtmlArticle = !source.startHtml.isNullOrBlank() && !startHtmlOnHomePage
+                    val rssFavoriteIcon = if (isStartHtmlArticle && startHtmlExistingStar != null) {
+                        R.drawable.ic_topbar_star_filled
+                    } else {
+                        R.drawable.ic_topbar_star_outline
+                    }
                     IconButton(
                         onClick = {
-                            context.startActivity(Intent(context, RssFavoritesActivity::class.java))
+                            if (isStartHtmlArticle && !startHtmlPageUrl.isNullOrBlank()) {
+                                showFavoriteDialog = true
+                            } else {
+                                context.startActivity(Intent(context, RssFavoritesActivity::class.java))
+                            }
                         },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_star_border),
+                            painter = painterResource(rssFavoriteIcon),
                             contentDescription = stringResource(R.string.favorite),
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -445,6 +486,12 @@ fun DiscoverScreen(
                                 selected?.let(onEditRequested)
                             })
                         }
+                        if (selected?.type == DiscoverSourceType.RSS) {
+                            DropdownMenuItem(text = { Text("导出订阅源") }, onClick = {
+                                showSettingsMenu = false
+                                selected?.let(onExportSourceRequested)
+                            })
+                        }
                         DropdownMenuItem(text = { Text("源管理") }, onClick = {
                             showSettingsMenu = false
                             onSettingsRequested()
@@ -458,6 +505,12 @@ fun DiscoverScreen(
                             networkImportUrl = ""
                             showHomepageImportDialog = true
                         })
+                        if (selected?.type == DiscoverSourceType.BOOK) {
+                            DropdownMenuItem(text = { Text("导出书源") }, onClick = {
+                                showSettingsMenu = false
+                                selected?.let(onExportSourceRequested)
+                            })
+                        }
                         if (diagnosisAvailable) {
                             DropdownMenuItem(text = { Text("诊断当前源") }, onClick = {
                                 showSettingsMenu = false
@@ -528,6 +581,11 @@ fun DiscoverScreen(
                                 onClose = { viewModel.backSource() },
                                 pageUrl = if (isSinglePage) singlePageUrl else null,
                                 headers = rssViewModel.startHtmlHeaders,
+                                onPageStateChanged = { isHome, pageUrl, pageTitle ->
+                                    startHtmlOnHomePage = isHome
+                                    startHtmlPageUrl = if (isHome) null else pageUrl
+                                    startHtmlPageTitle = if (isHome) null else pageTitle
+                                },
                             )
                         }
                     } else {
@@ -653,6 +711,149 @@ fun DiscoverScreen(
             onLocalImportRequested = onLocalImportRequested,
         )
     }
+    if (showFavoriteDialog) {
+        val source = selected
+        val pageUrl = startHtmlPageUrl
+        if (source != null && source.type == DiscoverSourceType.RSS && !pageUrl.isNullOrBlank()) {
+            FavoriteArticleDialog(
+                sourceName = source.name,
+                pageUrl = pageUrl,
+                pageTitle = startHtmlPageTitle,
+                existingStar = startHtmlExistingStar,
+                onDismiss = { showFavoriteDialog = false },
+                onDelete = {
+                    scope.launch {
+                        withContext(IO) { appDb.rssStarDao.delete(source.url, pageUrl) }
+                        favoriteRevision++
+                        showFavoriteDialog = false
+                        Toast.makeText(context, "已取消收藏", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onConfirm = { name, group ->
+                    scope.launch {
+                        withContext(IO) {
+                            val existing = appDb.rssStarDao.get(source.url, pageUrl)
+                            if (existing != null) {
+                                appDb.rssStarDao.update(existing.copy(title = name, group = group))
+                            } else {
+                                appDb.rssStarDao.insert(
+                                    RssStar(
+                                        origin = source.url,
+                                        title = name,
+                                        starTime = System.currentTimeMillis(),
+                                        link = pageUrl,
+                                        group = group,
+                                    )
+                                )
+                            }
+                        }
+                        favoriteRevision++
+                        showFavoriteDialog = false
+                        Toast.makeText(context, "已加入收藏", Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FavoriteArticleDialog(
+    sourceName: String,
+    pageUrl: String,
+    pageTitle: String?,
+    existingStar: RssStar?,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+    onConfirm: (name: String, group: String) -> Unit,
+) {
+    val groups by appDb.rssStarDao.flowGroups().collectAsStateWithLifecycle(initialValue = emptyList())
+    var name by remember(pageUrl, existingStar) {
+        mutableStateOf(
+            existingStar?.title?.takeIf { it.isNotBlank() }
+                ?: pageTitle?.takeIf { it.isNotBlank() }
+                ?: sourceName
+        )
+    }
+    var group by remember(pageUrl, existingStar) {
+        mutableStateOf(existingStar?.group?.takeIf { it.isNotBlank() } ?: "默认分组")
+    }
+    var expandedGroup by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("确认导入") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    text = "可修改名称和分组",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pageSecondaryTextColor(),
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(
+                            text = if (existingStar != null) "已收藏" else "订阅源",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            singleLine = true,
+                            label = { Text("名称") },
+                        )
+                        Box {
+                            OutlinedTextField(
+                                value = group,
+                                onValueChange = { group = it },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                singleLine = true,
+                                label = { Text("分组") },
+                                trailingIcon = {
+                                    IconButton(onClick = { expandedGroup = true }) {
+                                        Icon(Icons.Default.ArrowDropDown, contentDescription = "选择分组")
+                                    }
+                                },
+                            )
+                            DropdownMenu(
+                                expanded = expandedGroup,
+                                onDismissRequest = { expandedGroup = false },
+                            ) {
+                                groups.forEach { item ->
+                                    DropdownMenuItem(
+                                        text = { Text(item) },
+                                        onClick = {
+                                            group = item
+                                            expandedGroup = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(name.trim(), group.trim().ifBlank { "默认分组" }) },
+                enabled = name.isNotBlank(),
+            ) { Text("确认") }
+        },
+        dismissButton = {
+            Row {
+                if (existingStar != null) {
+                    TextButton(onClick = onDelete) { Text("删除收藏") }
+                }
+                TextButton(onClick = onDismiss) { Text("返回") }
+            }
+        },
+    )
 }
 
 /**
@@ -764,36 +965,43 @@ private fun BookContent(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        // 首行分组栏只有一个分组胶囊时不显示，避免留占位空白
-        if (currentGroupValue != null && groups.size > 1) {
-            ModernTagBar(
-                items = groups,
-                selectedIndex = groups.indexOf(currentGroupValue),
-                onSelect = { index ->
-                    val group = groups.getOrNull(index)
-                    if (group == currentGroupValue) {
-                        groupCollapsed = !groupCollapsed
-                    } else {
-                        groupCollapsed = false
-                        selectGroup(group)
-                    }
-                },
-                onExpand = { showGroupPicker = true },
-                verticalPadding = 6.dp,
-            )
-        }
-        if (!groupCollapsed) {
-            ModernTagBar(
-                items = tagItems.map { it.text },
-                selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
-                onSelect = { index ->
-                    tagItems.getOrNull(index)?.let { item ->
-                        viewModel.selectCategory(item.text to item.url.orEmpty())
-                    }
-                },
-                onExpand = { showTagPicker = true },
-                verticalPadding = 6.dp,
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // 首行分组栏只有一个分组胶囊时不显示，避免留占位空白
+            if (currentGroupValue != null && groups.size > 1) {
+                ModernTagBar(
+                    items = groups,
+                    selectedIndex = groups.indexOf(currentGroupValue),
+                    onSelect = { index ->
+                        val group = groups.getOrNull(index)
+                        if (group == currentGroupValue) {
+                            groupCollapsed = !groupCollapsed
+                        } else {
+                            groupCollapsed = false
+                            selectGroup(group)
+                        }
+                    },
+                    onExpand = { showGroupPicker = true },
+                    verticalPadding = 0.dp,
+                )
+            }
+            if (!groupCollapsed) {
+                ModernTagBar(
+                    items = tagItems.map { it.text },
+                    selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
+                    onSelect = { index ->
+                        tagItems.getOrNull(index)?.let { item ->
+                            viewModel.selectCategory(item.text to item.url.orEmpty())
+                        }
+                    },
+                    onExpand = { showTagPicker = true },
+                    verticalPadding = 0.dp,
+                )
+            }
         }
         PullToRefreshBox(
             isRefreshing = viewModel.isLoading,
@@ -1069,6 +1277,7 @@ private fun RssContent(
                 onSelect = { index ->
                     viewModel.categories.getOrNull(index)?.let { viewModel.selectCategory(it) }
                 },
+                verticalPadding = 4.dp,
             )
         }
         PullToRefreshBox(
@@ -1281,38 +1490,47 @@ private fun HomeContent(
         else viewModel.loadCategory(viewModel.selectedSourceId, viewModel.selectedCategoryId, viewModel.currentPage)
     }
     Column(Modifier.fillMaxSize()) {
-        if (categories.isNotEmpty()) {
-            ModernTagBar(
-                items = categories.map { it.first },
-                selectedIndex = categories.indexOfFirst { it == selected },
-                onSelect = { index ->
-                    val category = categories.getOrNull(index)
-                    if (category != null && category.second == viewModel.selectedCategoryId) {
-                        categoriesCollapsed = !categoriesCollapsed
-                    } else {
-                        categoriesCollapsed = false
-                        category?.let { viewModel.selectCategory(it.second) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (categories.isNotEmpty()) {
+                ModernTagBar(
+                    items = categories.map { it.first },
+                    selectedIndex = categories.indexOfFirst { it == selected },
+                    onSelect = { index ->
+                        val category = categories.getOrNull(index)
+                        if (category != null && category.second == viewModel.selectedCategoryId) {
+                            categoriesCollapsed = !categoriesCollapsed
+                        } else {
+                            categoriesCollapsed = false
+                            category?.let { viewModel.selectCategory(it.second) }
+                        }
+                    },
+                    verticalPadding = 0.dp,
+                )
+            }
+            // 分类下辖细分类（py 插件 homeContent 返回的 filters），与首页 PyHomepageScreen 一致。
+            // 选中「推荐」时不显示；切换到具体一级分类后，在下一栏展示对应筛选项。
+            if (!categoriesCollapsed) {
+                homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
+                    if (filter.values.isNotEmpty()) {
+                        val selectedValue = viewModel.selectedFilters[filter.key]
+                        ModernTagBar(
+                            items = filter.values.map { it.name },
+                            selectedIndex = if (selectedValue == null) -1
+                            else filter.values.indexOfFirst { it.value == selectedValue },
+                            onSelect = { index ->
+                                filter.values.getOrNull(index)?.let {
+                                    viewModel.selectFilter(filter.key, it.value)
+                                }
+                            },
+                            pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
+                            verticalPadding = 0.dp,
+                        )
                     }
-                },
-            )
-        }
-        // 分类下辖细分类（py 插件 homeContent 返回的 filters），与首页 PyHomepageScreen 一致。
-        // 选中「推荐」时不显示；切换到具体一级分类后，在下一栏展示对应筛选项。
-        if (!categoriesCollapsed) {
-            homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
-                if (filter.values.isNotEmpty()) {
-                    val selectedValue = viewModel.selectedFilters[filter.key]
-                    ModernTagBar(
-                        items = filter.values.map { it.name },
-                        selectedIndex = if (selectedValue == null) -1
-                        else filter.values.indexOfFirst { it.value == selectedValue },
-                        onSelect = { index ->
-                            filter.values.getOrNull(index)?.let {
-                                viewModel.selectFilter(filter.key, it.value)
-                            }
-                        },
-                        pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
-                    )
                 }
             }
         }
@@ -1437,6 +1655,7 @@ private fun RssStartHtmlContent(
     onClose: () -> Unit,
     pageUrl: String? = null,
     headers: Map<String, String> = emptyMap(),
+    onPageStateChanged: (isHome: Boolean, pageUrl: String?, pageTitle: String?) -> Unit = { _, _, _ -> },
 ) {
     key(source.sourceUrl, html, userAgent, cookie, pageUrl, headers) {
         var webView by remember { mutableStateOf<WebView?>(null) }
@@ -1476,6 +1695,16 @@ private fun RssStartHtmlContent(
                         // 这类主框架已经由 processStartHtml() 处理（含 startJs/style/弹窗兼容 CSS），
                         // 不能再走 shouldInterceptRequest 的 OkHttp 重取，否则会被源站原始页覆盖成空白页。
                         var isStartHtmlDataPage = pageUrl == null
+                        fun reportPageState(view: WebView?, url: String?) {
+                            val historyIndex = view?.copyBackForwardList()?.currentIndex ?: 0
+                            val isHome = isStartHtmlDataPage || (
+                                historyIndex == 0 && (
+                                    url == null || url == source.sourceUrl ||
+                                        url.startsWith("data:") || url.startsWith("about:")
+                                )
+                            )
+                            onPageStateChanged(isHome, if (isHome) null else url, view?.title)
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                 handleUrlLoading(request.url)
@@ -1530,6 +1759,7 @@ private fun RssStartHtmlContent(
                                 // 与经典订阅 ReadRssActivity 一致：每个页面都全局注入 basicJs，
                                 // 否则 window.close() / screen.orientation.lock 在页面内跳转后失效。
                                 view?.evaluateJavascript(basicJs, null)
+                                reportPageState(view, url)
                             }
 
                             /**
@@ -1653,6 +1883,7 @@ private fun RssStartHtmlContent(
 
                             override fun onPageFinished(view: WebView, url: String?) {
                                 source.injectJs?.takeIf { it.isNotBlank() }?.let { view.evaluateJavascript(it, null) }
+                                reportPageState(view, url)
                             }
                         }
                         webChromeClient = object : WebChromeClient() {

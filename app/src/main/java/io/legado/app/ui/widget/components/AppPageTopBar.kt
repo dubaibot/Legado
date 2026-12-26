@@ -41,6 +41,7 @@ import io.legado.app.ui.theme.pageTopBarColors
  * @param backContentDescription 返回键无障碍描述（默认"返回"）
  * @param containerColor 容器色（默认透明；背景统一由 [pageTopBarBackground] 承载，仅连体场景可覆写）
  * @param showBackground true（默认）时由组件自身承载完整背景（阴影/圆角/壁纸）；false 时交由外层容器承载（连体场景）
+ * @param contentColor 顶栏内容色（默认沿用 pageTopBarColors().contentColor）
  * @param scrollBehavior 滚动收起行为（默认 null；需要上滑收起/隐藏顶栏时传入 enterAlwaysScrollBehavior() 等）
  * @param actions 右侧操作区
  */
@@ -55,10 +56,12 @@ fun AppPageTopBar(
     backContentDescription: String? = null,
     containerColor: Color = Color.Transparent,
     showBackground: Boolean = true,
+    contentColor: Color? = null,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = pageTopBarColors()
+    val barContentColor = contentColor ?: colors.contentColor
     val barModifier = if (showBackground) {
         modifier.pageTopBarBackground(colors)
     } else {
@@ -69,9 +72,9 @@ fun AppPageTopBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = containerColor,
             scrolledContainerColor = containerColor,
-            navigationIconContentColor = colors.contentColor,
-            titleContentColor = colors.contentColor,
-            actionIconContentColor = colors.contentColor
+            navigationIconContentColor = barContentColor,
+            titleContentColor = barContentColor,
+            actionIconContentColor = barContentColor
         ),
         scrollBehavior = scrollBehavior,
         title = {

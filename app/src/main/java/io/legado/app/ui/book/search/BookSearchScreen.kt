@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
@@ -546,54 +547,70 @@ internal fun HotBookCard(
     card: HotCard,
     onClick: () -> Unit,
     onCoverLongClick: (() -> Unit)? = null,
+    compactTitle: Boolean = false,
+    authorColor: Color = Color.Unspecified,
 ) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val coverModifier = if (onCoverLongClick != null) {
-                Modifier.fillMaxWidth().aspectRatio(.72f).combinedClickable(
-                    onClick = onClick,
-                    onLongClickLabel = "搜索该书",
-                    onLongClick = onCoverLongClick,
-                )
-            } else {
-                Modifier.fillMaxWidth().aspectRatio(.72f)
-            }
-            BookCover(card.book, coverModifier)
-            Text(card.book.name, style = MaterialTheme.typography.labelLarge,
-                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(card.book.author.ifBlank { "佚名" }, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    // 与书架 BookPreview 一致：整块可点击，无外层卡片底色；长按仍可搜索该书
+    val clickableModifier = if (onCoverLongClick != null) {
+        Modifier.combinedClickable(
+            onClick = onClick,
+            onLongClickLabel = "搜索该书",
+            onLongClick = onCoverLongClick,
+        )
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+    Column(modifier = Modifier.fillMaxWidth().then(clickableModifier)) {
+        BookCover(
+            book = card.book,
+            modifier = Modifier.fillMaxWidth().aspectRatio(.75f),
+            cornerRadius = 10.dp,
+        )
+        Text(
+            card.book.name,
+            modifier = Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.labelLarge,
+            minLines = 1,
+            maxLines = if (compactTitle) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            card.book.author.ifBlank { "佚名" },
+            modifier = Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (authorColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else authorColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 internal fun HotExtraCardView(card: HotExtraCard, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(.72f)
-                .clip(RoundedCornerShape(AppDimens.bookCoverCornerRadius))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                if (card.coverUrl.isNotBlank()) {
-                    GlideImage(
-                        model = card.coverUrl,
-                        contentDescription = card.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(Icons.Default.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(.75f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            if (card.coverUrl.isNotBlank()) {
+                GlideImage(
+                    model = card.coverUrl,
+                    contentDescription = card.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(Icons.Default.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(card.title, style = MaterialTheme.typography.labelLarge,
-                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(card.subtitle.ifBlank { "佚名" }, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Text(card.title, modifier = Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.labelLarge,
+            minLines = 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(card.subtitle.ifBlank { "佚名" }, modifier = Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -628,10 +645,15 @@ private fun SearchBookCard(book: SearchBook, compact: Boolean, badge: String, in
 }
 
 @Composable
-private fun BookCover(book: SearchBook, modifier: Modifier) {
+private fun BookCover(
+    book: SearchBook,
+    modifier: Modifier,
+    cornerRadius: Dp = AppDimens.bookCoverCornerRadius,
+) {
     AppBookCover(modifier = modifier, name = book.name, author = book.author,
         coverPath = book.coverUrl, galleryIdentity = book.bookUrl, contentDescription = book.name,
-        sourceOrigin = book.origin, loadOnlyWifi = AppConfig.loadCoverOnlyWifi)
+        sourceOrigin = book.origin, loadOnlyWifi = AppConfig.loadCoverOnlyWifi,
+        cornerRadius = cornerRadius)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

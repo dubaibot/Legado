@@ -280,6 +280,9 @@ fun HotSourcesSettingsScreen(
         AppPageTopBar(
             title = "选择推荐分类",
             onBackClick = onBack,
+            showBackground = false,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             actions = {
                 if (settingKinds.isNotEmpty()) {
                     IconButton(onClick = { showExploreSettings = true }) {

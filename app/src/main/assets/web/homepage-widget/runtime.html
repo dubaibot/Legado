@@ -17,6 +17,9 @@
   var backHandler = null;
   var lastHeight = 0;
   var heightTimer = 0;
+  var measureRounds = 0;
+  var measureLastHeight = -1;
+  var measureStableRounds = 0;
   var resizeObserver = null;
 
   function clone(value) {
@@ -44,29 +47,43 @@
 
   function updateHeight(value) {
     var height = Number(value);
-    if (!isFinite(height)) return false;
-    height = Math.max(0, Math.min(20000, Math.round(height)));
-    if (Math.abs(height - lastHeight) <= 1 && height !== 0) return true;
+    if (!isFinite(height) || height <= 0) return false;
+    height = Math.max(1, Math.min(20000, Math.round(height)));
+    if (Math.abs(height - lastHeight) <= 1) return true;
     lastHeight = height;
     try { if (bridge && bridge.updateHeight) bridge.updateHeight(String(height)); } catch (e) {}
     return true;
   }
 
   function measure() {
+    measureRounds++;
     var root = document.getElementById("hp-root");
     if (!root) return;
-    var height = Math.max(
+    var height = Math.ceil(Math.max(
       root.getBoundingClientRect().height,
       root.scrollHeight,
       root.offsetHeight
-    );
-    updateHeight(Math.ceil(height));
+    ));
+    if (!isFinite(height) || height <= 0) return;
+    if (Math.abs(height - measureLastHeight) <= 1) {
+      measureStableRounds++;
+    } else {
+      measureLastHeight = height;
+      measureStableRounds = 0;
+    }
+    updateHeight(height);
+    if (measureStableRounds >= 3 || measureRounds >= 10) return;
+    heightTimer = setTimeout(measure, 150);
   }
 
   function scheduleMeasure() {
     clearTimeout(heightTimer);
-    heightTimer = setTimeout(measure, 100);
+    measureRounds = 0;
+    measureLastHeight = -1;
+    measureStableRounds = 0;
+    heightTimer = setTimeout(measure, 80);
   }
+  window.__HP_scheduleMeasure = scheduleMeasure;
 
   function callBridge(name, args) {
     try {

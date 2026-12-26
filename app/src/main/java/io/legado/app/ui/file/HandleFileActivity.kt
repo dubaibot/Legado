@@ -8,6 +8,7 @@ import android.os.Environment
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.MimeTypeMap
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +46,8 @@ class HandleFileActivity :
     override val viewModel by viewModels<HandleFileViewModel>()
     private var mode = 0
     private var multiple = false
-    private var inlinePathInput = false
+    private var inlineInputMode = HandleFileContract.INLINE_NONE
+    private var currentSavePath: String? = null
     private var allowExtensions: Array<String>? = null
 
     private val selectDocTree =
@@ -121,7 +123,8 @@ class HandleFileActivity :
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         mode = intent.getIntExtra("mode", 0)
         multiple = intent.getBooleanExtra("multiple", false)
-        inlinePathInput = intent.getBooleanExtra("inlinePathInput", false)
+        inlineInputMode = intent.getIntExtra("inlineInputMode", HandleFileContract.INLINE_NONE)
+        currentSavePath = intent.getStringExtra("currentSavePath")
         viewModel.errorLiveData.observe(this) {
             toastOnUi(it)
             finish()
@@ -151,15 +154,15 @@ class HandleFileActivity :
                 else -> return@let getString(R.string.select_file)
             }
         }
-        if (mode == HandleFileContract.DIR && inlinePathInput) {
-            showDirPickerWithInlineInput(title, selectList)
-        } else {
+        if (inlineInputMode == HandleFileContract.INLINE_NONE) {
             alert(title) {
                 items(selectList) { _, item, _ -> onSelectItem(item) }
                 onCancelled {
                     finish()
                 }
             }
+        } else {
+            showCustomFolderPicker(title, selectList)
         }
     }
 
@@ -243,11 +246,12 @@ class HandleFileActivity :
         }
     }
 
-    /** DIR 模式内嵌路径输入：列表项下方放「手动输入」与常驻输入框，无二级弹窗 */
-    private fun showDirPickerWithInlineInput(
+    /** 订阅源图片保存专用弹窗：INLINE_SET_FOLDER 设默认路径；INLINE_BATCH_SAVE 批量保存 */
+    private fun showCustomFolderPicker(
         title: String,
         selectList: ArrayList<SelectItem<Int>>
     ) {
+        val isBatch = inlineInputMode == HandleFileContract.INLINE_BATCH_SAVE
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -255,47 +259,92 @@ class HandleFileActivity :
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        selectList.filter { it.value != 112 }.forEach { item ->
-            val row = layoutInflater.inflate(android.R.layout.simple_list_item_1, container, false)
-            row.findViewById<TextView>(android.R.id.text1).text = item.title
-            row.setOnClickListener { onSelectItem(item) }
-            container.addView(row, rowParams())
+        // 只保留「系统文件夹选择器」「自带文件夹选择器」两项
+        selectList.filter { it.value == HandleFileContract.DIR || it.value == 10 }
+            .forEach { item ->
+                val row = layoutInflater.inflate(
+                    android.R.layout.simple_list_item_1, container, false
+                )
+                row.findViewById<TextView>(android.R.id.text1).text = item.title
+                row.setOnClickListener { onSelectItem(item) }
+                container.addView(row, rowParams())
+            }
+        if (isBatch) {
+            val currentRow = layoutInflater.inflate(
+                android.R.layout.simple_list_item_1, container, false
+            )
+            currentRow.findViewById<TextView>(android.R.id.text1).text = "当前保存路径"
+            currentRow.setOnClickListener {
+                val path = currentSavePath
+                if (path.isNullOrEmpty()) {
+                    toastOnUi("尚未设置保存路径")
+                } else {
+                    onResult(Intent().setData(path.toUri()))
+                }
+            }
+            container.addView(currentRow, rowParams())
         }
-        val manualRow = layoutInflater.inflate(android.R.layout.simple_list_item_1, container, false)
         val inputBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-            editView.hint = getString(R.string.enter_directory_path)
-            val lastInput = ACache.get().getAsString(MANUAL_DIR_INPUT_KEY)
-            if (!lastInput.isNullOrEmpty()) {
-                editView.setText(lastInput)
-                editView.setSelection(lastInput.length)
+            editView.hint = if (isBatch) "请输入目录路径" else "点击输入本地目录路径"
+            if (isBatch) {
+                val last = ACache.get().getAsString(MANUAL_DIR_INPUT_KEY) ?: currentSavePath
+                if (!last.isNullOrEmpty()) {
+                    editView.setText(last)
+                    editView.setSelection(last.length)
+                }
             }
         }
-        manualRow.findViewById<TextView>(android.R.id.text1).text = getString(R.string.manual_input)
-        manualRow.setOnClickListener { inputBinding.editView.requestFocus() }
-        container.addView(manualRow, rowParams())
         container.addView(inputBinding.root, rowParams())
-        val okView = AccentBgTextView(this).apply {
-            text = getString(R.string.ok)
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 24)
+        val bottomBar = FrameLayout(this).apply {
+            setPadding(0, 0, 16, 12)
         }
-        okView.setOnClickListener {
-            applyManualDirectory(inputBinding.editView.text.toString().trim())
+        if (isBatch) {
+            val saveView = AccentBgTextView(this).apply {
+                text = "保存"
+                gravity = Gravity.CENTER
+                setPadding(32, 20, 32, 20)
+            }
+            saveView.setOnClickListener {
+                val input = inputBinding.editView.text.toString().trim()
+                val path = input.ifEmpty { currentSavePath }
+                if (path.isNullOrEmpty()) {
+                    toastOnUi("请输入目录路径")
+                } else {
+                    applyManualDirectory(path)
+                }
+            }
+            bottomBar.addView(
+                saveView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.END
+                )
+            )
         }
-        container.addView(okView, rowParams())
+        container.addView(bottomBar, rowParams())
         alert(title) {
             customView { container }
             onCancelled {
+                // 设默认文件夹模式：无确认按钮，关闭弹窗即把输入路径作为默认保存文件夹
+                if (!isBatch) {
+                    val input = inputBinding.editView.text.toString().trim()
+                    if (input.isNotEmpty()) {
+                        applyManualDirectory(input)
+                        finish()
+                        return@onCancelled
+                    }
+                }
                 finish()
             }
         }
     }
 
     /** 校验并创建手动输入目录，成功时缓存输入路径并返回 Uri */
-    private fun applyManualDirectory(inputPath: String) {
+    private fun applyManualDirectory(inputPath: String): Boolean {
         if (inputPath.isBlank()) {
             toastOnUi(getString(R.string.empty_directory_input))
-            return
+            return false
         }
         val file = File(inputPath)
         var ancestor = file.parentFile
@@ -304,17 +353,18 @@ class HandleFileActivity :
         }
         if (ancestor == null || !isExternalStorage(ancestor)) {
             toastOnUi(getString(R.string.invalid_directory))
-            return
+            return false
         }
         if ((!file.exists() && !file.mkdirs()) ||
             !file.isDirectory ||
             !file.checkWrite()
         ) {
             toastOnUi(getString(R.string.invalid_directory))
-            return
+            return false
         }
         ACache.get().put(MANUAL_DIR_INPUT_KEY, file.absolutePath)
         onResult(Intent().setData(Uri.fromFile(file)))
+        return true
     }
 
     companion object {

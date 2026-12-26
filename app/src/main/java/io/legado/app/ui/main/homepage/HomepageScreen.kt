@@ -105,6 +105,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.layout.FlowRow
@@ -409,7 +411,7 @@ fun HomepageScreen(
  * 首页组件化主内容
  *
  * 顶栏：源管理 + 搜索框（点击进入独立搜索页）+ 导入 + 三点菜单（添加本地/阅读记录/添加快捷入口/添加推荐分类/编辑首页组件/日志）。
- * 组件区按 HomepageWidgetStore 配置的顺序渲染：书架、快捷入口（选中的源卡片）、推荐（热门榜单）。
+ * 组件区按 HomepageWidgetStore 配置的顺序渲染：我的书架、快捷入口（选中的源卡片）、推荐榜单（热门榜单）。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -438,6 +440,9 @@ private fun HomepageHomeContent(
     var isNight by remember { mutableStateOf(AppConfig.isNightTheme) }
     var widgetConfigs by remember {
         mutableStateOf(HomepageWidgetStore.load(context))
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        widgetConfigs = HomepageWidgetStore.load(context)
     }
     var showImportDialog by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
@@ -689,10 +694,11 @@ private fun HomepageHomeContent(
                     when (widget.id) {
                         "shelf" -> HistoryAndShelfCard(
                             recentBooks = uiState.shelfBooks,
-                            title = style.title?.takeUnless { it == "我的书架" } ?: "阅读记录",
+                            title = style.title ?: "我的书架",
                             onBookClick = onShelfBookClick,
                             onBookLongClick = onShelfBookLongClick,
                             onShelfClick = onEnterShelf,
+                            onTitleLongClick = { HomepageWidgetEditorActivity.start(context, "shelf") },
                             onHistoryClick = onOpenReadRecord,
                             recommendColumns = recommendColumns,
                             modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
@@ -712,8 +718,8 @@ private fun HomepageHomeContent(
                             onBookClick = onBookClick,
                             onBookLongClick = { book -> SearchActivity.start(context, book.name) },
                             onSettings = { context.startActivity<HotSourcesSettingsActivity>() },
-                            onWidgetsEdit = { HomepageWidgetEditorActivity.start(context) },
-                            title = style.title ?: "推荐",
+                            onWidgetsEdit = { HomepageWidgetEditorActivity.start(context, "recommend") },
+                            title = style.title ?: "推荐榜单",
                             columns = 3,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -822,7 +828,7 @@ private fun HomepageHotRecommendSection(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { onSettings() },
             )
-            HomepageLinkAction(text = "组件", onClick = onWidgetsEdit)
+            HomepageLinkAction(text = "编辑", onClick = onWidgetsEdit)
         }
         val tabListState = rememberLazyListState()
         val activeIndex = hotViewModel.selections.indexOf(hotViewModel.activeSelection)
@@ -927,6 +933,8 @@ private fun HomepageHotRecommendSection(
                                         card,
                                         onClick = { onBookClick(card.book) },
                                         onCoverLongClick = { onBookLongClick(card.book) },
+                                        compactTitle = true,
+                                        authorColor = pageSecondaryTextColor(),
                                     )
                                 }
                             }
@@ -999,8 +1007,9 @@ private fun HomepageQuickEntries(
         }
     }
     val perRow = columns.coerceIn(1, 5)
-    val hasOverflow = quickSources.size > perRow * 2
-    val totalCells = if (hasOverflow) perRow * 2 else quickSources.size
+    val hasOverflow = quickSources.size > 6
+    val showAddCell = quickSources.size in 1..6
+    val totalCells = if (hasOverflow) perRow * 2 else quickSources.size + if (showAddCell) 1 else 0
     val rowCount = (totalCells + perRow - 1) / perRow
 
     Column(modifier.fillMaxWidth()) {
@@ -1025,6 +1034,11 @@ private fun HomepageQuickEntries(
                                     icon = Icons.Default.MoreHoriz,
                                     label = "更多",
                                     modifier = Modifier.weight(1f).clickable { showAllDialog = true },
+                                )
+                                showAddCell && index == quickSources.size -> QuickEntryCell(
+                                    icon = Icons.Default.Add,
+                                    label = "添加",
+                                    modifier = Modifier.weight(1f).clickable { showSelectDialog = true },
                                 )
                                 else -> {
                                     val source = quickSources[index]
@@ -1061,7 +1075,6 @@ private fun HomepageQuickEntries(
 
     if (showSelectDialog) {
         HomepageQuickSourceSelectDialog(
-            onDismiss = { showSelectDialog = false },
             onConfirm = { selected ->
                 quickSources = selected
                 HomepageQuickSourceStore.save(context, selected)

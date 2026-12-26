@@ -11,13 +11,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.base.BaseComposeActivity
+import io.legado.app.lib.theme.backgroundColor
+import io.legado.app.utils.ColorUtils
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.search.SearchHotViewModel
 
 /**
- * 首页组件编辑独立页：承载代码编辑与预览，通过 [EXTRA_WIDGET_ID] 指定初始组件。
+ * 首页组件编辑独立页：承载「我的书架 / 快捷入口 / 推荐榜单」组件编辑与预览，通过 [EXTRA_WIDGET_ID] 指定初始组件。
  */
 class HomepageWidgetEditorActivity : BaseComposeActivity() {
     private val homepageViewModel: HomepageViewModel by viewModels()
@@ -30,6 +33,14 @@ class HomepageWidgetEditorActivity : BaseComposeActivity() {
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) = Unit
+
+    override fun onResume() {
+        super.onResume()
+        val contentBg = backgroundColor
+        window.statusBarColor = contentBg
+        WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightStatusBars = ColorUtils.isColorLight(contentBg)
+    }
 
     @Composable
     override fun ComposeContent() {

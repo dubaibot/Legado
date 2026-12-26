@@ -86,9 +86,10 @@ class HomepageWidgetBridge(
     fun updateHeight(value: String?) {
         if (destroyed) return
         val height = value?.toFloatOrNull() ?: return
+        if (height <= 0f) return
         val dp = height.toInt().coerceIn(0, 20000)
         handler.post {
-            if (!destroyed) onHeight(dp.coerceIn(80, 4000))
+            if (!destroyed && dp > 0) onHeight(dp.coerceIn(80, 4000))
         }
     }
 
@@ -296,6 +297,10 @@ fun CustomWidgetView(
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageReady = true
+                    view?.evaluateJavascript(
+                        "window.__HP_scheduleMeasure && window.__HP_scheduleMeasure();",
+                        null,
+                    )
                 }
 
                 override fun onRenderProcessGone(

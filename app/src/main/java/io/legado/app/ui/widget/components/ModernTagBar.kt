@@ -49,7 +49,7 @@ fun ModernTagBar(
     modifier: Modifier = Modifier,
     onExpand: (() -> Unit)? = null,
     pickerTitle: String = "选择分类",
-    verticalPadding: Dp = 6.dp,
+    verticalPadding: Dp = 3.dp,
 ) {
     if (items.isEmpty()) return
     var showPicker by remember { mutableStateOf(false) }
