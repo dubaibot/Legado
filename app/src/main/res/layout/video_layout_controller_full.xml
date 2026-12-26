@@ -82,7 +82,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_above="@+id/bottom_progressbar"
-        android:background="@drawable/bg_video_controls_bottom"
+        android:background="@null"
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingTop="8dp"
@@ -188,7 +188,7 @@
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_alignParentTop="true"
-        android:background="@drawable/bg_video_controls_top"
+        android:background="@null"
         android:gravity="center_vertical">
 
         <ImageView
@@ -234,7 +234,7 @@
                 android:id="@+id/toggle_danmaku"
                 style="@style/VideoControlTextAction"
                 android:padding="12dp"
-                android:drawableTop="@drawable/ic_player_danmaku"
+                android:drawableTop="@drawable/ic_player_danmaku_selector"
                 android:contentDescription="@string/video_danmaku_on"
                 android:text="" />
             <ImageView

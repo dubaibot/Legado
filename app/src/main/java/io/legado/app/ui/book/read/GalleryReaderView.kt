@@ -256,7 +256,7 @@ class GalleryReaderView @JvmOverloads constructor(
                             ImageProvider.getImageSize(book, src, null)
                         }.getOrNull()
                         ResolvedImage(
-                            src = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/gallery/img/$index",
+                            src = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/gallery/img/$gen/$index",
                             file = file,
                             width = size?.width ?: 0,
                             height = size?.height ?: 0,
@@ -275,6 +275,7 @@ class GalleryReaderView @JvmOverloads constructor(
                 chapterIndex = chapterIndex,
                 chapterTotal = chapterTotal,
                 theme = theme,
+                imageBase = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/gallery/img/$gen/",
             )
         }
     }
@@ -301,6 +302,7 @@ class GalleryReaderView @JvmOverloads constructor(
             chapterIndex = 1,
             chapterTotal = 3,
             theme = theme,
+            imageBase = "",
         )
     }
 
@@ -312,6 +314,7 @@ class GalleryReaderView @JvmOverloads constructor(
         chapterIndex: Int,
         chapterTotal: Int,
         theme: GalleryTheme,
+        imageBase: String,
     ) {
         val json = JsonObject().apply {
             addProperty("book", book)
@@ -321,6 +324,7 @@ class GalleryReaderView @JvmOverloads constructor(
             addProperty("index", chapterIndex + 1)
             addProperty("total", chapterTotal)
             addProperty("imageBook", true)
+            addProperty("imageBase", imageBase)
             add("images", JsonArray().apply {
                 images.forEachIndexed { index, im ->
                     add(JsonObject().apply {
@@ -414,7 +418,8 @@ class GalleryReaderView @JvmOverloads constructor(
         if (uri == null || uri.host != WebViewAssetLoader.DEFAULT_DOMAIN) return null
         val segments = uri.pathSegments ?: return null
         if (segments.size < 3 || segments[0] != "gallery" || segments[1] != "img") return null
-        val index = segments[2].toIntOrNull() ?: return notFound()
+        val index = segments.last().toIntOrNull() ?: return notFound()
+        if (segments.size == 4 && segments[2].toIntOrNull() == null) return notFound()
         val file = images.getOrNull(index)?.file ?: return notFound()
         val ext = file.extension.lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "image/jpeg"

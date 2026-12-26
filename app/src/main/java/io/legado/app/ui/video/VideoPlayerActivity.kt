@@ -1461,7 +1461,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     private fun updateTabDanmakuState() {
         val showing = VideoPlay.danmakuShow
         binding.btnTabDanmaku.isSelected = showing
-        binding.btnTabDanmaku.setImageResource(R.drawable.ic_player_danmaku)
+        binding.btnTabDanmaku.setImageResource(
+            if (showing) R.drawable.ic_player_danmaku else R.drawable.ic_player_danmaku_off
+        )
         binding.btnTabDanmaku.imageTintList = android.content.res.ColorStateList.valueOf(
             if (showing) ContextCompat.getColor(this, R.color.primary)
             else android.graphics.Color.parseColor("#22262e")

@@ -1376,7 +1376,6 @@ class VideoPlayer: StandardGSYVideoPlayer {
         mToggleDanmaku?.apply {
             text = ""
             isSelected = VideoPlay.danmakuShow
-            alpha = if (isSelected) 1f else 0.55f
             contentDescription = context.getString(
                 if (isSelected) R.string.video_danmaku_off else R.string.video_danmaku_on
             )

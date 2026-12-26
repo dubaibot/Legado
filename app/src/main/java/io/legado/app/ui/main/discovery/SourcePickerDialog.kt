@@ -1,8 +1,6 @@
 package io.legado.app.ui.main.discovery
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,15 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.legado.app.constant.AppPattern
 import io.legado.app.lib.theme.eInkGrayscale
+import io.legado.app.ui.book.search.SearchPill
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.utils.splitNotBlank
 
@@ -105,7 +102,7 @@ fun SourcePickerDialog(
                 }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     groups.forEach { group ->
                         PickerChip(group, visibleGroup == group) { selectedGroups[selectedKind] = group }
@@ -155,25 +152,5 @@ fun SourcePickerDialog(
 
 @Composable
 private fun PickerChip(name: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        Modifier
-            .clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-            .border(
-                1.dp,
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.outlineVariant,
-                shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.4.dp, vertical = 6.dp),
-    ) {
-        Text(
-            name.ifBlank { "全部" },
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.4.sp),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) Color.White else pageSecondaryTextColor(),
-        )
-    }
+    SearchPill(selected = selected, title = name.ifBlank { "全部" }, onClick = onClick)
 }

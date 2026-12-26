@@ -158,6 +158,26 @@ private fun parseExploreKindsRule(rule: String): List<ExploreKind> {
                 fun bool(json: JsonObject, name: String): Boolean? = json.get(name)
                     ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }
                     ?.let { runCatching { it.asBoolean }.getOrNull() }
+                fun strArray(json: JsonObject, name: String): Array<String?>? {
+                    val el = json.get(name) ?: return null
+                    if (el.isJsonArray) {
+                        return el.asJsonArray.map { item ->
+                            when {
+                                item.isJsonNull -> null
+                                item.isJsonPrimitive -> item.asString
+                                else -> item.toString()
+                            }
+                        }.toTypedArray()
+                    }
+                    if (el.isJsonPrimitive && el.asJsonPrimitive.isString) {
+                        val parts: List<String?> = el.asString
+                            .split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                        return parts.takeIf { it.isNotEmpty() }?.toTypedArray()
+                    }
+                    return null
+                }
                 ExploreKind(
                     title = str("title").orEmpty(),
                     url = str("url"),
@@ -166,6 +186,7 @@ private fun parseExploreKindsRule(rule: String): List<ExploreKind> {
                     default = str("default"),
                     viewName = str("viewName"),
                     group = str("group"),
+                    chars = strArray(obj, "chars"),
                     style = obj.get("style")?.takeIf { it.isJsonObject }?.asJsonObject?.let { st ->
                         FlexChildStyle(
                             layout_flexGrow = num(st, "layout_flexGrow") ?: 0F,

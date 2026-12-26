@@ -352,6 +352,17 @@ fun DiscoverScreen(
                             tint = topBarColors.contentColor,
                         )
                 }
+                IconButton(
+                    onClick = onSearchRequested,
+                    modifier = Modifier.size(actionContainerSize),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_topbar_search),
+                        contentDescription = "搜索",
+                        modifier = Modifier.size(actionIconSize),
+                        tint = topBarColors.contentColor,
+                    )
+                }
                 if (loginVisible) {
                     IconButton(
                         onClick = { selected?.let(onLoginRequested) },
@@ -364,17 +375,6 @@ fun DiscoverScreen(
                             tint = topBarColors.contentColor,
                         )
                     }
-                }
-                IconButton(
-                    onClick = onSearchRequested,
-                    modifier = Modifier.size(actionContainerSize),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_search),
-                        contentDescription = "搜索",
-                        modifier = Modifier.size(actionIconSize),
-                        tint = topBarColors.contentColor,
-                    )
                 }
                 if (selected?.type == DiscoverSourceType.RSS) {
                     IconButton(

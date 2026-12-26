@@ -529,13 +529,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             return
         }
         pendingSaveImages = selectedImages.toList()
-        val default = arrayListOf<SelectItem<Int>>()
-        val path = ACache.get().getAsString(imagePathKey)
-        if (!path.isNullOrEmpty()) {
-            default.add(SelectItem(path, -1))
-        }
         selectImageDir.launch {
-            otherActions = default
+            title = "选择文件夹"
+            mode = HandleFileContract.DIR
+            inlinePathInput = true
+            otherActions = null
         }
     }
 

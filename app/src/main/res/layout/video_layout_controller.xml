@@ -37,7 +37,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@drawable/bg_video_controls_bottom"
+        android:background="@null"
         android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingTop="4dp"
@@ -133,7 +133,7 @@
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_alignParentTop="true"
-        android:background="@drawable/bg_video_controls_top">
+        android:background="@null">
         <ImageView
             android:id="@+id/back"
             style="@style/VideoControlNormalIcon"

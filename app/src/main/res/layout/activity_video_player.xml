@@ -126,7 +126,7 @@
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/video_danmaku_off"
                     android:src="@drawable/ic_player_danmaku"
-                    app:tint="#22262e" />
+                    app:tint="@color/primaryText" />
 
                 <ImageButton
                     android:id="@+id/btn_tab_download"

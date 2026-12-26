@@ -115,7 +115,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
@@ -963,7 +962,6 @@ private fun HomepageQuickEntries(
     var showSelectDialog by remember { mutableStateOf(false) }
     var showAllDialog by remember { mutableStateOf(false) }
     var imageTarget by remember { mutableStateOf<HomepageQuickSourceStore.QuickSource?>(null) }
-    var linkTarget by remember { mutableStateOf<HomepageQuickSourceStore.QuickSource?>(null) }
     var linkInput by remember { mutableStateOf("") }
     var linkError by remember { mutableStateOf<String?>(null) }
     val iconScope = rememberCoroutineScope()
@@ -979,14 +977,15 @@ private fun HomepageQuickEntries(
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        val target = imageTarget ?: return@rememberLauncherForActivityResult
+        val target = imageTarget
         imageTarget = null
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
         iconScope.launch(Dispatchers.IO) {
             val imported = HomepageQuickSourceStore.importIcon(context, uri, target.iconUri)
             withContext(Dispatchers.Main) {
                 if (imported != null) {
                     applyIcon(target, imported)
+                    Toast.makeText(context, "已设置自定义图标", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "图标导入失败，请换一张图片重试", Toast.LENGTH_SHORT).show()
                 }
@@ -1039,7 +1038,16 @@ private fun HomepageQuickEntries(
                                         imageUri = source.iconUri,
                                         modifier = Modifier.weight(1f).combinedClickable(
                                             onClick = { onOpenQuickSource(source.type, source.key) },
-                                            onLongClick = { imageTarget = source },
+                                            onLongClick = {
+                                                linkInput = source.iconUri
+                                                    ?.takeIf {
+                                                        it.startsWith("http://", ignoreCase = true) ||
+                                                            it.startsWith("https://", ignoreCase = true)
+                                                    }
+                                                    .orEmpty()
+                                                linkError = null
+                                                imageTarget = source
+                                            },
                                         ),
                                     )
                                 }
@@ -1064,7 +1072,21 @@ private fun HomepageQuickEntries(
     if (showAllDialog) {
         AlertDialog(
             onDismissRequest = { showAllDialog = false },
-            title = { Text("全部快捷入口") },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("全部快捷入口")
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            showAllDialog = false
+                            showSelectDialog = true
+                        },
+                    ) { Text("添加") }
+                }
+            },
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth().height(320.dp).verticalScroll(rememberScrollState()),
@@ -1079,16 +1101,28 @@ private fun HomepageQuickEntries(
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.weight(1f).clickable {
-                                        showAllDialog = false
-                                        onOpenQuickSource(source.type, source.key)
-                                    },
+                                    modifier = Modifier.weight(1f).combinedClickable(
+                                        onClick = {
+                                            showAllDialog = false
+                                            onOpenQuickSource(source.type, source.key)
+                                        },
+                                        onLongClick = {
+                                            val updated = HomepageQuickSourceStore.load(context)
+                                                .filterNot {
+                                                    HomepageQuickSourceStore.identity(it) ==
+                                                        HomepageQuickSourceStore.identity(source)
+                                                }
+                                            HomepageQuickSourceStore.save(context, updated)
+                                            quickSources = updated
+                                            Toast.makeText(context, "已清除「${source.name}」", Toast.LENGTH_SHORT).show()
+                                        },
+                                    ),
                                 ) {
                                     Text(
                                         text = source.name,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.Black,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1120,7 +1154,6 @@ private fun HomepageQuickEntries(
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
-                            imageTarget = null
                             imagePicker.launch(arrayOf("image/*"))
                         }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1129,21 +1162,28 @@ private fun HomepageQuickEntries(
                         Text("  从本地选择图片", style = MaterialTheme.typography.bodyMedium)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            imageTarget = null
-                            linkInput = target.iconUri
-                                ?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
-                                .orEmpty()
+                    Text(
+                        text = "输入图片网络链接",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                    )
+                    OutlinedTextField(
+                        value = linkInput,
+                        onValueChange = {
+                            linkInput = it
                             linkError = null
-                            linkTarget = target
-                        }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("  输入图片网络链接", style = MaterialTheme.typography.bodyMedium)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("图片链接") },
+                        placeholder = { Text("https://example.com/icon.png") },
+                    )
+                    linkError?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }
                     if (!target.iconUri.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable {
@@ -1160,50 +1200,19 @@ private fun HomepageQuickEntries(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { imageTarget = null }) { Text("取消") }
-            },
-        )
-    }
-    linkTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { linkTarget = null },
-            title = { Text("图片网络链接") },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "为「${target.name}」设置网络图片地址",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = pageSecondaryTextColor(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = linkInput,
-                        onValueChange = {
-                            linkInput = it
-                            linkError = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("图片链接") },
-                        placeholder = { Text("https://example.com/icon.png") },
-                    )
-                    linkError?.let {
-                        Spacer(Modifier.height(6.dp))
-                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            },
-            confirmButton = {
                 TextButton(
                     onClick = {
                         val url = linkInput.trim()
-                        if (!url.startsWith("http://", ignoreCase = true) &&
+                        if (url.isEmpty()) {
+                            imageTarget = null
+                            linkError = null
+                        } else if (!url.startsWith("http://", ignoreCase = true) &&
                             !url.startsWith("https://", ignoreCase = true)
                         ) {
                             linkError = "请输入以 http:// 或 https:// 开头的图片链接"
                         } else {
                             applyIcon(target, url)
-                            linkTarget = null
+                            imageTarget = null
                             linkError = null
                             Toast.makeText(context, "已设置网络图标", Toast.LENGTH_SHORT).show()
                         }
@@ -1211,7 +1220,7 @@ private fun HomepageQuickEntries(
                 ) { Text("保存") }
             },
             dismissButton = {
-                TextButton(onClick = { linkTarget = null }) { Text("取消") }
+                TextButton(onClick = { imageTarget = null }) { Text("取消") }
             },
         )
     }

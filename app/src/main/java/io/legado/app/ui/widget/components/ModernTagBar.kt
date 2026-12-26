@@ -1,7 +1,6 @@
 package io.legado.app.ui.widget.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,21 +22,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.book.search.SearchPill
+import io.legado.app.ui.theme.pageContentBackgroundColor
 import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 
 /**
  * 发现页书源 / 订阅源 / py 源共用的分类标签栏。
- * 胶囊样式与源管理页分组栏 ChoiceBar 一致：无灰底、1dp 描边胶囊；
+ * 胶囊外观统一复用 SearchPill（与首页「推荐」榜单 / 推荐分类页一致）；
  * 胶囊超过可用宽度时横向滚动，并在右侧固定显示带背景遮罩的「…」胶囊，
  * 点击弹出网格选择弹窗或走 onExpand。
  *
@@ -68,12 +65,12 @@ fun ModernTagBar(
     SubcomposeLayout(
         modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, top = verticalPadding, end = 4.dp, bottom = verticalPadding)
+            .padding(start = 16.dp, top = verticalPadding, end = 4.dp, bottom = verticalPadding)
     ) { constraints ->
         val spacingPx = 8.dp.roundToPx()
         // 第一遍：按无宽度限制测量所有胶囊的固有宽度，判断是否真的溢出可用宽度
         val measuredChips = subcompose("measure_chips") {
-            displayItems.forEach { title -> TagChip(title, false) {} }
+            displayItems.forEach { title -> SearchPill(selected = false, title = title) {} }
         }.map { it.measure(Constraints()) }
         val contentWidth = measuredChips.sumOf { it.width } +
             spacingPx * (displayItems.size - 1).coerceAtLeast(0)
@@ -100,6 +97,7 @@ fun ModernTagBar(
         // 第二遍：按是否溢出组合最终 UI
         val placeables = subcompose("content") {
             val chipHeight = with(LocalDensity.current) { chipHeightPx.toDp() }
+            val pageBackground = pageContentBackgroundColor()
             Box(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier
@@ -109,7 +107,7 @@ fun ModernTagBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     entries.forEachIndexed { visibleIndex, (originalIndex, title) ->
-                        TagChip(title, visibleIndex == selectedVisibleIndex) { onSelect(originalIndex) }
+                        SearchPill(visibleIndex == selectedVisibleIndex, title) { onSelect(originalIndex) }
                     }
                     if (overflow) {
                         Spacer(Modifier.width(expandWidth + expandGap))
@@ -123,8 +121,8 @@ fun ModernTagBar(
                             .background(
                                 Brush.horizontalGradient(
                                     0f to Color.Transparent,
-                                    0.35f to MaterialTheme.colorScheme.background,
-                                    1f to MaterialTheme.colorScheme.background,
+                                    0.35f to pageBackground,
+                                    1f to pageBackground,
                                 )
                             )
                             .padding(start = 12.dp),
@@ -173,41 +171,4 @@ fun ModernTagBar(
 private fun String.isPseudoEllipsis(): Boolean {
     val trimmed = trim()
     return trimmed.isNotEmpty() && trimmed.all { it == '.' || it == '…' || it == '。' || it == '·' || it == '•' }
-}
-
-/** 与源管理页 ChoiceBar 一致的胶囊外观：无灰底、1dp 描边 */
-@Composable
-private fun TagChip(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surface
-            )
-            .border(
-                width = 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.outlineVariant,
-                shape = shape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = title.ifBlank { "全部" },
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
-            else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }

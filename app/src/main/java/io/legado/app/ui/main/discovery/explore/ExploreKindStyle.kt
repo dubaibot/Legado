@@ -94,11 +94,11 @@ internal fun String.isHtmlPayload(): Boolean {
 /**
  * toggle / select 的候选项列表。
  *
- * 书源没配 `chars` 时用原实现的占位文案提示规则写错了；配了空数组时也走占位，
+ * 书源没配 `chars` 时用中文占位提示规则漏配选项；配了空数组时也走占位，
  * 避免后面按下标取值时崩在书源作者写错的规则上。
  */
 internal fun ExploreKind.charsOrDefault(): List<String> {
-    return chars?.filterNotNull()?.takeIf { it.isNotEmpty() } ?: listOf("chars", "is null")
+    return chars?.filterNotNull()?.takeIf { it.isNotEmpty() } ?: listOf("未配置选项")
 }
 
 /** 分类项在自己那一格里的对齐，翻译成 `Box` 的 contentAlignment */

@@ -4,7 +4,7 @@
     <FrameLayout android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1">
         <ImageView android:id="@+id/iv_mute"
             android:layout_width="match_parent" android:layout_height="match_parent"
-            android:paddingTop="3dp" android:paddingBottom="3dp"
+            android:padding="9dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerInside" android:src="@drawable/ic_volume_off"
             android:clickable="true" android:focusable="true" android:contentDescription="@string/dlna_volume" />
@@ -12,7 +12,7 @@
     <FrameLayout android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1">
         <ImageView android:id="@+id/fullscreen"
             android:layout_width="match_parent" android:layout_height="match_parent"
-            android:paddingTop="3dp" android:paddingBottom="3dp"
+            android:padding="9dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerInside" android:src="@drawable/ic_player_fullscreen"
             android:clickable="true" android:focusable="true" android:contentDescription="@string/video_fullscreen_btn" />

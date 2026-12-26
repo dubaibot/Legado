@@ -16,7 +16,7 @@ fun SearchTypeBar(
     types: List<SearchContentType> = SearchContentType.entries.toList(),
 ) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         types.forEach { item ->
             SearchPill(selected = type == item, title = item.tabLabel) { onType(item) }
         }

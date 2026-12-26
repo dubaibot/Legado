@@ -224,7 +224,7 @@ fun BookSearchScreen(
         PullToRefreshBox(isRefreshing = false,
             onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
             LazyVerticalGrid(columns = GridCells.Fixed(lanes), state = gridState,
-                modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 8.dp + bottomPaddingDp),
+                modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 3.dp, bottom = 8.dp + bottomPaddingDp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item(key = "groups", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth()) {
@@ -246,7 +246,7 @@ fun BookSearchScreen(
                         Column(Modifier.fillMaxWidth().padding(top = 2.dp)) { typeBar() }
                         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!isBook) {
                                 SearchPill(unifiedModel.group.isEmpty() && unifiedSourceName == null, "全部") {
                                     if (unifiedModel.sourceKey.isNotEmpty()) unifiedModel.selectSource("")
@@ -526,7 +526,7 @@ internal fun SearchPill(
 ) {
     Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp,
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = if (selected) Color.White else Color.Black) {
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) {
         Text(title, Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             style = MaterialTheme.typography.labelLarge, maxLines = 1,
             textAlign = if (centerText) TextAlign.Center else null)
@@ -703,7 +703,7 @@ private fun SearchScopeDialog(
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isBook) {
                         SearchPill(scope.isEmpty(), "全部") { onScope(emptyList()) }
                         orderedGroups.forEach { group ->

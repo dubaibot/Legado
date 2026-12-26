@@ -151,7 +151,8 @@
   window.__GALLERY = {
     getContext: function () { return clone(context) || {}; },
     imageUrl: function (index) {
-      return IMAGE_BASE + String(Math.max(0, Number(index) || 0));
+      var base = (context && context.imageBase) || IMAGE_BASE;
+      return base + String(Math.max(0, Number(index) || 0));
     },
     on: function (event, callback) {
       if (!listeners[event] || typeof callback !== "function") return function () {};

@@ -41,6 +41,7 @@ class HandleFileContract :
             }
             intent.putExtra("value", it.value)
             intent.putExtra("multiple", it.multiple)
+            intent.putExtra("inlinePathInput", it.inlinePathInput)
         }
         return intent
     }
@@ -91,6 +92,7 @@ class HandleFileContract :
         var requestCode: Int = 0,
         var value: String? = null,
         var multiple: Boolean = false,
+        var inlinePathInput: Boolean = false,
     )
 
     data class Result(

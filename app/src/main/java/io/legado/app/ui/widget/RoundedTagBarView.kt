@@ -2,18 +2,23 @@ package io.legado.app.ui.widget
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.TopBarConfig
+import io.legado.app.lib.theme.AppColorScheme
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.uiTypeface
@@ -47,7 +52,8 @@ class RoundedTagBarView @JvmOverloads constructor(
         isHorizontalFadingEdgeEnabled = false
         isVerticalFadingEdgeEnabled = false
         setFadingEdgeLength(0)
-        setPadding(0, 0, 0, 0)
+        val horizontal = (16 * resources.displayMetrics.density).toInt()
+        setPadding(horizontal, 0, horizontal, 0)
     }
     private var items = emptyList<Item>()
     private var selectedIndex = RecyclerView.NO_POSITION
@@ -76,10 +82,8 @@ class RoundedTagBarView @JvmOverloads constructor(
     }
 
     /**
-     * 应用二级标签栏样式：栏背景始终透明。
-     * 选中项仅使用强调色文字标记，
-     * 未选中项无背景仅显示次要色文字（保留无边框水波纹反馈），
-     * 未选中文字颜色逻辑与首页排行榜多分类 Tab（pageSecondaryTextColor）一致。
+     * 应用二级标签栏样式：栏背景始终透明，胶囊配色与首页「推荐」榜单 / 推荐分类页统一。
+     * 选中项强调色填充 + 反色文字，未选中项浅色底 + 次要文字色（保留水波纹反馈）。
      *
      * @param force 是否强制刷新，用于首次初始化或样式变化时
      */
@@ -89,24 +93,13 @@ class RoundedTagBarView @JvmOverloads constructor(
         styleSignature = signature
         // 始终透明背景，不使用 TopBarConfig 的颜色/透明度作为栏背景
         background = null
-        setPadding(0, 0, 0, 0)
-        adapter.selectedTextColor = context.accentColor
-        adapter.normalTextColor = resolveUnselectedTextColor(context)
+        val scheme = AppColorScheme.current
+        val accent = context.accentColor
+        adapter.selectedTextColor = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
+        adapter.selectedBackgroundColor = accent
+        adapter.normalTextColor = scheme.onSurfaceVariant
+        adapter.normalBackgroundColor = scheme.surfaceContainerLow
         adapter.notifyDataSetChanged()
-    }
-
-    /**
-     * 未选中文字颜色，与首页排行榜 Tab 的 pageSecondaryTextColor 逻辑一致：
-     * 深色背景（相对亮度 < 0.18）时将次要文字色向主文字色提亮 32%，否则直接使用次要文字色。
-     */
-    private fun resolveUnselectedTextColor(context: Context): Int {
-        val background = ThemeStore.backgroundColor(context)
-        val secondary = ThemeStore.textColorSecondary(context)
-        return if (ColorUtils.calculateLuminance(background) < 0.18) {
-            ColorUtils.blendARGB(secondary, ThemeStore.textColorPrimary(context), 0.32f)
-        } else {
-            secondary
-        }
     }
 
     fun setDisplayMode(mode: DisplayMode) {
@@ -210,12 +203,17 @@ class RoundedTagBarView @JvmOverloads constructor(
 
     private inner class TagAdapter : RecyclerView.Adapter<TagViewHolder>() {
 
-        var selectedTextColor: Int = context.accentColor
+        var selectedTextColor: Int = Color.WHITE
+        var selectedBackgroundColor: Int = context.accentColor
         var normalTextColor: Int = ThemeStore.textColorSecondary(context)
+        var normalBackgroundColor: Int = ThemeStore.backgroundColor(context)
 
         override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): TagViewHolder {
             val textView = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_bookshelf_group_tag, parent, false) as TextView
+            (textView.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                it.marginEnd = (8 * resources.displayMetrics.density).toInt()
+            }
             // 文本颜色通过 isSelected 状态切换（选中强调色/未选中次要色）
             textView.setTextColor(
                 ColorStateList(
@@ -230,7 +228,7 @@ class RoundedTagBarView @JvmOverloads constructor(
             val item = items[position]
             val selected = position == selectedIndex
             val horizontalPadding = (12 * resources.displayMetrics.density).toInt()
-            val verticalPadding = (4 * resources.displayMetrics.density).toInt()
+            val verticalPadding = (7 * resources.displayMetrics.density).toInt()
             holder.textView.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
             holder.textView.setTextColor(
                 ColorStateList(
@@ -242,7 +240,12 @@ class RoundedTagBarView @JvmOverloads constructor(
             holder.textView.typeface = holder.textView.context.uiTypeface()
             holder.textView.alpha = item.alpha
             holder.textView.isSelected = selected
-            holder.textView.background = buildUnselectedItemBackground()
+            val background = when {
+                selected && !selectedBackgroundVisible -> Color.TRANSPARENT
+                selected -> selectedBackgroundColor
+                else -> normalBackgroundColor
+            }
+            holder.textView.background = buildCapsuleBackground(background)
             holder.textView.setOnClickListener {
                 val bindingPosition = holder.bindingAdapterPosition
                 if (bindingPosition != RecyclerView.NO_POSITION) {
@@ -262,20 +265,34 @@ class RoundedTagBarView @JvmOverloads constructor(
         override fun getItemCount(): Int = items.size
     }
 
-    /** 未选中标签背景：无描边无填充，仅保留无边框水波纹作为点击反馈（解析结果缓存，bind 时仅创建新实例） */
-    private fun buildUnselectedItemBackground(): Drawable? {
-        val state = unselectedBackgroundState ?: run {
-            val typedValue = TypedValue()
-            context.theme.resolveAttribute(
-                android.R.attr.selectableItemBackgroundBorderless, typedValue, true
-            )
-            context.getDrawable(typedValue.resourceId)?.constantState
-                ?.also { unselectedBackgroundState = it }
+    /** 18dp 圆角胶囊背景 + 水波纹点击反馈 */
+    private fun buildCapsuleBackground(color: Int): Drawable {
+        val radius = 18f * resources.displayMetrics.density
+        val content = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(color)
         }
-        return state?.newDrawable(resources)
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(rippleColor, content, mask)
     }
 
-    private var unselectedBackgroundState: Drawable.ConstantState? = null
+    private val rippleColor: ColorStateList by lazy {
+        val typedValue = TypedValue()
+        val color = if (context.theme.resolveAttribute(
+                android.R.attr.colorControlHighlight, typedValue, true
+            )
+        ) {
+            typedValue.data
+        } else {
+            0x33000000
+        }
+        ColorStateList.valueOf(color)
+    }
 
     private class TagViewHolder(val textView: TextView) : RecyclerView.ViewHolder(textView)
 }

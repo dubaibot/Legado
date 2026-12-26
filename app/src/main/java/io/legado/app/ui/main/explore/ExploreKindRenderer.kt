@@ -284,7 +284,7 @@ class ExploreKindRenderer(
                         val tv = getFlexboxChild(flexbox)
                         flexbox.addView(tv)
                         applyChipStyle(tv, kind)
-                        val chars = kind.chars?.filterNotNull() ?: listOf("chars", "is null")
+                        val chars = kind.chars?.filterNotNull() ?: listOf("未配置选项")
                         val infoV = infoMap[title]
                         var char = if (infoV.isNullOrEmpty()) {
                             (kind.default ?: chars[0]).also {
@@ -332,7 +332,7 @@ class ExploreKindRenderer(
                         applyViewName(spName, kind, { n -> spName.text = n }, {
                             spName.text = title
                         })
-                        val chars = kind.chars?.filterNotNull() ?: listOf("chars", "is null")
+                        val chars = kind.chars?.filterNotNull() ?: listOf("未配置选项")
                         val infoV = infoMap[title]
                         val char = if (infoV.isNullOrEmpty()) {
                             (kind.default ?: chars[0]).also {
