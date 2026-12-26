@@ -1040,6 +1040,7 @@ private fun HomepageQuickEntries(
                                     label = "添加",
                                     modifier = Modifier.weight(1f).clickable { showSelectDialog = true },
                                 )
+                                index >= quickSources.size -> Spacer(Modifier.weight(1f))
                                 else -> {
                                     val source = quickSources[index]
                                     QuickEntryCell(
