@@ -128,7 +128,7 @@ Entries discovered by the Agent during task execution should follow this format:
 - Instructions:
   - POST/PUT/DELETE 的 302 跳转目标与请求体强相关（论坛发帖→本次新帖页面），跨请求复用映射会把后续 POST 改写到上次跳转目标：定时任务连发 3 帖只真发 1 帖，其余被改写到首帖 viewthread 页，脚本拿到含成功标记的页面误判成功
   - 修复形态：intercept() 开头 `if (request.method != "GET") return chain.proceed(request)`，非 GET 不查也不写缓存；已配回归测试 app/src/test RedirectCacheInterceptorTest
-  - 该拦截器是阅读D 特有修改（Legado_T 无），且只缓存 GET；排查网络类 bug 时优先对比 fork 差异而非引擎层
+  - 该拦截器是 Readubai 特有修改（Legado_T 无），且只缓存 GET；排查网络类 bug 时优先对比 fork 差异而非引擎层
   - 缓存容器用 java.util.LinkedHashMap(accessOrder) 而非 android.util.LruCache，纯 JVM 单测可测
    - 单测注意：AppLog.putDebug 依赖 Android 框架（DebugLogScope=SupervisorJob+Dispatchers.IO），纯 JVM 单测避开走 putDebug 的路径
 
@@ -213,12 +213,12 @@ Entries discovered by the Agent during task execution should follow this format:
   - py 源片名丢失问题：playPyEpisode/playRssEpisode 的 videoTitle 会被覆写为集名，故 VideoPlay 新增 showTitle 字段（intent 传入片名）供 LogVar 检索；检索上下文优先级：book.name → showTitle → videoTitle
   - 弹幕加载统一入口：GSY initDanmaku 无弹幕数据时触发 VideoPlay.loadDanmakuFromServer（Coroutine.async(loadScope,IO)+danmakuLoadKey 防重复请求/防过期写回），成功后 postEvent(EventBus.VIDEO_DANMAKU_READY) 通知 Activity 刷新悬浮层开关；书源/py/jar/订阅源全部路径共用，取代原 py 源专属 `{id}` 模板拉取（已删除）
 
-[对外品牌与文案规范：阅读 D]
-- Date: 2026-11-20
-- Context: 整理「我的」页 /「关于」页 / README，发现大量上游 Sigma、阅读M、阅读Archive、Luoyacheng/lyc486 残留
+[对外品牌与文案规范：Readubai]
+- Date: 2026-12-27
+- Context: 对外品牌由「Read / 阅读 D」统一更名为「Readubai」，同步仓库介绍、界面文案与构建产物命名
 - Category: Workflow & Collaboration
 - Instructions:
-  - 本项目对外品牌统一为「阅读 D」（ReadingD），仓库 dubaibot/Legado，applicationId com.myreaderD.reader
+  - 本项目对外品牌统一为「Readubai」，仓库 dubaibot/Legado，applicationId 保持 com.myreaderD.reader
   - 下载、项目主页、贡献者、更新检查一律指向 https://github.com/dubaibot/Legado，不再引用 Sigma / 阅读M / 阅读Archive / gitee lyc486
    - 关于页文案取自 app_name_sigma / about_description_sigma / contributors_summary_sigma / app_share_description_sigma 四个键，改品牌时四处与 values、values-zh 两份 strings 同步修改
 

@@ -1,4 +1,4 @@
-# RELEASE.md：阅读 App（legado fork）发版 Skill
+# RELEASE.md：Readubai App（legado fork）发版 Skill
 
 ## 背景
 本项目为 gedoor/legado 二次分叉（GPL-3.0），上游采用日期快照版本范式。

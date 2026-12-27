@@ -1,4 +1,4 @@
-name: Build Read APK
+name: Build Readubai APK
 
 on:
   workflow_dispatch:
@@ -42,5 +42,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: read-apk
+          name: readubai-apk
           path: app/build/outputs/apk/app/debug/*.apk

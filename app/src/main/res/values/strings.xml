@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--App-->
-    <string name="app_name">Read</string>
-    <string name="app_name_a">Read·A</string>
-    <string name="app_name_s">Read Plus</string>
-    <string name="receiving_shared_label">Read·搜索</string>
-    <string name="tip_perm_request_storage">Legado needs storage access to find and read books. please go "App Settings" to allow "Storage permission".</string>
+    <string name="app_name">Readubai</string>
+    <string name="app_name_a">Readubai·A</string>
+    <string name="app_name_s">Readubai Plus</string>
+    <string name="receiving_shared_label">Readubai·搜索</string>
+    <string name="tip_perm_request_storage">Readubai needs storage access to find and read books. please go "App Settings" to allow "Storage permission".</string>
 
     <!--Other-->
     <string name="menu_backup">Home</string>
@@ -661,7 +661,7 @@
     <string name="app_folder_picker">App folder picker</string>
     <string name="app_file_picker">App file picker</string>
     <string name="a10_permission_toast">Android 10+ unable to read and write file due to permission restrictions</string>
-    <string name="add_to_text_context_menu_s">Long tap to display Legado·Search in the operation menu</string>
+    <string name="add_to_text_context_menu_s">Long tap to display Readubai·Search in the operation menu</string>
     <string name="add_to_text_context_menu_t">Text operation display Search</string>
     <string name="record_log">Record log</string>
     <string name="log">Log</string>
@@ -704,7 +704,7 @@
     <string name="btn_default_s">Default</string>
     <string name="main_menu">Main menu</string>
     <string name="request_permission">Tap to grant permission</string>
-    <string name="tip_local_perm_request_storage">Legado needs Storage permission, please tap the "Grant Permission" button below, or go to "Settings"-"Application Permissions"-to open the required permission. If the permission is still not work, please tap "Select Folder" in the upper right corner to use the system folder picker.</string>
+    <string name="tip_local_perm_request_storage">Readubai needs Storage permission, please tap the "Grant Permission" button below, or go to "Settings"-"Application Permissions"-to open the required permission. If the permission is still not work, please tap "Select Folder" in the upper right corner to use the system folder picker.</string>
     <string name="alouding_disable">The selected text cannot be spoken in full text speech</string>
     <string name="read_body_to_lh">Extend to cutout</string>
     <string name="toc_updateing">Updating Chapters</string>
@@ -1356,11 +1356,11 @@
     <string name="video_setting">视频设置</string>
     <string name="video_setting_summary">自动播放、全屏播放等配置</string>
     <string name="history">历史记录</string>
-    <string name="app_name_sigma">Read</string>
-    <string name="about_description_sigma">\u3000\u3000Read 继承自 Legado，在原版阅读基础上融合影视源、短剧与弹幕播放，是集阅读与观影于一体的开源应用。</string>
-    <string name="contributors_summary_sigma">gedoor（Legado 原作者）及 Legado 开源社区贡献者，Read 基于 Legado 延续开发</string>
+    <string name="app_name_sigma">Readubai</string>
+    <string name="about_description_sigma">\u3000\u3000Readubai 继承自 Legado，在原版阅读基础上融合影视源、短剧与弹幕播放，是集阅读与观影于一体的开源应用。</string>
+    <string name="contributors_summary_sigma">gedoor（Legado 原作者）及 Legado 开源社区贡献者，Readubai 基于 Legado 延续开发</string>
     <string name="app_share_description_sigma">
-        Read 下载地址：\nhttps://github.com/dubaibot/Legado/releases
+        Readubai 下载地址：\nhttps://github.com/dubaibot/Legado/releases
     </string>
     <string name="project_home">项目仓库</string>
     <string name="project_home_summary">GitHub：dubaibot/Legado</string>
@@ -3293,7 +3293,7 @@ Placeholders:
 
 <string name="s3_path_style">Path style</string>
 
-<string name="public_web_relay_summary">通过 Cloudflare Worker 安全访问本设备的 Legado Web</string>
+<string name="public_web_relay_summary">通过 Cloudflare Worker 安全访问本设备的 Readubai Web</string>
 
         <string name="ui_corner_reply_follow">Reply bars follow corner scale</string>
 
@@ -3475,7 +3475,7 @@ Placeholders:
 
 <string name="cache_manage_no_cache">No cache to upload</string>
 
-    <string name="ai_import_default_skill">Install default Read skill</string>
+    <string name="ai_import_default_skill">Install default Readubai skill</string>
 
     <string name="search_thread_count_summary">Concurrency for book/RSS search, source change, cover change, manga search, reading page search, bookshelf search, source verification (current %s, default 32, max 128)</string>
 
@@ -4173,7 +4173,7 @@ Placeholders:
 
     <string name="theme_current_applied">Applied</string>
 
-    <string name="welcome_title">Read</string>
+    <string name="welcome_title">Readubai</string>
 
 	<string name="advanced_title_json_label">Advanced Title JSON</string>
 
@@ -6293,7 +6293,7 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
 
     <string name="perm_toast_enabled">Toast Enabled</string>
 
-    <string name="app_name_debug" translatable="false">Read</string>
+    <string name="app_name_debug" translatable="false">Readubai</string>
 
     <string name="highlight_rule_book_title_desc">Highlight titles and work names inside 《》</string>
 

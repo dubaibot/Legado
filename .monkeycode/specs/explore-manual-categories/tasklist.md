@@ -46,4 +46,4 @@
 
 ## T6 验证与提交
 - `./gradlew :app:compileAppDebugKotlin` 编译通过
-- 提交推送 main（触发 Build ReadingD APK）
+- 提交推送 main（触发 Build Readubai APK）

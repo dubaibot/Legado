@@ -2,7 +2,7 @@
 
 ## Introduction
 
-阅读D需要稳定处理 TVBox/FongMi Config、CMS 站点和 FongMi Spider 返回的数据，使站点配置、详情线路和播放结果在统一 `VideoSource` 链路中保持协议语义。
+Readubai 需要稳定处理 TVBox/FongMi Config、CMS 站点和 FongMi Spider 返回的数据，使站点配置、详情线路和播放结果在统一 `VideoSource` 链路中保持协议语义。
 
 ## Glossary
 

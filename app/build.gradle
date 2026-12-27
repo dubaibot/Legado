@@ -13,7 +13,7 @@ static def releaseTime() {
     return new Date().format("yy.MMddHH", TimeZone.getTimeZone("GMT+8"))
 }
 
-def name = "myreader"
+def name = "readubai"
 def appVersion = "3.26.120020"
 def gitCommits = 0
 try {
