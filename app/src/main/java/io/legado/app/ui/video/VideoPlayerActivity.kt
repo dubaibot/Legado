@@ -1465,8 +1465,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             if (showing) R.drawable.ic_player_danmaku else R.drawable.ic_player_danmaku_off
         )
         binding.btnTabDanmaku.imageTintList = android.content.res.ColorStateList.valueOf(
-            if (showing) ContextCompat.getColor(this, R.color.primary)
-            else android.graphics.Color.parseColor("#22262e")
+            android.graphics.Color.parseColor("#22262e")
         )
         binding.btnTabDanmaku.contentDescription = getString(
             if (showing) R.string.video_danmaku_off else R.string.video_danmaku_on

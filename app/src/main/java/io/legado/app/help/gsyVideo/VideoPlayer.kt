@@ -462,6 +462,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
     /** R3 阶段2：切换静音状态，更新播放器+图标 */
     fun toggleMute() {
         isMuted = !isMuted
+        VideoPlay.muteOnStart = isMuted
         getGSYVideoManager().player?.setNeedMute(isMuted)
         updateMuteIcon()
     }
@@ -1123,6 +1124,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
         }
         ivMute?.setOnClickListener {
             isMuted = !isMuted
+            VideoPlay.muteOnStart = isMuted
             getGSYVideoManager().player?.setNeedMute(isMuted)
             updateMuteIcon()
         }
@@ -1650,6 +1652,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
             gsyVideoPlayer.updateRatioLabel()
             gsyVideoPlayer.isMuted = isMuted
             gsyVideoPlayer.updateMuteIcon()
+            getGSYVideoManager().player?.setNeedMute(gsyVideoPlayer.isMuted)
             gsyVideoPlayer.refreshPlayerFavoriteState()
             gsyVideoPlayer.refreshEpisodeNavigation()
             // video-player-theme-unify：全屏新建实例同步应用主题高亮
@@ -1684,6 +1687,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
             updateRatioLabel()
             isMuted = videoPlayer.isMuted
             updateMuteIcon()
+            getGSYVideoManager().player?.setNeedMute(isMuted)
             if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
                 resolveDanmakuSeek(videoPlayer.getCurrentPositionWhenPlaying())
                 resolveDanmakuShow()

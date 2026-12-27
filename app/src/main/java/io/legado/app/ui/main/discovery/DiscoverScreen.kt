@@ -16,6 +16,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,6 +159,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import io.legado.app.utils.splitNotBlank
 import splitties.init.appCtx
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
@@ -888,6 +895,28 @@ private fun RestoreCategoryScroll(
     }
 }
 
+/**
+ * 发现页次级分类栏的滚动收起状态。
+ * 不对称阈值做滞回，避免网格在临界位置反复展开/收起；
+ * 绑定 gridState，切换分类重建状态时自动重置。
+ */
+@Composable
+private fun rememberSecondaryCategoryHidden(gridState: LazyGridState): Boolean {
+    var hidden by remember(gridState) { mutableStateOf(false) }
+    LaunchedEffect(gridState) {
+        snapshotFlow {
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }.distinctUntilChanged().collect { (index, offset) ->
+            hidden = if (hidden) {
+                index > 0 || offset > 8
+            } else {
+                index > 0 || offset > 48
+            }
+        }
+    }
+    return hidden
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookContent(
@@ -936,6 +965,9 @@ private fun BookContent(
     val categoryKey = selectedCategory?.let { "book:$sourceScope:$it" }
     // 滚动状态按分类键创建：切换分类时拿到全新状态从顶部开始，避免沿用上一分类的滚动位置
     val gridState = remember(categoryKey) { LazyGridState() }
+    val scrollHidden = rememberSecondaryCategoryHidden(gridState)
+    val scope = rememberCoroutineScope()
+    val showSecondaryBars = !groupCollapsed && !scrollHidden
     var endReached by remember(selectedCategory) { mutableStateOf(false) }
     LaunchedEffect(scrollToTopRequest) { gridState.scrollToItem(0) }
     // 离开分类的瞬间网格会被重建，只有此刻还能读到旧分类的准确下标，因此在这里记录
@@ -979,7 +1011,11 @@ private fun BookContent(
                     onSelect = { index ->
                         val group = groups.getOrNull(index)
                         if (group == currentGroupValue) {
-                            groupCollapsed = !groupCollapsed
+                            if (scrollHidden) {
+                                scope.launch { gridState.animateScrollToItem(0) }
+                            } else {
+                                groupCollapsed = !groupCollapsed
+                            }
                         } else {
                             groupCollapsed = false
                             selectGroup(group)
@@ -989,18 +1025,26 @@ private fun BookContent(
                     verticalPadding = 0.dp,
                 )
             }
-            if (!groupCollapsed) {
-                ModernTagBar(
-                    items = tagItems.map { it.text },
-                    selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
-                    onSelect = { index ->
-                        tagItems.getOrNull(index)?.let { item ->
-                            viewModel.selectCategory(item.text to item.url.orEmpty())
-                        }
-                    },
-                    onExpand = { showTagPicker = true },
-                    verticalPadding = 0.dp,
-                )
+            AnimatedVisibility(
+                visible = showSecondaryBars,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!groupCollapsed) {
+                        ModernTagBar(
+                            items = tagItems.map { it.text },
+                            selectedIndex = tagItems.indexOfFirst { it.url == selectedCategory?.second },
+                            onSelect = { index ->
+                                tagItems.getOrNull(index)?.let { item ->
+                                    viewModel.selectCategory(item.text to item.url.orEmpty())
+                                }
+                            },
+                            onExpand = { showTagPicker = true },
+                            verticalPadding = 0.dp,
+                        )
+                    }
+                }
             }
         }
         PullToRefreshBox(
@@ -1445,6 +1489,9 @@ private fun HomeContent(
     val videos = (viewModel.categoryData?.videos ?: homeData?.videos.orEmpty()).distinctBy { it.id }
     // 滚动状态按分类键创建：切换分类时拿到全新状态从顶部开始，避免沿用上一分类的滚动位置
     val gridState = remember(categoryKey) { LazyGridState() }
+    val scrollHidden = rememberSecondaryCategoryHidden(gridState)
+    val scope = rememberCoroutineScope()
+    val showSecondaryBars = !categoriesCollapsed && !scrollHidden
     var paginationError by remember(viewModel.selectedSourceId, viewModel.selectedCategoryId, viewModel.selectedFilters) {
         mutableStateOf<String?>(null)
     }
@@ -1503,7 +1550,11 @@ private fun HomeContent(
                     onSelect = { index ->
                         val category = categories.getOrNull(index)
                         if (category != null && category.second == viewModel.selectedCategoryId) {
-                            categoriesCollapsed = !categoriesCollapsed
+                            if (scrollHidden) {
+                                scope.launch { gridState.animateScrollToItem(0) }
+                            } else {
+                                categoriesCollapsed = !categoriesCollapsed
+                            }
                         } else {
                             categoriesCollapsed = false
                             category?.let { viewModel.selectCategory(it.second) }
@@ -1514,22 +1565,30 @@ private fun HomeContent(
             }
             // 分类下辖细分类（py 插件 homeContent 返回的 filters），与首页 PyHomepageScreen 一致。
             // 选中「推荐」时不显示；切换到具体一级分类后，在下一栏展示对应筛选项。
-            if (!categoriesCollapsed) {
-                homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
-                    if (filter.values.isNotEmpty()) {
-                        val selectedValue = viewModel.selectedFilters[filter.key]
-                        ModernTagBar(
-                            items = filter.values.map { it.name },
-                            selectedIndex = if (selectedValue == null) -1
-                            else filter.values.indexOfFirst { it.value == selectedValue },
-                            onSelect = { index ->
-                                filter.values.getOrNull(index)?.let {
-                                    viewModel.selectFilter(filter.key, it.value)
-                                }
-                            },
-                            pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
-                            verticalPadding = 0.dp,
-                        )
+            AnimatedVisibility(
+                visible = showSecondaryBars,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!categoriesCollapsed) {
+                        homeData?.categories?.find { it.id == viewModel.selectedCategoryId }?.filters?.forEach { filter ->
+                            if (filter.values.isNotEmpty()) {
+                                val selectedValue = viewModel.selectedFilters[filter.key]
+                                ModernTagBar(
+                                    items = filter.values.map { it.name },
+                                    selectedIndex = if (selectedValue == null) -1
+                                    else filter.values.indexOfFirst { it.value == selectedValue },
+                                    onSelect = { index ->
+                                        filter.values.getOrNull(index)?.let {
+                                            viewModel.selectFilter(filter.key, it.value)
+                                        }
+                                    },
+                                    pickerTitle = filter.name.ifBlank { "选择${filter.key}" },
+                                    verticalPadding = 0.dp,
+                                )
+                            }
+                        }
                     }
                 }
             }
