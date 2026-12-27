@@ -17,6 +17,7 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.buildMainHandler
 import io.legado.app.utils.canRead
@@ -69,6 +70,10 @@ class FileAssociationActivity :
         viewModel.importRedThemeLiveData.observe(this) { uri ->
             importRedTheme(uri)
         }
+        viewModel.pyImportLiveData.observe(this) { pyUri ->
+            binding.rotateLoading.gone()
+            showDialogFragment(SourceImportDialog(pyUri, SourceKind.PY_SOURCE, true))
+        }
         viewModel.onLineImportLive.observe(this) {
             startActivity<OnLineImportActivity> {
                 data = it
@@ -77,8 +82,26 @@ class FileAssociationActivity :
         }
         viewModel.successLive.observe(this) {
             when (it.first) {
-                "bookSource" -> showDialogFragment(ImportBookSourceDialog(it.second, true))
-                "rssSource" -> showDialogFragment(ImportRssSourceDialog(it.second, true))
+                "bookSource", "rssSource" -> {
+                    val uri = Uri.parse(it.second)
+                    lifecycleScope.launch {
+                        val prepared = LocalSourceImport.prepareUris(
+                            this@FileAssociationActivity,
+                            listOf(uri),
+                        )
+                        binding.rotateLoading.gone()
+                        if (prepared.contents.isEmpty()) {
+                            toastOnUi("导入失败：无法识别书源或订阅源")
+                            handler.postDelayed(2000) {
+                                finish()
+                            }
+                        } else {
+                            showDialogFragment(
+                                SourceConfirmImportDialog(prepared.contents, true)
+                            )
+                        }
+                    }
+                }
                 "replaceRule" -> showDialogFragment(ImportReplaceRuleDialog(it.second, true))
                 "httpTts" -> showDialogFragment(ImportHttpTtsDialog(it.second, true))
                 "theme" -> showDialogFragment(ImportThemeDialog(it.second, true))

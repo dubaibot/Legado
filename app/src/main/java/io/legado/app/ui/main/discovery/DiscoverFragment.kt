@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -33,6 +34,8 @@ import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchContentType
 import androidx.activity.result.contract.ActivityResultContracts
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.login.SourceLoginActivity
@@ -44,6 +47,7 @@ import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.main.rss.RssSourceLauncher
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
@@ -75,6 +79,7 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
      * 视图在离屏缓存中组合不销毁，必须显式清理。
      */
     private val scrollPositionCache = mutableMapOf<String, Int>()
+    private var suppressRssPreload by mutableStateOf(false)
 
     override fun setUserVisibleHint(isVisibleToUser: Boolean) {
         super.setUserVisibleHint(isVisibleToUser)
@@ -85,10 +90,46 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
         val uris = (result.uris + listOfNotNull(result.uri)).distinct()
         if (uris.isEmpty()) return@registerForActivityResult
         viewLifecycleOwner.lifecycleScope.launch {
-            val summary = LocalSourceImport.importUris(requireContext(), uris)
-            Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
-            discoverViewModel.refresh()
-            pyViewModel.refreshSources()
+            val prepared = LocalSourceImport.prepareUris(requireContext(), uris)
+            if (prepared.contents.isNotEmpty()) {
+                showDialogFragment(
+                    SourceConfirmImportDialog(
+                        contents = prepared.contents,
+                        onImported = { _, _, name, count ->
+                            Toast.makeText(
+                                requireContext(),
+                                "已导入「$name」（$count 项）",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            discoverViewModel.refresh()
+                            pyViewModel.refreshSources()
+                        },
+                        onClosed = {
+                            if (prepared.pendingPyUris.isNotEmpty()) {
+                                confirmPyImports(prepared.pendingPyUris) {
+                                    discoverViewModel.refresh()
+                                    pyViewModel.refreshSources()
+                                }
+                            }
+                        },
+                    )
+                )
+            } else if (prepared.pendingPyUris.isNotEmpty()) {
+                confirmPyImports(prepared.pendingPyUris) {
+                    discoverViewModel.refresh()
+                    pyViewModel.refreshSources()
+                }
+            } else {
+                Toast.makeText(
+                    requireContext(),
+                    if (prepared.failedCount > 0) {
+                        "导入失败：${prepared.failedCount} 个文件无法识别"
+                    } else {
+                        "未选择有效文件"
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         }
     }
 
@@ -184,9 +225,12 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                 (activity as? MainActivity)?.switchToHomePage()
             }
             !data.getStringExtra("switchRssUrl").isNullOrBlank() -> {
+                val url = data.getStringExtra("switchRssUrl")!!
+                suppressRssPreload = true
+                discoverViewModel.selectSource("RSS:$url")
                 RssSourceLauncher.openByUrl(
                     requireContext(), viewLifecycleOwner.lifecycleScope,
-                    data.getStringExtra("switchRssUrl")!!, rssLauncher,
+                    url, rssLauncher,
                     fromDiscover = true,
                 )
             }
@@ -198,6 +242,7 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
 
     override fun onResume() {
         super.onResume()
+        suppressRssPreload = false
         discoverViewModel.refresh()
         pyViewModel.refreshSources()
         updateStartHtmlNavigation()
@@ -254,6 +299,7 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                         bottomPaddingPx = bottomPaddingPx,
                         scrollToTopRequest = scrollToTopRequest,
                         scrollPositionCache = scrollPositionCache,
+                        suppressRssPreload = suppressRssPreload,
                         onSearchRequested = {
                             val source = discoverViewModel.currentSource.value
                             val type = source?.pickerType?.let { SearchContentType.valueOf(it) }
@@ -327,6 +373,8 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                             pyViewModel.selectSource(source.id)
                         },
                         onRssSourceTapped = { item ->
+                            suppressRssPreload = true
+                            discoverViewModel.selectSource(item.key)
                             RssSourceLauncher.openByUrl(
                                 requireContext(),
                                 viewLifecycleOwner.lifecycleScope,

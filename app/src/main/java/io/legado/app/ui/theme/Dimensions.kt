@@ -25,38 +25,11 @@ object AppDimens {
 
     // ── 内嵌 Tab 页（主界面书架 / 发现 / 我的）──
 
-    /** Tab 页分组面板的左右外边距，比整页列表窄，让面板更贴近屏幕边缘 */
-    val panelHorizontalPadding: Dp = 12.dp
-
-    /** 相邻分组面板之间的纵向间距 */
-    val panelSpacing: Dp = 10.dp
-
-    /** 分组面板首个面板距列表顶部的间距 */
-    val panelTopPadding: Dp = 8.dp
-
-    /** 面板行的最小高度，保证命中区不小于无障碍要求的 48dp */
-    val panelRowMinHeight: Dp = 60.dp
-
     /** 面板行内容的水平内边距 */
     val panelRowHorizontalPadding: Dp = 16.dp
 
-    /** 面板行内容的垂直内边距 */
-    val panelRowVerticalPadding: Dp = 10.dp
-
-    /** 行内图标尺寸 */
-    val panelRowIconSize: Dp = 22.dp
-
-    /** 行内图标与文本之间的间距 */
-    val panelRowIconSpacing: Dp = 14.dp
-
     /** 行内标题与副标题之间的间距 */
     val panelRowTitleSpacing: Dp = 8.dp
-
-    /** 行内尾部控件与文本之间的间距（如开关） */
-    val panelRowTrailingSpacing: Dp = 8.dp
-
-    /** 分组标题的上内边距 */
-    val panelTitleTopPadding: Dp = 12.dp
 
     /** 分组标题的下内边距 */
     val panelTitleBottomPadding: Dp = 6.dp
@@ -248,46 +221,8 @@ object AppDimens {
 
     // ── 发现页（书源列表 + 展开后的书源分类区）──
 
-    /** 书源条目左右内边距（对齐原 item_find_book 根布局的 16dp） */
-    val exploreRowHorizontalPadding: Dp = 16.dp
-
-    /** 书源条目上内边距（对齐原根布局的 12dp；底部为 0，相邻条目间距就是这 12dp） */
-    val exploreRowTopPadding: Dp = 12.dp
-
-    /** 书源条目下内边距（原实现只有末项保留 12dp，这里并入列表的底部 contentPadding） */
-    val exploreRowBottomPadding: Dp = 12.dp
-
-    /** 书源标题行的左右内边距（对齐原 ll_title 的 10dp） */
-    val exploreTitleHorizontalPadding: Dp = 10.dp
-
-    /** 书源标题行的上下内边距（对齐原 ll_title 的 6dp） */
-    val exploreTitleVerticalPadding: Dp = 6.dp
-
     /** 标题行尾部控件（加载圈 / 展开箭头）尺寸 */
     val exploreTitleIconSize: Dp = 20.dp
-
-    /** 标题行尾部控件之间的间距（对齐原 rotate_loading 的 4dp marginRight） */
-    val exploreTitleIconSpacing: Dp = 4.dp
-
-    /** 展开加载指示器的线宽（对齐原 RotateLoading 的 1dp 细线） */
-    val exploreTitleProgressStroke: Dp = 1.dp
-
-    /** 书源分类区左右内边距（对齐原 8dp 容器 padding + 3dp flexbox padding） */
-    val exploreKindsHorizontalPadding: Dp = 11.dp
-
-    /** 分类区与标题行之间的间距（对齐原 flexbox 的 8dp marginTop + 3dp padding） */
-    val exploreKindsTopSpacing: Dp = 11.dp
-
-    /**
-     * 分类项之间的间距。
-     *
-     * 对齐原 FlexboxLayout 的实际间隙：子项 margin 3dp×2 + divider 占位 8dp = 14dp。
-     * 这个值直接决定断行组成（同一行能放下几个胶囊），不能凭观感取小值。
-     *
-     * 只用于分类区；「发现页管理」表单的项间距是另一套值，见
-     * [exploreFormItemSpacingHorizontal]（参考分支 RowUiForm 的子项 margin 不同）。
-     */
-    val exploreKindSpacing: Dp = 14.dp
 
     /** 分类项左右内边距（原 item_fillet_* 的 12dp，收紧到 8dp 让胶囊内能显示更多文字） */
     val exploreKindHorizontalPadding: Dp = 8.dp
@@ -307,41 +242,11 @@ object AppDimens {
      * 「发现页管理」表单的项间距（横向）。
      *
      * 对齐参考分支 RowUiForm.createRowLayoutParams 的子项 margin：4dp×2 = 8dp。
-     * 与分类区的 [exploreKindSpacing]（14dp）不同源，不能混用。
      */
     val exploreFormItemSpacingHorizontal: Dp = 8.dp
 
     /** 「发现页管理」表单的项间距（纵向）：参考分支子项 margin 6dp×2 = 12dp */
     val exploreFormItemSpacingVertical: Dp = 12.dp
-
-    /** usehtml 文本内容的内边距（对齐原 ScrollTextView 的 8dp） */
-    val exploreHtmlContentPadding: Dp = 8.dp
-
-    /** usehtml 文本内容的最小高度（对齐原 ScrollTextView 的 minHeight 48dp） */
-    val exploreHtmlMinHeight: Dp = 48.dp
-
-    /** usehtml 图片可用宽度在屏幕宽度上的扣减（对齐原实现减去的 48dp 左右留白） */
-    val exploreHtmlImageMargin: Dp = 48.dp
-
-    /** useweb 内容加载中的占位高度（对齐原 120dp 的 loading 高度） */
-    val exploreWebLoadingHeight: Dp = 120.dp
-
-    /** 标题行背景填充透明度（对齐 bg_find_book_group 的 transparent10 = 6%） */
-    const val EXPLORE_TITLE_BG_ALPHA = 0.063f
-
-    // ── 订阅页（RSS 源网格）──
-
-    /** 网格单元的内边距（对齐原 item_rss 根布局的 16dp） */
-    val rssGridItemPadding: Dp = 16.dp
-
-    /** 订阅源图标尺寸（对齐原 iv_icon 的 50dp） */
-    val rssGridIconSize: Dp = 50.dp
-
-    /** 订阅源图标圆角（对齐原 FilletImageView 的 radius 12dp） */
-    val rssGridIconCornerRadius: Dp = 12.dp
-
-    /** 图标与名称之间的间距（对齐原 tv_name 的 marginTop 16dp） */
-    val rssGridNameSpacing: Dp = 16.dp
 
     // ── 发现列表页（ExploreShow，对齐原 View 布局）──
 
@@ -352,51 +257,17 @@ object AppDimens {
     val exploreShowListCoverWidth: Dp = 80.dp
     val exploreShowListCoverHeight: Dp = 110.dp
 
-    /** 书架状态角标尺寸（对齐 iv_in_bookshelf 的 18dp） */
-    val exploreShowShelfBadgeSize: Dp = 18.dp
-
-    /** 书架状态角标到封面的间距与内边距（对齐 margin/padding 4dp/2dp） */
-    val exploreShowShelfBadgeMargin: Dp = 4.dp
-    val exploreShowShelfBadgePadding: Dp = 2.dp
-
-    /** 书架状态角标背景圆角（对齐 bg_shelf_icon 的 4dp） */
-    val exploreShowShelfBadgeCornerRadius: Dp = 4.dp
-
-    /** 网格/瀑布流小绿点与书名的间距（对齐 marginEnd 3dp） */
-    val exploreShowShelfDotSpacing: Dp = 3.dp
-
     /** 分类标签胶囊：内边距 / 圆角 / 间距（对齐 LabelsBar 的 3px padding、2px 圆角与 margin） */
     val exploreShowLabelPaddingHorizontal: Dp = 3.dp
     val exploreShowLabelCornerRadius: Dp = 2.dp
     val exploreShowLabelSpacing: Dp = 2.dp
 
-    /** 左右滑动手势切换分类的最小水平距离 */
-    val exploreShowMinSwipeDistance: Dp = 100.dp
-
-    /** 屏蔽进度悬浮芯片的圆角与阴影（对齐原 Compose 芯片 16dp/4dp） */
-    val exploreShowBlockChipCornerRadius: Dp = 16.dp
-    val exploreShowBlockChipShadowElevation: Dp = 4.dp
-
     /** 分类网格选择弹窗：每行列数与容器透明度（对齐参考分支 tag picker 的 3 列磨砂观感） */
     const val TAG_DIALOG_COLUMNS = 3
     const val TAG_DIALOG_CONTAINER_ALPHA = 0.92f
 
-    /** 顶栏高度：新版发现/订阅头部行自占的高度（对齐 TitleBar toolbar minHeight 48dp） */
-    val topBarHeight: Dp = 48.dp
-
-    /** 书架状态小绿点尺寸（列表 8dp、网格/瀑布流 6dp，对齐 CircleImageView） */
-    val exploreShowShelfDotSizeList: Dp = 8.dp
-    val exploreShowShelfDotSizeSmall: Dp = 6.dp
-
     /** 列表条目内各行的纵向间距（对齐 name container 与文字列的 3dp 间距） */
     val exploreShowRowSpacing: Dp = 3.dp
-
-    /** 分类 Tab 容器内边距（对齐 tabs_container 的 8/4dp） */
-    val exploreShowTabsHorizontalPadding: Dp = 8.dp
-    val exploreShowTabsVerticalPadding: Dp = 4.dp
-
-    /** 分类 Tab 行之间的间距（对齐行 bottomMargin 2dp） */
-    val exploreShowTabRowSpacing: Dp = 2.dp
 
     /** 分类 Tab 内边距（对齐 createTabView 的 12/6dp） */
     val exploreShowTabHorizontalPadding: Dp = 12.dp
@@ -408,52 +279,6 @@ object AppDimens {
     /** 分类 Tab 圆角与描边粗细（对齐 createTabBackground 的 16dp/1dp） */
     val exploreShowTabCornerRadius: Dp = 16.dp
     val exploreShowTabBorderWidth: Dp = 1.dp
-
-    /** 选中 Tab 自动滚入视野时的边缘留白（对齐 ensureTabVisible 的 12dp） */
-    val exploreShowTabVisiblePadding: Dp = 12.dp
-
-    /** 网格/瀑布流的列间距 = clamp(列宽 * 5%, 2dp..80dp)，换算后按半份作条目边距 */
-    const val EXPLORE_SHOW_COLUMN_SPACING_RATIO = 0.05f
-    val exploreShowMinColumnSpacing: Dp = 2.dp
-    val exploreShowMaxColumnSpacing: Dp = 80.dp
-
-    /** 网格书名与封面的间距（对齐 item_explore_show_grid 的 4dp） */
-    val exploreShowGridNameSpacing: Dp = 4.dp
-
-    /** 瀑布流卡片内文字边距（对齐 6dp） */
-    val exploreShowWaterfallPadding: Dp = 6.dp
-
-    /** 瀑布流卡片边框粗细（对齐 card_border_background_no_radius 的 0.8dp） */
-    val exploreShowWaterfallBorderWidth: Dp = 0.8.dp
-
-    /** 瀑布流卡片背景填充透明度（对齐 card_bg_water #69 的 41%） */
-    const val EXPLORE_SHOW_WATERFALL_FILL_ALPHA = 0.41f
-
-    /** 瀑布流卡片边框透明度（对齐 card_border_water #39 的 22%） */
-    const val EXPLORE_SHOW_WATERFALL_BORDER_ALPHA = 0.22f
-
-    /** 加载更多 footer 的 spinner 尺寸与上下留白（对齐 view_load_more 的 36dp/6dp） */
-    val exploreShowLoadMoreSize: Dp = 36.dp
-    val exploreShowLoadMoreSpacing: Dp = 6.dp
-    val exploreShowLoadMorePadding: Dp = 10.dp
-    val exploreShowLoadMoreStrokeWidth: Dp = 2.dp
-
-    /** 屏蔽进度悬浮芯片的内边距与外边距（对齐原 Compose 芯片 16/8dp） */
-    val exploreShowBlockChipPaddingHorizontal: Dp = 16.dp
-    val exploreShowBlockChipPaddingVertical: Dp = 8.dp
-    val exploreShowBlockChipOuterHorizontal: Dp = 16.dp
-    val exploreShowBlockChipOuterTop: Dp = 8.dp
-
-    /** 新版发现分类区的最大高度（超高时内部滚动，保证内容列表可见） */
-    val exploreShowKindsMaxHeight: Dp = 280.dp
-
-    // ── 新版订阅文章布局（对齐 item_rss_article_1/4 的图高）──
-
-    /** 单列大图条目的图片高度（对齐 item_rss_article_1 的 220dp） */
-    val rssModernCardImageHeight: Dp = 220.dp
-
-    /** 三列网格条目的图片高度（对齐 item_rss_article_4 的 182dp） */
-    val rssModernCompactImageHeight: Dp = 182.dp
 
     // ── 弹窗 ──
 

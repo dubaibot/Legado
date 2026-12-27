@@ -1793,8 +1793,8 @@ object VideoPlay : CoroutineScope by MainScope(){
             AppLog.put("VideoRoutesDiag initSource book#volumes: volumes=${volumes.size}, routes=${rssRoutes?.size}, episodes=${rssEpisodes?.size}, routeIdx=$rssRouteIndex, epIdx=$rssEpisodeIndex")
             // 通知 UI 重建线路/集数选择器：书源卷章映射完成即刷新（首次进入/切换影片共用）
             postEvent(EventBus.UP_VIDEO_INFO, arrayListOf(1))
-            // video-booksource-align-rss AD-01：书源侧 VideoPlaybackQueue 接入删除（单页化后
-            // 无扁平位映射/占位页需求），组件文件保留供订阅源多集分页改造后续用
+            // video-booksource-align-rss AD-01：书源侧 VideoPlaybackQueue 已移除（单页化后
+            // 无扁平位映射/占位页需求）
         } else if (bookSourceForRoutes.isVideoSource(bookForToc?.type) ||
             bookForToc?.let(LocalMediaDirectory::isDirectory) == true) {
             // ui-batch-fix-0905：无卷书源回退——TOC 为扁平章节列表（无卷行）时映射整体跳过，

@@ -90,7 +90,6 @@ import io.legado.app.help.webView.WebViewPool
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.model.VideoPlay
-import io.legado.app.model.VideoPlaybackQueue
 import io.legado.app.help.video.VideoPlaylistHolder
 import io.legado.app.service.VideoPlayService
 import io.legado.app.service.DlnaCastService
@@ -3100,7 +3099,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         RssSearchSourceHolder.clear()
         // video-playlist-continuity 铁律3：清理播放列表 Holder（防残留列表导致后续单影片错误续播）
         VideoPlaylistHolder.clear()
-        VideoPlaybackQueue.clear()
     }
 
     private fun destroyWeb() {

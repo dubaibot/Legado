@@ -27,7 +27,7 @@
             android:layout_height="24dp"
             android:layout_marginEnd="10dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_volume_up"
+            android:src="@drawable/ic_player_unmute"
             android:tint="@android:color/white" />
 
         <ProgressBar

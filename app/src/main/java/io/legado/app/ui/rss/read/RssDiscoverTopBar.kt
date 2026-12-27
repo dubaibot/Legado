@@ -99,7 +99,7 @@ fun RssDiscoverTopBar(
                     Icon(
                         painter = painterResource(
                             if (favoriteActive) R.drawable.ic_topbar_star_filled
-                            else R.drawable.ic_topbar_star_outline
+                            else R.drawable.ic_star_border
                         ),
                         contentDescription = "收藏",
                         modifier = Modifier.size(iconSize),

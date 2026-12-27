@@ -436,10 +436,6 @@
         <activity
             android:name=".ui.book.explore.ExploreShowActivity"
             android:launchMode="singleTop" />
-        <!-- 新版发现界面 -->
-        <activity
-            android:name=".ui.main.explore.ExploreNewActivity"
-            android:launchMode="singleTop" />
         <!-- 订阅源调试 -->
         <activity
             android:name=".ui.rss.source.debug.RssSourceDebugActivity"
@@ -603,6 +599,11 @@
                 <data android:mimeType="application/azw3" />
                 <data android:mimeType="application/x-mobi8-ebook" />
                 <data android:mimeType="application/octet-stream" />
+                <!-- Python 插件源（.py） -->
+                <data android:mimeType="text/x-python" />
+                <data android:mimeType="application/x-python" />
+                <data android:mimeType="application/x-python-code" />
+                <data android:mimeType="text/x-script.python" />
             </intent-filter>
             <!-- Works when an app doesn't know the media type, e.g. Dropbox -->
             <intent-filter>
@@ -658,6 +659,10 @@
                 <data android:pathAdvancedPattern=".*\\.7[zZ]" />
                 <data android:pathPattern=".*\\.7z" />
                 <data android:pathPattern=".*\\.7Z" />
+                <!-- PY 源 -->
+                <data android:pathAdvancedPattern=".*\\.[pP][yY]" />
+                <data android:pathPattern=".*\\.py" />
+                <data android:pathPattern=".*\\.PY" />
             </intent-filter>
         </activity>
 

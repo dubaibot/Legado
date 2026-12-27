@@ -30,11 +30,6 @@ import android.webkit.WebViewClient
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.size
 import com.script.rhino.runScriptWithContext
@@ -55,14 +50,8 @@ import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.association.OnLineImportActivity
-import io.legado.app.ui.book.search.SearchActivity
-import io.legado.app.ui.book.search.SearchContentType
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.login.SourceLoginActivity
-import io.legado.app.ui.main.discovery.DiscoverSourceType
-import io.legado.app.ui.main.discovery.DiscoverViewModel
-import io.legado.app.ui.main.discovery.SourcePickerDialog
-import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.applyTopBarConfig
 import io.legado.app.ui.widget.applyTopBarWallpaper
@@ -135,11 +124,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     private lateinit var pooledWebView: PooledWebView
     private lateinit var currentWebView: WebView
 
-    private var titleText by mutableStateOf("")
-    private var showSourcePicker by mutableStateOf(false)
-    private var favoriteActive by mutableStateOf(false)
-    private var ttsPlaying by mutableStateOf(false)
-    private val discoverViewModel: DiscoverViewModel by viewModels()
+    private var starMenuItem: MenuItem? = null
+    private var ttsMenuItem: MenuItem? = null
     private var isFullscreen = false
     private var wasScreenOff = false
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -212,13 +198,14 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        setupTopBar()
+        binding.titleBar.applyTopBarConfig()
+        binding.titleBar.applyTopBarWallpaper()
         pooledWebView = WebViewPool.acquire(this)
         currentWebView = pooledWebView.realWebView
         binding.webViewContainer.addView(currentWebView)
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         viewModel.upTtsMenuData.observe(this) { upTtsMenu(it) }
-        viewModel.upTitleData.observe(this) { titleText = it.orEmpty() }
+        viewModel.upTitleData.observe(this) { binding.titleBar.title = it }
         initView()
         initWebView()
         initLiveData()
@@ -286,71 +273,61 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         }
     }
 
-    private fun setupTopBar() {
-        binding.topBarCompose.setContent {
-            LegadoTheme {
-                val sources by discoverViewModel.sources.collectAsStateWithLifecycle()
-                val currentSource by discoverViewModel.currentSource.collectAsStateWithLifecycle()
-                val currentRss = sources.firstOrNull {
-                    it.type == DiscoverSourceType.RSS && it.url == viewModel.rssSource?.sourceUrl
-                } ?: currentSource
-                RssDiscoverTopBar(
-                    sourceName = titleText.ifBlank { viewModel.rssSource?.sourceName ?: "订阅源" },
-                    loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
-                    favoriteActive = favoriteActive,
-                    onPickSource = { showSourcePicker = true },
-                    onFavorite = { viewModel.addFavorite() },
-                    onLogin = {
-                        startActivity<SourceLoginActivity> {
-                            putExtra("type", "rssSource")
-                            putExtra("key", viewModel.rssSource?.sourceUrl)
-                        }
-                    },
-                    onMenuItem = ::onTopBarMenuItem,
-                    menuItems = buildList {
-                        add(R.id.menu_share_it to stringResource(R.string.share))
-                        if (viewModel.rssArticle != null) {
-                            add(
-                                R.id.menu_aloud to stringResource(
-                                    if (ttsPlaying) R.string.aloud_stop else R.string.read_aloud
-                                )
-                            )
-                        }
-                        add(R.id.menu_browser_open to stringResource(R.string.open_in_browser))
-                        add(R.id.menu_read_record to stringResource(R.string.read_record))
-                        add(R.id.menu_edit_source to stringResource(R.string.edit_source))
-                        add(R.id.menu_log to stringResource(R.string.log))
-                    },
-                    onSearch = if (!viewModel.rssSource?.searchUrl.isNullOrBlank()) {
-                        {
-                            SearchActivity.start(
-                                this@ReadRssActivity,
-                                null,
-                                searchType = SearchContentType.RSS,
-                                sourceKey = viewModel.rssSource?.sourceUrl,
-                                requestFocusOnStart = true,
-                            )
-                        }
-                    } else null,
-                )
-                SourcePickerDialog(
-                    visible = showSourcePicker,
-                    sources = sources,
-                    currentSource = currentRss,
-                    onDismiss = { showSourcePicker = false },
-                    onSelected = { source ->
-                        showSourcePicker = false
-                        setResult(RESULT_OK, Intent().putExtra("switchSourceKey", source.key))
-                        finish()
-                    },
-                    onRssSelected = { source ->
-                        showSourcePicker = false
-                        setResult(RESULT_OK, Intent().putExtra("switchRssUrl", source.url))
-                        finish()
-                    },
-                )
+    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.rss_read, menu)
+        return super.onCompatCreateOptionsMenu(menu)
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        starMenuItem = menu.findItem(R.id.menu_rss_star)
+        ttsMenuItem = menu.findItem(R.id.menu_aloud)
+        upStarMenu()
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+        menu.findItem(R.id.menu_login)?.isVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank()
+        return super.onMenuOpened(featureId, menu)
+    }
+
+    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            R.id.menu_rss_refresh -> refresh()
+
+            R.id.menu_rss_star -> {
+                if (viewModel.rssStar == null) {
+                    viewModel.addFavorite()
+                } else {
+                    showDialogFragment(RssFavoritesDialog(viewModel.rssStar!!))
+                }
             }
+
+            R.id.menu_share_it -> {
+                currentWebView.url?.let {
+                    share(it)
+                } ?: viewModel.rssArticle?.let {
+                    share(it.link)
+                } ?: toastOnUi(R.string.null_url)
+            }
+
+            R.id.menu_aloud -> readAloud()
+            R.id.menu_login -> startActivity<SourceLoginActivity> {
+                putExtra("type", "rssSource")
+                putExtra("key", viewModel.rssSource?.sourceUrl)
+            }
+
+            R.id.menu_browser_open -> currentWebView.url?.let {
+                openUrl(it)
+            } ?: toastOnUi("url null")
+            R.id.menu_edit_source -> viewModel.rssSource?.sourceUrl?.let {
+                editSourceResult.launch {
+                    putExtra("sourceUrl", it)
+                }
+            }
+            R.id.menu_log -> showDialogFragment<AppLogDialog>()
+            R.id.menu_read_record -> showDialogFragment(ReadRecordDialog(viewModel.rssSource?.sourceUrl))
         }
+        return super.onCompatOptionsItemSelected(item)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -378,33 +355,6 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
                 window.addFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
             }
-        }
-    }
-
-    private fun onTopBarMenuItem(itemId: Int) {
-        when (itemId) {
-            R.id.menu_share_it -> {
-                currentWebView.url?.let {
-                    share(it)
-                } ?: viewModel.rssArticle?.let {
-                    share(it.link)
-                } ?: toastOnUi(R.string.null_url)
-            }
-
-            R.id.menu_aloud -> readAloud()
-
-            R.id.menu_browser_open -> currentWebView.url?.let {
-                openUrl(it)
-            } ?: toastOnUi("url null")
-
-            R.id.menu_edit_source -> viewModel.rssSource?.sourceUrl?.let {
-                editSourceResult.launch {
-                    putExtra("sourceUrl", it)
-                }
-            }
-
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            R.id.menu_read_record -> showDialogFragment(ReadRecordDialog(viewModel.rssSource?.sourceUrl))
         }
     }
 
@@ -628,11 +578,29 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     private fun upStarMenu() {
-        favoriteActive = viewModel.rssStar != null
+        starMenuItem?.isVisible = true
+        if (viewModel.rssStar != null) {
+            starMenuItem?.setIcon(R.drawable.ic_topbar_star_filled)
+            starMenuItem?.setTitle(R.string.in_favorites)
+        } else {
+            starMenuItem?.setIcon(R.drawable.ic_star_border)
+            starMenuItem?.setTitle(R.string.out_favorites)
+        }
+        starMenuItem?.icon?.setTintMutate(binding.titleBar.topBarContentColor())
+        ttsMenuItem?.isVisible = viewModel.rssArticle != null
     }
 
     private fun upTtsMenu(isPlaying: Boolean) {
-        ttsPlaying = isPlaying
+        lifecycleScope.launch {
+            if (isPlaying) {
+                ttsMenuItem?.setIcon(R.drawable.ic_stop_black_24dp)
+                ttsMenuItem?.setTitle(R.string.aloud_stop)
+            } else {
+                ttsMenuItem?.setIcon(R.drawable.ic_volume_up)
+                ttsMenuItem?.setTitle(R.string.read_aloud)
+            }
+            ttsMenuItem?.icon?.setTintMutate(binding.titleBar.topBarContentColor())
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -936,9 +904,9 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                     && title.isNotBlank()
                     && url != BLANK_HTML
                     && !url.contains(title)) {
-                    titleText = title
+                    binding.titleBar.title = title
                 } else {
-                    titleText = viewModel.upTitleData.value.orEmpty()
+                    binding.titleBar.title = viewModel.upTitleData.value
                 }
             }
             viewModel.rssSource?.injectJs?.let {

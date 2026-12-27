@@ -15,11 +15,14 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.utils.showDialogFragment
 import kotlinx.coroutines.launch
 
 /**
@@ -52,9 +55,43 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
         val uris = (result.uris + listOfNotNull(result.uri)).distinct()
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
-            val summary = LocalSourceImport.importUris(requireContext(), uris)
-            Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
-            pyViewModel.refreshSources()
+            val prepared = LocalSourceImport.prepareUris(requireContext(), uris)
+            if (prepared.contents.isNotEmpty()) {
+                showDialogFragment(
+                    SourceConfirmImportDialog(
+                        contents = prepared.contents,
+                        onImported = { _, _, name, count ->
+                            Toast.makeText(
+                                requireContext(),
+                                "已导入「$name」（$count 项）",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            pyViewModel.refreshSources()
+                        },
+                        onClosed = {
+                            if (prepared.pendingPyUris.isNotEmpty()) {
+                                confirmPyImports(prepared.pendingPyUris) {
+                                    pyViewModel.refreshSources()
+                                }
+                            }
+                        },
+                    )
+                )
+            } else if (prepared.pendingPyUris.isNotEmpty()) {
+                confirmPyImports(prepared.pendingPyUris) {
+                    pyViewModel.refreshSources()
+                }
+            } else {
+                Toast.makeText(
+                    requireContext(),
+                    if (prepared.failedCount > 0) {
+                        "导入失败：${prepared.failedCount} 个文件无法识别"
+                    } else {
+                        "未选择有效文件"
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         }
     }
 

@@ -165,6 +165,7 @@ import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.ui.widget.components.dialog.AppAdaptiveDialog
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.utils.showDialogFragment
@@ -1091,9 +1092,11 @@ private fun HomepageQuickEntries(
 
     if (showSelectDialog) {
         HomepageQuickSourceSelectDialog(
-            onConfirm = { selected ->
+            onSaved = { selected ->
                 quickSources = selected
                 HomepageQuickSourceStore.save(context, selected)
+            },
+            onDismiss = {
                 showSelectDialog = false
             },
         )
@@ -1316,14 +1319,20 @@ private fun QuickEntryCell(
 fun HomepageImportDialog(
     onDismiss: () -> Unit,
     onImported: (type: String, key: String, name: String, count: Int) -> Unit,
-    onLocalImportRequested: () -> Unit,
+    onLocalImportRequested: () -> Unit = {},
     initialText: String = "",
+    initialContents: List<String> = emptyList(),
+    confirmOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember(initialText) { mutableStateOf(initialText) }
     var autoParsed by remember { mutableStateOf(false) }
-    var drafts by remember { mutableStateOf<List<ImportSourceDraft>>(emptyList()) }
+    val initialDrafts = remember(initialContents) {
+        var key = 0
+        initialContents.flatMap { parseImportContent(it) { key++ } }
+    }
+    var drafts by remember { mutableStateOf<List<ImportSourceDraft>>(initialDrafts) }
     var expandedGroupKey by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -1331,39 +1340,10 @@ fun HomepageImportDialog(
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val rssGroups by appDb.rssSourceDao.flowGroups()
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    var nextKey by remember { mutableIntStateOf(0) }
+    var nextKey by remember { mutableIntStateOf(initialDrafts.size) }
 
-    fun parseContent(content: String): List<ImportSourceDraft> {
-        val text = content.trim().removePrefix("\uFEFF")
-        if (text.isBlank()) return emptyList()
-        val element = runCatching { JsonParser.parseString(text) }.getOrNull() ?: return emptyList()
-        val objects = when (element) {
-            is JsonArray -> element.filterIsInstance<JsonObject>()
-            is JsonObject -> listOf(element)
-            else -> emptyList()
-        }
-        return objects.mapNotNull { obj ->
-            when {
-                obj.has("bookSourceUrl") -> ImportSourceDraft(
-                    key = nextKey++,
-                    isBook = true,
-                    json = obj.deepCopy(),
-                    name = obj.stringField("bookSourceName"),
-                    group = obj.stringField("bookSourceGroup"),
-                )
-
-                obj.has("sourceUrl") -> ImportSourceDraft(
-                    key = nextKey++,
-                    isBook = false,
-                    json = obj.deepCopy(),
-                    name = obj.stringField("sourceName"),
-                    group = obj.stringField("sourceGroup"),
-                )
-
-                else -> null
-            }
-        }
-    }
+    fun parseContent(content: String): List<ImportSourceDraft> =
+        parseImportContent(content) { nextKey++ }
 
     fun parseInput(rawText: String = input) {
         if (loading) return
@@ -1421,7 +1401,7 @@ fun HomepageImportDialog(
     }
 
     LaunchedEffect(initialText) {
-        if (initialText.isNotBlank() && !autoParsed) {
+        if (!confirmOnly && initialContents.isEmpty() && initialText.isNotBlank() && !autoParsed) {
             autoParsed = true
             parseInput(initialText)
         }
@@ -1475,10 +1455,31 @@ fun HomepageImportDialog(
         onDismiss()
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!loading) onDismiss() },
-        title = { Text(if (drafts.isEmpty()) "导入" else "确认导入") },
-        text = {
+    AppAdaptiveDialog(
+        title = if (drafts.isEmpty()) "导入" else "确认导入",
+        onDismiss = { if (!loading) onDismiss() },
+        buttons = {
+            if (drafts.isEmpty()) {
+                TextButton(onClick = onDismiss, enabled = !loading) { Text("取消") }
+                if (!confirmOnly) {
+                    TextButton(onClick = { parseInput() }, enabled = !loading) { Text("解析") }
+                }
+            } else {
+                TextButton(
+                    onClick = {
+                        if (confirmOnly) {
+                            onDismiss()
+                        } else {
+                            drafts = emptyList()
+                            message = null
+                        }
+                    },
+                    enabled = !loading,
+                ) { Text(if (confirmOnly) "取消" else "返回") }
+                TextButton(onClick = { confirmImport() }, enabled = !loading) { Text("导入") }
+            }
+        },
+        content = {
             Column(
                 modifier = if (drafts.isEmpty()) {
                     Modifier.fillMaxWidth()
@@ -1487,20 +1488,28 @@ fun HomepageImportDialog(
                 },
             ) {
                 if (drafts.isEmpty()) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.fillMaxWidth().height(140.dp),
-                        label = { Text("粘贴链接或书源/订阅源内容") },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onLocalImportRequested, enabled = !loading) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_import),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                    if (confirmOnly) {
+                        Text(
+                            text = "未识别到书源或订阅源",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = pageSecondaryTextColor(),
                         )
-                        Text("  本地导入", modifier = Modifier.padding(start = 4.dp))
+                    } else {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            modifier = Modifier.fillMaxWidth().height(140.dp),
+                            label = { Text("粘贴链接或书源/订阅源内容") },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = onLocalImportRequested, enabled = !loading) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_import),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text("  本地导入", modifier = Modifier.padding(start = 4.dp))
+                        }
                     }
                 } else {
                     Text(
@@ -1592,27 +1601,42 @@ fun HomepageImportDialog(
                 }
             }
         },
-        confirmButton = {
-            if (drafts.isEmpty()) {
-                TextButton(onClick = { parseInput() }, enabled = !loading) { Text("解析") }
-            } else {
-                TextButton(onClick = { confirmImport() }, enabled = !loading) { Text("导入") }
-            }
-        },
-        dismissButton = {
-            if (drafts.isEmpty()) {
-                TextButton(onClick = onDismiss, enabled = !loading) { Text("取消") }
-            } else {
-                TextButton(
-                    onClick = {
-                        drafts = emptyList()
-                        message = null
-                    },
-                    enabled = !loading,
-                ) { Text("返回") }
-            }
-        },
     )
+}
+
+private fun parseImportContent(
+    content: String,
+    keyProvider: () -> Int,
+): List<ImportSourceDraft> {
+    val text = content.trim().removePrefix("\uFEFF")
+    if (text.isBlank()) return emptyList()
+    val element = runCatching { JsonParser.parseString(text) }.getOrNull() ?: return emptyList()
+    val objects = when (element) {
+        is JsonArray -> element.filterIsInstance<JsonObject>()
+        is JsonObject -> listOf(element)
+        else -> emptyList()
+    }
+    return objects.mapNotNull { obj ->
+        when {
+            obj.has("bookSourceUrl") -> ImportSourceDraft(
+                key = keyProvider(),
+                isBook = true,
+                json = obj.deepCopy(),
+                name = obj.stringField("bookSourceName"),
+                group = obj.stringField("bookSourceGroup"),
+            )
+
+            obj.has("sourceUrl") -> ImportSourceDraft(
+                key = keyProvider(),
+                isBook = false,
+                json = obj.deepCopy(),
+                name = obj.stringField("sourceName"),
+                group = obj.stringField("sourceGroup"),
+            )
+
+            else -> null
+        }
+    }
 }
 
 private data class ImportSourceDraft(

@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.book.explore.ExploreShowActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.file.HandleFileContract
@@ -24,6 +26,7 @@ import io.legado.app.ui.main.discovery.DiscoverSourceType
 import io.legado.app.ui.main.discovery.DiscoverViewModel
 import io.legado.app.ui.main.rss.RssSourceLauncher
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.launch
 
@@ -39,18 +42,47 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
         val uris = (result.uris + listOfNotNull(result.uri)).distinct()
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
-            val summary = LocalSourceImport.importUris(requireContext(), uris)
-            summary.imported.firstOrNull()?.let { source ->
-                localImportNotice = ImportedSourceNotice(
-                    type = source.type,
-                    key = source.key,
-                    name = source.name,
-                    count = summary.total,
+            val prepared = LocalSourceImport.prepareUris(requireContext(), uris)
+            if (prepared.contents.isNotEmpty()) {
+                showDialogFragment(
+                    SourceConfirmImportDialog(
+                        contents = prepared.contents,
+                        onImported = { type, key, name, count ->
+                            localImportNotice = ImportedSourceNotice(type, key, name, count)
+                            Toast.makeText(
+                                requireContext(),
+                                "已导入「$name」（$count 项）",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            discoverViewModel.refresh()
+                            pyViewModel.refreshSources()
+                        },
+                        onClosed = {
+                            if (prepared.pendingPyUris.isNotEmpty()) {
+                                confirmPyImports(prepared.pendingPyUris) {
+                                    discoverViewModel.refresh()
+                                    pyViewModel.refreshSources()
+                                }
+                            }
+                        },
+                    )
                 )
+            } else if (prepared.pendingPyUris.isNotEmpty()) {
+                confirmPyImports(prepared.pendingPyUris) {
+                    discoverViewModel.refresh()
+                    pyViewModel.refreshSources()
+                }
+            } else {
+                Toast.makeText(
+                    requireContext(),
+                    if (prepared.failedCount > 0) {
+                        "导入失败：${prepared.failedCount} 个文件无法识别"
+                    } else {
+                        "未选择有效文件"
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
             }
-            Toast.makeText(requireContext(), summary.message(), Toast.LENGTH_LONG).show()
-            discoverViewModel.refresh()
-            pyViewModel.refreshSources()
         }
     }
 

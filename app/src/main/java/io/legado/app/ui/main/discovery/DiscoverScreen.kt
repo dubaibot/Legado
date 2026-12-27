@@ -224,6 +224,7 @@ fun DiscoverScreen(
     bottomPaddingPx: Int,
     scrollToTopRequest: Int,
     scrollPositionCache: MutableMap<String, Int>,
+    suppressRssPreload: Boolean = false,
     onSearchRequested: () -> Unit,
     onSettingsRequested: () -> Unit,
     onEditRequested: (DiscoverSourceItem) -> Unit,
@@ -315,7 +316,8 @@ fun DiscoverScreen(
     LaunchedEffect(homeSources) {
         viewModel.refresh()
     }
-    LaunchedEffect(selected, homeSources) {
+    LaunchedEffect(selected, homeSources, suppressRssPreload) {
+        if (selected?.type == DiscoverSourceType.RSS && suppressRssPreload) return@LaunchedEffect
         onStartHtmlVisibilityChanged(selected?.type == DiscoverSourceType.RSS && !selected.startHtml.isNullOrBlank())
         selected?.let { source ->
             when (source.type) {
@@ -416,17 +418,21 @@ fun DiscoverScreen(
                 if (selected?.type == DiscoverSourceType.RSS) {
                     val source = selected
                     val isStartHtmlArticle = !source.startHtml.isNullOrBlank() && !startHtmlOnHomePage
+                    val canFavoriteArticle = !startHtmlOnHomePage && !startHtmlPageUrl.isNullOrBlank()
                     val rssFavoriteIcon = if (isStartHtmlArticle && startHtmlExistingStar != null) {
                         R.drawable.ic_topbar_star_filled
                     } else {
-                        R.drawable.ic_topbar_star_outline
+                        R.drawable.ic_star_border
                     }
                     IconButton(
                         onClick = {
-                            if (isStartHtmlArticle && !startHtmlPageUrl.isNullOrBlank()) {
+                            if (canFavoriteArticle) {
                                 showFavoriteDialog = true
                             } else {
-                                context.startActivity(Intent(context, RssFavoritesActivity::class.java))
+                                context.startActivity(
+                                    Intent(context, RssFavoritesActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
                             }
                         },
                         modifier = Modifier.size(actionContainerSize),
@@ -564,6 +570,9 @@ fun DiscoverScreen(
             when (selected?.type) {
                 DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, filtersExpandedByDefault, onBookTapped)
                 DiscoverSourceType.RSS -> {
+                    if (suppressRssPreload) {
+                        Box(Modifier.fillMaxSize())
+                    } else {
                     val isSinglePage = selected.singleUrl && selected.startHtml.isNullOrBlank()
                     if (!selected.startHtml.isNullOrBlank() || isSinglePage) {
                         val html = rssViewModel.startHtml
@@ -597,6 +606,7 @@ fun DiscoverScreen(
                         }
                     } else {
                         RssContent(rssViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, onArticleTapped)
+                    }
                     }
                 }
                 DiscoverSourceType.HOME -> HomeContent(pyViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, filtersExpandedByDefault)

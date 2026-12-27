@@ -8,101 +8,56 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
-import io.legado.app.help.python.PyLoader
-import io.legado.app.help.source.SourceHelp
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 本地书源 / 订阅源 / py 源统一导入，直接入库，不再回弹解析草稿 */
+/** 本地书源 / 订阅源 / py 源统一导入预处理，解析后回弹确认弹窗 */
 object LocalSourceImport {
 
     val allowExtensions = arrayOf("txt", "json", "py")
 
-    data class ImportedSource(
-        val type: String,
-        val key: String,
-        val name: String,
+    data class Prepared(
+        val contents: List<String> = emptyList(),
+        val sourceCount: Int = 0,
+        val failedCount: Int = 0,
+        val pendingPyUris: List<Uri> = emptyList(),
+        val pyCount: Int = 0,
     )
 
-    data class Summary(
-        val bookCount: Int = 0,
-        val rssCount: Int = 0,
-        val pyCount: Int = 0,
-        val failedCount: Int = 0,
-        val imported: List<ImportedSource> = emptyList(),
-    ) {
-        val total: Int get() = bookCount + rssCount + pyCount
+    suspend fun prepareUris(context: Context, uris: List<Uri>): Prepared =
+        withContext(Dispatchers.IO) {
+            var sourceCount = 0
+            var failedCount = 0
+            var pyCount = 0
+            val contents = ArrayList<String>()
+            val pendingPyUris = ArrayList<Uri>()
 
-        fun message(): String = if (total == 0) {
-            if (failedCount > 0) "导入失败：$failedCount 个文件无法识别" else "未选择有效文件"
-        } else if (failedCount == 0) {
-            "导入成功 $total 个源（书源 $bookCount / 订阅源 $rssCount / py 源 $pyCount）"
-        } else {
-            "导入成功 $total 个源，失败 $failedCount 个"
-        }
-    }
-
-    suspend fun importUris(context: Context, uris: List<Uri>): Summary = withContext(Dispatchers.IO) {
-        var bookCount = 0
-        var rssCount = 0
-        var pyCount = 0
-        var failedCount = 0
-        val books = ArrayList<BookSource>()
-        val rssSources = ArrayList<RssSource>()
-        val imported = ArrayList<ImportedSource>()
-
-        uris.distinct().forEach { uri ->
-            runCatching {
-                val name = displayName(context, uri)
-                val content = context.contentResolver.openInputStream(uri)?.use {
-                    it.readBytes().toString(Charsets.UTF_8)
-                }.orEmpty()
-                if (isPy(name, content)) {
-                    if (PyLoader.installFromUri(uri, name)) {
+            uris.distinct().forEach { uri ->
+                runCatching {
+                    val name = displayName(context, uri)
+                    val content = context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    }.orEmpty()
+                    if (isPy(name, content)) {
+                        pendingPyUris.add(uri)
                         pyCount++
-                        imported.add(ImportedSource("py", pyPluginId(uri, name), name))
                     } else {
-                        failedCount++
+                        val parsed = parseSources(content)
+                        val count = parsed.first.size + parsed.second.size
+                        if (count == 0) {
+                            failedCount++
+                        } else {
+                            contents.add(content)
+                            sourceCount += count
+                        }
                     }
-                } else {
-                    val parsed = parseSources(content)
-                    books.addAll(parsed.first)
-                    rssSources.addAll(parsed.second)
-                    if (parsed.first.isEmpty() && parsed.second.isEmpty()) failedCount++
+                }.onFailure {
+                    failedCount++
                 }
-            }.onFailure {
-                failedCount++
             }
+            Prepared(contents, sourceCount, failedCount, pendingPyUris, pyCount)
         }
-        if (books.isNotEmpty()) {
-            runCatching { SourceHelp.insertBookSource(*books.toTypedArray()) }
-                .onSuccess {
-                    bookCount += books.size
-                    imported.addAll(books.map {
-                        ImportedSource("book", "BOOK:${it.bookSourceUrl}", it.bookSourceName)
-                    })
-                }
-                .onFailure { failedCount += books.size }
-        }
-        if (rssSources.isNotEmpty()) {
-            runCatching { SourceHelp.insertRssSource(*rssSources.toTypedArray()) }
-                .onSuccess {
-                    rssCount += rssSources.size
-                    imported.addAll(rssSources.map {
-                        ImportedSource("rss", "RSS:${it.sourceUrl}", it.sourceName)
-                    })
-                }
-                .onFailure { failedCount += rssSources.size }
-        }
-        Summary(bookCount, rssCount, pyCount, failedCount, imported)
-    }
-
-    private fun pyPluginId(uri: Uri, displayName: String): String {
-        val name = uri.lastPathSegment?.substringAfterLast('/')
-            ?: displayName.ifBlank { "plugin.py" }
-        return name.substringBeforeLast('.').ifBlank { "plugin" }
-    }
 
     private fun displayName(context: Context, uri: Uri): String = runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)

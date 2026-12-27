@@ -524,7 +524,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
 
     public override fun lockTouchLogic() {
         super.lockTouchLogic()
-        rightLock?.setImageResource(if (mLockCurScreen) R.drawable.lock else R.drawable.unlock)
+        rightLock?.setImageResource(if (mLockCurScreen) R.drawable.ic_player_lock else R.drawable.ic_player_unlock)
         syncCenterControls()
     }
 
@@ -879,8 +879,8 @@ class VideoPlayer: StandardGSYVideoPlayer {
 
     private fun updateMuteIcon() {
         ivMute?.setImageResource(
-            if (isMuted) R.drawable.ic_volume_off
-            else R.drawable.ic_volume_up
+            if (isMuted) R.drawable.ic_player_mute
+            else R.drawable.ic_player_unmute
         )
     }
 
@@ -1090,12 +1090,10 @@ class VideoPlayer: StandardGSYVideoPlayer {
 
     private fun initView() {
         isNeedLockFull = true //使用锁定按钮
-        setEnlargeImageRes(R.drawable.ic_player_fullscreen_normal)
-        setShrinkImageRes(R.drawable.ic_player_fullscreen_exit_bold)
-        mFullscreenButton?.setImageResource(
-            if (mIfCurrentIsFullscreen) R.drawable.ic_player_fullscreen_exit_bold
-            else R.drawable.ic_player_fullscreen_normal
-        )
+        // 全屏图标唯一来源：GSY 的 getEnlargeImageRes/getShrinkImageRes 全链路解析。
+        // cloneTo() 会复制这两个字段，全屏克隆自动继承，无需覆盖库默认 PNG 或手工 setImageResource。
+        setEnlargeImageRes(R.drawable.ic_player_fullscreen)
+        setShrinkImageRes(R.drawable.ic_player_fullscreen_exit)
         playbackSpeed = findViewById(R.id.playback_speed)
         playbackSpeed?.contentDescription = "${playSpeed.takeIf { it > 0f } ?: 1.0f}X"
         playbackSpeed?.setOnClickListener {
@@ -1391,7 +1389,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
             val activity = CommonUtil.scanForActivity(context) as? VideoPlayerActivity
             visibility = if (book || activity?.canShelfExternalVideo() == true || VideoPlay.canFavoriteCurrent()) VISIBLE else GONE
             isSelected = activity?.isPlayerFavorite() ?: (if (book) VideoPlay.inBookshelf else VideoPlay.rssStar != null)
-            setImageResource(if (isSelected) R.drawable.ic_star else R.drawable.ic_star_border)
+            setImageResource(if (isSelected) R.drawable.ic_player_star else R.drawable.ic_player_star_border)
             imageTintList = ColorStateList.valueOf(
                 if (isSelected) ThemeStore.accentColor(context) else android.graphics.Color.WHITE
             )
@@ -1606,13 +1604,13 @@ class VideoPlayer: StandardGSYVideoPlayer {
                 val imageView = mStartButton as ImageView
                 when (mCurrentState) {
                     CURRENT_STATE_PLAYING -> {
-                        imageView.setImageResource(R.drawable.ic_pause_24dp)
+                        imageView.setImageResource(R.drawable.ic_player_pause)
                     }
                     CURRENT_STATE_ERROR -> {
-                        imageView.setImageResource(R.drawable.ic_pause_outline_24dp)
+                        imageView.setImageResource(R.drawable.ic_player_pause)
                     }
                     else -> {
-                        imageView.setImageResource(R.drawable.ic_play_24dp)
+                        imageView.setImageResource(R.drawable.ic_player_play)
                     }
                 }
             }

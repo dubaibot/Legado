@@ -83,7 +83,7 @@ class ImportItemParseException(
  * - 读取阶段即校验 [maxBytes]（字节）与 [maxCount]（条目数），超限直接拒绝（AD-18）；
  * - 每条解析失败带条目序号（[ImportItemParseException]）。
  *
- * **能力边界（诚实披露，勿当 O(1)）**：调用方（如 `ImportBookSourceViewModel`）仍需把结果
+ * **能力边界（诚实披露，勿当 O(1)）**：调用方（如 `SourceImportViewModel`）仍需把结果
  * 累积进其成员列表供查重/勾选使用 ⇒ 峰值仍随条目数增长；本函数消除的是「原始文本 + 中间
  * 列表副本」这两份额外常驻。
  *

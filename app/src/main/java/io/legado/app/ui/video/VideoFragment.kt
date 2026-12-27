@@ -612,7 +612,7 @@ class VideoFragment : Fragment() {
      */
     fun updateStarState(isStarred: Boolean) {
         btnStar?.setImageResource(
-            if (isStarred) R.drawable.ic_star else R.drawable.ic_star_border
+            if (isStarred) R.drawable.ic_player_star else R.drawable.ic_player_star_border
         )
     }
 
@@ -1481,7 +1481,7 @@ class VideoFragment : Fragment() {
     private fun updateStarButtonState() {
         val isStarred = VideoPlay.rssStar != null
         btnStar?.setImageResource(
-            if (isStarred) R.drawable.ic_star else R.drawable.ic_star_border
+            if (isStarred) R.drawable.ic_player_star else R.drawable.ic_player_star_border
         )
         // video-live-favorite-fix AD-03：可见性与顶栏同源（`VideoPlay.canFavoriteCurrent()`）——
         // 旧口径 `book == null && !singleUrl` 与顶栏 `rssStar/rssRecord != null` 不一致，已收敛。
@@ -1499,7 +1499,7 @@ class VideoFragment : Fragment() {
      */
     private fun updateFullscreenButtonIcon(isInFullScreen: Boolean) {
         btnFullscreen?.setImageResource(
-            if (isInFullScreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen
+            if (isInFullScreen) R.drawable.ic_player_fullscreen_exit else R.drawable.ic_player_fullscreen
         )
     }
 

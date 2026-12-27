@@ -62,11 +62,11 @@ import io.legado.app.lib.theme.getSecondaryTextColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.about.CrashLogsDialog
-import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.association.ImportDictRuleDialog
 import io.legado.app.ui.association.ImportHttpTtsDialog
 import io.legado.app.ui.association.ImportReplaceRuleDialog
-import io.legado.app.ui.association.ImportRssSourceDialog
+import io.legado.app.ui.association.SourceImportDialog
+import io.legado.app.ui.association.SourceKind
 import io.legado.app.ui.association.ImportTxtTocRuleDialog
 import io.legado.app.ui.main.discovery.DiscoverFragment
 import io.legado.app.ui.main.homepage.HomeFragment
@@ -934,10 +934,10 @@ class MainActivity :
     override fun openImportUi(type: Int, source: String) {
         when (type) {
             0 -> showDialogFragment(
-                ImportBookSourceDialog(source),
+                SourceImportDialog(source, SourceKind.BOOK_SOURCE),
             )
             1 -> showDialogFragment(
-                ImportRssSourceDialog(source),
+                SourceImportDialog(source, SourceKind.RSS_SOURCE),
             )
             2 -> showDialogFragment(
                 ImportReplaceRuleDialog(source),
@@ -1621,9 +1621,9 @@ class MainActivity :
             val (url, type, customWord) = StringUtils.unShibboleth(text)
             when (type) {
                 StringUtils.BOOK_SOURCE ->
-                    showDialogFragment(ImportBookSourceDialog(url))
+                    showDialogFragment(SourceImportDialog(url, SourceKind.BOOK_SOURCE))
                 StringUtils.RSS_SOURCE ->
-                    showDialogFragment(ImportRssSourceDialog(url))
+                    showDialogFragment(SourceImportDialog(url, SourceKind.RSS_SOURCE))
                 StringUtils.DICT_RULE ->
                     showDialogFragment(ImportDictRuleDialog(url))
                 StringUtils.REPLACE_RULE ->

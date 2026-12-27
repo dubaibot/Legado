@@ -28,11 +28,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -99,23 +101,70 @@ private val quickSourceTabs = listOf(
  */
 @Composable
 fun HomepageQuickSourceSelectDialog(
-    onConfirm: (List<HomepageQuickSourceStore.QuickSource>) -> Unit,
+    onSaved: (List<HomepageQuickSourceStore.QuickSource>) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val selected = remember {
-        mutableStateListOf<HomepageQuickSourceStore.QuickSource>().apply {
-            addAll(HomepageQuickSourceStore.load())
+    var savedSources by remember {
+        mutableStateOf(HomepageQuickSourceStore.load())
+    }
+    val draftChecked = remember {
+        mutableStateListOf<String>().apply {
+            addAll(savedSources.map(HomepageQuickSourceStore::identity))
         }
     }
-    fun currentSelected() = selected.toList()
+    val draftOrder = remember {
+        mutableStateListOf<String>().apply {
+            addAll(savedSources.map(HomepageQuickSourceStore::identity))
+        }
+    }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    fun buildSaveResult(rawItems: List<QuickSourceEntry>): List<HomepageQuickSourceStore.QuickSource> {
+        val baselineMap = savedSources.associateBy(HomepageQuickSourceStore::identity)
+        val rawMap = rawItems.associateBy { HomepageQuickSourceStore.identity(it.source) }
+        val checkedSet = draftChecked.toSet()
+        val result = ArrayList<HomepageQuickSourceStore.QuickSource>()
+        draftOrder.forEach { id ->
+            if (id in checkedSet) {
+                (baselineMap[id] ?: rawMap[id]?.source)?.let(result::add)
+            }
+        }
+        rawItems.forEach { entry ->
+            val id = HomepageQuickSourceStore.identity(entry.source)
+            if (id in checkedSet && id !in draftOrder) {
+                result.add(entry.source)
+            }
+        }
+        return result
+    }
+    fun hasUnsavedChanges(rawItems: List<QuickSourceEntry>): Boolean =
+        buildSaveResult(rawItems).map(HomepageQuickSourceStore::identity) !=
+            savedSources.map(HomepageQuickSourceStore::identity)
+    fun saveDraft(rawItems: List<QuickSourceEntry>) {
+        val result = buildSaveResult(rawItems)
+        savedSources = result
+        draftOrder.clear()
+        draftOrder.addAll(result.map(HomepageQuickSourceStore::identity))
+        draftChecked.clear()
+        draftChecked.addAll(result.map(HomepageQuickSourceStore::identity))
+        onSaved(result)
+    }
+    fun requestExit(rawItems: List<QuickSourceEntry>) {
+        if (hasUnsavedChanges(rawItems)) {
+            showExitConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+    var exitHandler: () -> Unit = { onDismiss() }
     Dialog(
-        onDismissRequest = { onConfirm(currentSelected()) },
+        onDismissRequest = { exitHandler() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
         LegadoComposeTheme {
-            val context = LocalContext.current
             val palette = rememberAppManagementPalette()
             val discoverViewModel: DiscoverViewModel = viewModel()
             val pyViewModel: PyHomepageViewModel = viewModel()
@@ -157,30 +206,26 @@ fun HomepageQuickSourceSelectDialog(
                     }
                 }
             }
-            val selectedKeySet = selected.map { HomepageQuickSourceStore.identity(it) }.toSet()
+            exitHandler = { requestExit(rawItems) }
+            val checkedKeySet = draftChecked.toSet()
+            val savedKeySet = savedSources.map(HomepageQuickSourceStore::identity).toSet()
             var selectedTab by rememberSaveable { mutableStateOf("ALL") }
             var selectedGroup by rememberSaveable { mutableStateOf("全部") }
             var query by rememberSaveable { mutableStateOf("") }
 
             fun toggle(source: HomepageQuickSourceStore.QuickSource, checked: Boolean? = null) {
                 val identity = HomepageQuickSourceStore.identity(source)
-                val nextChecked = checked ?: (identity !in selectedKeySet)
-                val existingIndex = selected.indexOfFirst {
-                    HomepageQuickSourceStore.identity(it) == identity
-                }
+                val nextChecked = checked ?: (identity !in checkedKeySet)
                 if (nextChecked) {
-                    if (existingIndex < 0) selected.add(source)
-                } else if (existingIndex >= 0) {
-                    selected.removeAt(existingIndex)
+                    if (identity !in checkedKeySet) draftChecked.add(identity)
+                } else {
+                    draftChecked.remove(identity)
                 }
             }
 
-            val sortedItems = run {
-                val order = selected.map { HomepageQuickSourceStore.identity(it) }
-                rawItems.sortedBy { entry ->
-                    val idx = order.indexOf(HomepageQuickSourceStore.identity(entry.source))
-                    if (idx >= 0) idx else Int.MAX_VALUE
-                }
+            val draftRank = draftOrder.withIndex().associate { it.value to it.index }
+            val sortedItems = rawItems.sortedBy { entry ->
+                draftRank[HomepageQuickSourceStore.identity(entry.source)] ?: Int.MAX_VALUE
             }
             val tabItems = if (selectedTab == "ALL") {
                 sortedItems
@@ -209,19 +254,15 @@ fun HomepageQuickSourceSelectDialog(
             val currentKeys = currentItems.map {
                 HomepageQuickSourceStore.identity(it.source)
             }.toSet()
-            val allCurrentSelected = currentKeys.isNotEmpty() && currentKeys.all { it in selectedKeySet }
+            val allCurrentSelected = currentKeys.isNotEmpty() && currentKeys.all { it in checkedKeySet }
             val listState = rememberLazyListState()
             val reorderState = rememberReorderableLazyListState(listState) { from, to ->
                 val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
                 val toKey = to.key as? String ?: return@rememberReorderableLazyListState
-                val fromIndex = selected.indexOfFirst {
-                    HomepageQuickSourceStore.identity(it) == fromKey
-                }
-                val toIndex = selected.indexOfFirst {
-                    HomepageQuickSourceStore.identity(it) == toKey
-                }
+                val fromIndex = draftOrder.indexOf(fromKey)
+                val toIndex = draftOrder.indexOf(toKey)
                 if (fromIndex >= 0 && toIndex >= 0) {
-                    selected.add(toIndex, selected.removeAt(fromIndex))
+                    draftOrder.add(toIndex, draftOrder.removeAt(fromIndex))
                 }
             }
 
@@ -281,7 +322,7 @@ fun HomepageQuickSourceSelectDialog(
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = { onConfirm(currentSelected()) }) {
+                            IconButton(onClick = { requestExit(rawItems) }) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_arrow_back),
                                     contentDescription = "返回",
@@ -299,6 +340,35 @@ fun HomepageQuickSourceSelectDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(horizontal = 12.dp),
+                            )
+                            IconButton(onClick = { saveDraft(rawItems) }) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_save),
+                                    contentDescription = "保存",
+                                    tint = topBarContentColor,
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_image),
+                                contentDescription = null,
+                                tint = topBarContentColor.copy(alpha = 0.78f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "提示：在首页长按快捷入口图标，可自定义图标图片",
+                                color = topBarContentColor.copy(alpha = 0.78f),
+                                fontSize = 12.sp,
+                                fontFamily = palette.settings.bodyFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         LegadoMiuixCard(
@@ -416,7 +486,8 @@ fun HomepageQuickSourceSelectDialog(
                                 key = { HomepageQuickSourceStore.identity(it.source) },
                             ) { entry ->
                                 val identity = HomepageQuickSourceStore.identity(entry.source)
-                                val checked = identity in selectedKeySet
+                                val checked = identity in checkedKeySet
+                                val canDrag = checked && identity in savedKeySet
                                 ReorderableItem(reorderState, key = identity) { isDragging ->
                                     Row(
                                         modifier = Modifier
@@ -424,7 +495,7 @@ fun HomepageQuickSourceSelectDialog(
                                             .clickable { toggle(entry.source) }
                                             .zIndex(if (isDragging) 1f else 0f)
                                             .then(
-                                                if (checked) Modifier.longPressDraggableHandle()
+                                                if (canDrag) Modifier.longPressDraggableHandle()
                                                 else Modifier
                                             )
                                             .padding(vertical = 8.dp),
@@ -480,7 +551,7 @@ fun HomepageQuickSourceSelectDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "已选 ${selected.size}/${rawItems.size} 项",
+                            text = "已选 ${draftChecked.size}/${rawItems.size} 项",
                             color = palette.settings.bottomBarText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -492,9 +563,7 @@ fun HomepageQuickSourceSelectDialog(
                                 .clickable {
                                     if (allCurrentSelected) {
                                         currentKeys.forEach { key ->
-                                            selected.removeAll {
-                                                HomepageQuickSourceStore.identity(it) == key
-                                            }
+                                            draftChecked.remove(key)
                                         }
                                     } else {
                                         currentItems.forEach { toggle(it.source, true) }
@@ -508,7 +577,7 @@ fun HomepageQuickSourceSelectDialog(
                             onClick = {
                                 currentItems.forEach {
                                     val identity = HomepageQuickSourceStore.identity(it.source)
-                                    toggle(it.source, identity !in selectedKeySet)
+                                    toggle(it.source, identity !in checkedKeySet)
                                 }
                             },
                             minWidth = 64.dp,
@@ -521,11 +590,11 @@ fun HomepageQuickSourceSelectDialog(
                             palette = palette.miuix,
                             danger = true,
                             onClick = {
-                                if (selected.isEmpty()) {
+                                if (draftChecked.isEmpty()) {
                                     Toast.makeText(context, "暂无可清理的已选项", Toast.LENGTH_SHORT)
                                         .show()
                                 } else {
-                                    selected.clear()
+                                    draftChecked.clear()
                                 }
                             },
                             minWidth = 72.dp,
@@ -534,6 +603,37 @@ fun HomepageQuickSourceSelectDialog(
                         )
                     }
                 }
+            }
+            if (showExitConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showExitConfirm = false },
+                    title = { Text("尚未保存") },
+                    text = { Text("快捷入口源已修改，是否保存？") },
+                    confirmButton = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { showExitConfirm = false }) {
+                                Text("继续编辑")
+                            }
+                            TextButton(
+                                onClick = {
+                                    showExitConfirm = false
+                                    onDismiss()
+                                }
+                            ) {
+                                Text("直接离开")
+                            }
+                            TextButton(
+                                onClick = {
+                                    showExitConfirm = false
+                                    saveDraft(rawItems)
+                                    onDismiss()
+                                }
+                            ) {
+                                Text("保存并离开")
+                            }
+                        }
+                    },
+                )
             }
         }
     }

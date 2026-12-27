@@ -14,6 +14,7 @@ import io.legado.app.utils.compress.ZipUtils
 class FileAssociationViewModel(application: Application) : BaseAssociationViewModel(application) {
     val importBookLiveData = MutableLiveData<Uri>()
     val importRedThemeLiveData = MutableLiveData<Uri>()
+    val pyImportLiveData = MutableLiveData<String>()
     val onLineImportLive = MutableLiveData<Uri>()
     val openBookLiveData = MutableLiveData<Book>()
     val notSupportedLiveData = MutableLiveData<Pair<Uri, String>>()
@@ -55,6 +56,10 @@ class FileAssociationViewModel(application: Application) : BaseAssociationViewMo
     }
 
     private fun dispatch(fileDoc: FileDoc) {
+        if (fileDoc.name.endsWith(".py", ignoreCase = true)) {
+            pyImportLiveData.postValue(fileDoc.uri.toString())
+            return
+        }
         kotlin.runCatching {
             if (fileDoc.openInputStream().getOrNull().isJson()) {
                 importJson(fileDoc.uri)

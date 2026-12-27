@@ -2,6 +2,7 @@ package io.legado.app.ui.rss.source.manage
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.widget.Toast
 import android.view.Menu
 import android.view.MenuItem
 import android.view.SubMenu
@@ -21,8 +22,11 @@ import io.legado.app.help.DirectLinkUpload
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
-import io.legado.app.ui.association.ImportRssSourceDialog
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.SourceImportDialog
+import io.legado.app.ui.association.SourceKind
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.SelectActionBar
@@ -72,11 +76,25 @@ class RssSourceActivity : VMBaseActivity<ActivityRssSourceBinding, RssSourceView
     private var groupMenu: SubMenu? = null
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
-        showDialogFragment(ImportRssSourceDialog(it))
+        showDialogFragment(SourceImportDialog(it, SourceKind.RSS_SOURCE))
     }
     private val importDoc = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            showDialogFragment(ImportRssSourceDialog(uri.toString()))
+            lifecycleScope.launch {
+                val prepared = LocalSourceImport.prepareUris(
+                    this@RssSourceActivity,
+                    listOf(uri),
+                )
+                if (prepared.contents.isEmpty()) {
+                    Toast.makeText(
+                        this@RssSourceActivity,
+                        "导入失败：无法识别订阅源",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    showDialogFragment(SourceConfirmImportDialog(prepared.contents))
+                }
+            }
         }
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {
@@ -396,7 +414,7 @@ class RssSourceActivity : VMBaseActivity<ActivityRssSourceBinding, RssSourceView
                         aCache.put(importRecordKey, cacheUrls.joinToString(","))
                     }
                     showDialogFragment(
-                        ImportRssSourceDialog(it)
+                        SourceImportDialog(it, SourceKind.RSS_SOURCE)
                     )
                 }
             }

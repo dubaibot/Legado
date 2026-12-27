@@ -78,8 +78,10 @@ import io.legado.app.model.Debug
 import io.legado.app.ui.book.source.check.CheckSourceActivity
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.lib.theme.view.ThemeSwitch
-import io.legado.app.ui.association.ImportBookSourceDialog
-import io.legado.app.ui.association.ImportRssSourceDialog
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.SourceImportDialog
+import io.legado.app.ui.association.SourceKind
+import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchPill
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
@@ -187,9 +189,43 @@ class SourceManageActivity : BaseComposeActivity() {
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
             try {
-                val summary = LocalSourceImport.importUris(this@SourceManageActivity, uris)
-                Toast.makeText(this@SourceManageActivity, summary.message(), Toast.LENGTH_LONG).show()
-                refreshHomeSources()
+                val prepared = LocalSourceImport.prepareUris(this@SourceManageActivity, uris)
+                if (prepared.contents.isNotEmpty()) {
+                    showDialogFragment(
+                        SourceConfirmImportDialog(
+                            contents = prepared.contents,
+                            onImported = { _, _, name, count ->
+                                Toast.makeText(
+                                    this@SourceManageActivity,
+                                    "已导入「$name」（$count 项）",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                                lifecycleScope.launch { refreshHomeSources() }
+                            },
+                            onClosed = {
+                                if (prepared.pendingPyUris.isNotEmpty()) {
+                                    confirmPyImports(prepared.pendingPyUris) {
+                                        lifecycleScope.launch { refreshHomeSources() }
+                                    }
+                                }
+                            },
+                        )
+                    )
+                } else if (prepared.pendingPyUris.isNotEmpty()) {
+                    confirmPyImports(prepared.pendingPyUris) {
+                        lifecycleScope.launch { refreshHomeSources() }
+                    }
+                } else {
+                    Toast.makeText(
+                        this@SourceManageActivity,
+                        if (prepared.failedCount > 0) {
+                            "导入失败：${prepared.failedCount} 个文件无法识别"
+                        } else {
+                            "未选择有效文件"
+                        },
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -665,8 +701,8 @@ class SourceManageActivity : BaseComposeActivity() {
 
     private fun importSource(type: Int, text: String) {
         when (type) {
-            0 -> showDialogFragment(ImportBookSourceDialog(text))
-            1 -> showDialogFragment(ImportRssSourceDialog(text))
+            0 -> showDialogFragment(SourceImportDialog(text, SourceKind.BOOK_SOURCE))
+            1 -> showDialogFragment(SourceImportDialog(text, SourceKind.RSS_SOURCE))
         }
     }
 

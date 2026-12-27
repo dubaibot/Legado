@@ -32,6 +32,7 @@ object PyLoader {
     data class PyPluginMeta(
         val id: String = "",
         val name: String = "",
+        val group: String = "",
         val version: String = "1.0.0",
         val type: String = "video",
         val author: String = "",
@@ -69,6 +70,14 @@ object PyLoader {
     }
 
     /**
+     * 安装插件：按元信息对象写入 meta.json 并 reload。
+     */
+    fun install(pluginId: String, pyContent: String, meta: PyPluginMeta): Boolean {
+        val normalized = meta.copy(id = pluginId)
+        return install(pluginId, pyContent, gson.toJson(normalized))
+    }
+
+    /**
      * 从 SAF Uri 安装插件。
      * 文件名作为 pluginId（去除 .py 扩展名）。
      * 自定义显示名称写入 meta.json。
@@ -82,11 +91,15 @@ object PyLoader {
             val pyContent = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
                 ?: return false
 
-            var metaJson = """{"id":"$pluginId","name":"${displayName?.ifBlank { pluginId } ?: pluginId}","type":"video"}"""
+            val meta = PyPluginMeta(
+                id = pluginId,
+                name = displayName?.ifBlank { pluginId } ?: pluginId,
+                type = "video"
+            )
 
             // 如果 uri 指向一个目录（rar/zip），需要解压后读取 plugin.py
             // 简化实现：仅支持单个 .py 文件
-            install(pluginId, pyContent, metaJson)
+            install(pluginId, pyContent, meta)
         } catch (e: Exception) {
             LogUtils.d(TAG, "installFromUri failed: ${e.message}")
             false
@@ -149,6 +162,34 @@ object PyLoader {
     }
 
     /**
+     * 读取已安装插件元信息。
+     */
+    fun getMeta(pluginId: String): PyPluginMeta? {
+        return try {
+            val metaFile = File(File(pluginsDir, pluginId), "meta.json")
+            if (!metaFile.exists()) return null
+            val meta = gson.fromJson(metaFile.readText(), PyPluginMeta::class.java) ?: return null
+            meta.copy(id = meta.id.ifBlank { pluginId }, group = meta.group.orEmpty())
+        } catch (e: Exception) {
+            LogUtils.d(TAG, "getMeta failed: $pluginId: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * 读取已安装插件源码。
+     */
+    fun getContent(pluginId: String): String? {
+        return try {
+            val pluginFile = File(File(pluginsDir, pluginId), "plugin.py")
+            if (!pluginFile.exists()) null else pluginFile.readText()
+        } catch (e: Exception) {
+            LogUtils.d(TAG, "getContent failed: $pluginId: ${e.message}")
+            null
+        }
+    }
+
+    /**
      * 列出已安装插件。
      */
     fun listInstalled(): List<PyPlugin> {
@@ -158,6 +199,8 @@ object PyLoader {
                 val metaFile = File(dir, "meta.json")
                 if (!metaFile.exists()) return@mapNotNull null
                 val meta = gson.fromJson(metaFile.readText(), PyPluginMeta::class.java)
+                    ?.let { it.copy(id = dir.name, group = it.group.orEmpty()) }
+                    ?: return@mapNotNull null
                 PyPlugin(meta, isLoaded(dir.name))
             }
             ?: emptyList()

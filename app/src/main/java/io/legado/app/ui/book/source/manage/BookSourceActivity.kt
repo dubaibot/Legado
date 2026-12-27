@@ -35,13 +35,16 @@ import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.CheckSource
 import io.legado.app.model.Debug
-import io.legado.app.ui.association.ImportBookSourceDialog
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.SourceImportDialog
+import io.legado.app.ui.association.SourceKind
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.config.CheckSourceConfig
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
@@ -111,11 +114,21 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     private var locateSourceName: String? = null
     private val qrResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
-        showDialogFragment(ImportBookSourceDialog(it))
+        showDialogFragment(SourceImportDialog(it, SourceKind.BOOK_SOURCE))
     }
     private val importDoc = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
-            showDialogFragment(ImportBookSourceDialog(uri.toString()))
+            lifecycleScope.launch {
+                val prepared = LocalSourceImport.prepareUris(
+                    this@BookSourceActivity,
+                    listOf(uri),
+                )
+                if (prepared.contents.isEmpty()) {
+                    toastOnUi("导入失败：无法识别书源")
+                } else {
+                    showDialogFragment(SourceConfirmImportDialog(prepared.contents))
+                }
+            }
         }
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {
@@ -688,7 +701,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
                         cacheUrls.add(0, it)
                         aCache.put(importRecordKey, cacheUrls.joinToString(","))
                     }
-                    showDialogFragment(ImportBookSourceDialog(it))
+                    showDialogFragment(SourceImportDialog(it, SourceKind.BOOK_SOURCE))
                 }
             }
             cancelButton()

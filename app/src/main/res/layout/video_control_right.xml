@@ -15,12 +15,12 @@
         style="@style/VideoControlCircle"
         android:layout_marginBottom="12dp"
         android:contentDescription="锁屏"
-        android:src="@drawable/unlock" />
+        android:src="@drawable/ic_player_unlock" />
 
     <ImageView
         android:id="@+id/right_rotate"
         style="@style/VideoControlCircle"
         android:contentDescription="旋转屏幕"
-        android:src="@drawable/ic_rotate_right" />
+        android:src="@drawable/ic_player_rotate" />
 
 </LinearLayout>

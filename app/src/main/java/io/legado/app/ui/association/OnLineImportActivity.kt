@@ -23,10 +23,10 @@ class OnLineImportActivity :
         viewModel.successLive.observe(this) {
             when (it.first) {
                 "bookSource" -> showDialogFragment(
-                    ImportBookSourceDialog(it.second, true)
+                    SourceImportDialog(it.second, SourceKind.BOOK_SOURCE, true)
                 )
                 "rssSource" -> showDialogFragment(
-                    ImportRssSourceDialog(it.second, true)
+                    SourceImportDialog(it.second, SourceKind.RSS_SOURCE, true)
                 )
                 "replaceRule" -> showDialogFragment(
                     ImportReplaceRuleDialog(it.second, true)
@@ -56,11 +56,11 @@ class OnLineImportActivity :
             }
             when (it.path) {
                 "/bookSource" -> showDialogFragment(
-                    ImportBookSourceDialog(url, true)
+                    SourceImportDialog(url, SourceKind.BOOK_SOURCE, true)
                 )
 
                 "/rssSource" -> showDialogFragment(
-                    ImportRssSourceDialog(url, true)
+                    SourceImportDialog(url, SourceKind.RSS_SOURCE, true)
                 )
 
                 "/replaceRule" -> showDialogFragment(
@@ -86,10 +86,10 @@ class OnLineImportActivity :
                 )
                 "/importonline" -> when (it.host) {
                     "booksource" -> showDialogFragment(
-                        ImportBookSourceDialog(url, true)
+                        SourceImportDialog(url, SourceKind.BOOK_SOURCE, true)
                     )
                     "rsssource" -> showDialogFragment(
-                        ImportRssSourceDialog(url, true)
+                        SourceImportDialog(url, SourceKind.RSS_SOURCE, true)
                     )
                     "replace" -> showDialogFragment(
                         ImportReplaceRuleDialog(url, true)
