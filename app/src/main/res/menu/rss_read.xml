@@ -4,7 +4,7 @@
     <item
         android:id="@+id/menu_rss_refresh"
         android:title="@string/refresh"
-        android:icon="@drawable/ic_refresh_black_24dp"
+        android:icon="@drawable/ic_topbar_refresh"
         app:showAsAction="always" />
 
     <item
@@ -16,13 +16,13 @@
     <item
         android:id="@+id/menu_share_it"
         android:title="@string/share"
-        android:icon="@drawable/ic_share"
+        android:icon="@drawable/ic_topbar_share"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_aloud"
         android:title="@string/read_aloud"
-        android:icon="@drawable/ic_volume_up"
+        android:icon="@drawable/ic_topbar_volume_up"
         app:showAsAction="ifRoom" />
 
     <item

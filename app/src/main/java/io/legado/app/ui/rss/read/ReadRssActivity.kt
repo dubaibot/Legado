@@ -295,10 +295,9 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             R.id.menu_rss_refresh -> refresh()
 
             R.id.menu_rss_star -> {
-                if (viewModel.rssStar == null) {
-                    viewModel.addFavorite()
-                } else {
-                    showDialogFragment(RssFavoritesDialog(viewModel.rssStar!!))
+                val star = viewModel.ensureFavorite()
+                if (star != null) {
+                    showDialogFragment(RssFavoritesDialog(star))
                 }
             }
 
@@ -359,15 +358,18 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     }
 
     override fun updateFavorite(title: String?, group: String?) {
-        viewModel.rssArticle?.let {
+        val article = viewModel.rssArticle
+        if (article != null) {
             if (title != null) {
-                it.title = title
+                article.title = title
             }
             if (group != null) {
-                it.group = group
+                article.group = group
             }
+            viewModel.updateFavorite()
+        } else {
+            viewModel.updateFavorite(title, group)
         }
-        viewModel.updateFavorite()
     }
 
     override fun deleteFavorite() {
@@ -596,7 +598,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 ttsMenuItem?.setIcon(R.drawable.ic_stop_black_24dp)
                 ttsMenuItem?.setTitle(R.string.aloud_stop)
             } else {
-                ttsMenuItem?.setIcon(R.drawable.ic_volume_up)
+                ttsMenuItem?.setIcon(R.drawable.ic_topbar_volume_up)
                 ttsMenuItem?.setTitle(R.string.read_aloud)
             }
             ttsMenuItem?.icon?.setTintMutate(binding.titleBar.topBarContentColor())

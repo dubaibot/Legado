@@ -90,6 +90,11 @@ class DiscoverViewModel : ViewModel() {
         appCtx.putPrefString(PreferKey.discoverSelectedSource, key)
     }
 
+    /** 从快捷入口等外部路径直接进入某源时清空返回历史，使系统返回直达首页 */
+    fun clearSourceHistory() {
+        sourceHistory.clear()
+    }
+
     /** 返回上一个发现源；没有可返回的源时返回 false */
     fun backSource(): Boolean {
         while (sourceHistory.isNotEmpty()) {

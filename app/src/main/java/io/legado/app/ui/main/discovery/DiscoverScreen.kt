@@ -235,6 +235,7 @@ fun DiscoverScreen(
     onNetworkImportRequested: (Int, String) -> Unit,
     onExportSourceRequested: (DiscoverSourceItem) -> Unit,
     onStartHtmlVisibilityChanged: (Boolean) -> Unit,
+    onReturnToHome: () -> Unit,
     onLoginRequested: (DiscoverSourceItem) -> Unit,
     onHomeSourceTapped: (DiscoverSourceItem) -> Unit,
     onRssSourceTapped: (DiscoverSourceItem) -> Unit,
@@ -318,7 +319,9 @@ fun DiscoverScreen(
     LaunchedEffect(homeSources) {
         viewModel.refresh()
     }
-    LaunchedEffect(selected, homeSources, suppressRssPreload) {
+    // 以稳定的源 key 驱动加载，避免 homeSources 或源对象重建引发重复 selectStartHtml，
+    // 进而造成 WebView 重建与概率白屏。
+    LaunchedEffect(selected?.key, suppressRssPreload) {
         if (selected?.type == DiscoverSourceType.RSS && suppressRssPreload) return@LaunchedEffect
         onStartHtmlVisibilityChanged(selected?.type == DiscoverSourceType.RSS && !selected.startHtml.isNullOrBlank())
         selected?.let { source ->
@@ -367,15 +370,58 @@ fun DiscoverScreen(
     )) {
         val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
         val actionIconSize = 24.dp
+        val refreshCurrentSource: () -> Unit = {
+            val source = selected
+            when (source?.type) {
+                DiscoverSourceType.BOOK -> bookViewModel.retry()
+                DiscoverSourceType.RSS -> {
+                    if (!source.startHtml.isNullOrBlank()) {
+                        rssViewModel.selectStartHtml(source.url, force = true)
+                    } else {
+                        rssViewModel.selectSource(source.url, force = true)
+                    }
+                }
+                DiscoverSourceType.HOME -> {
+                    onHomeSourceTapped(source)
+                    pyViewModel.refreshCurrent()
+                }
+
+                else -> Unit
+            }
+        }
         Box(
             modifier = Modifier
                 .pageTopBarBackground(topBarColors)
                 .windowInsetsPadding(WindowInsets.statusBars),
         ) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (selected?.type == DiscoverSourceType.RSS) {
+                    IconButton(
+                        onClick = { if (!viewModel.backSource()) onReturnToHome() },
+                        modifier = Modifier.size(actionContainerSize),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_topbar_arrow_back),
+                            contentDescription = "返回",
+                            modifier = Modifier.size(actionIconSize),
+                            tint = topBarColors.contentColor,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = refreshCurrentSource,
+                    modifier = Modifier.size(actionContainerSize),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_topbar_refresh),
+                        contentDescription = "刷新",
+                        modifier = Modifier.size(actionIconSize),
+                        tint = topBarColors.contentColor,
+                    )
+                }
                 Row(
                     modifier = Modifier.weight(1f).clickable { showSourceMenu = true }
-                        .padding(start = 12.dp, end = 4.dp),
+                        .padding(start = 4.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                         Text(
@@ -410,7 +456,7 @@ fun DiscoverScreen(
                         modifier = Modifier.size(actionContainerSize),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_login_person_bold),
+                            painter = painterResource(R.drawable.ic_topbar_person),
                             contentDescription = "登录",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -453,7 +499,7 @@ fun DiscoverScreen(
                         modifier = Modifier.size(actionContainerSize),
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_tune),
+                            painterResource(R.drawable.ic_topbar_tune),
                             "设置",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -596,7 +642,9 @@ fun DiscoverScreen(
                             RssStartHtmlContent(
                                 source!!, if (isSinglePage) "" else html.orEmpty(),
                                 rssViewModel.startHtmlUserAgent, rssViewModel.startHtmlCookie,
-                                onClose = { viewModel.backSource() },
+                                onClose = {
+                                    if (!viewModel.backSource()) onReturnToHome()
+                                },
                                 pageUrl = if (isSinglePage) singlePageUrl else null,
                                 headers = rssViewModel.startHtmlHeaders,
                                 onPageStateChanged = { isHome, pageUrl, pageTitle ->
@@ -1734,9 +1782,10 @@ private fun RssStartHtmlContent(
     headers: Map<String, String> = emptyMap(),
     onPageStateChanged: (isHome: Boolean, pageUrl: String?, pageTitle: String?) -> Unit = { _, _, _ -> },
 ) {
-    key(source.sourceUrl, html, userAgent, cookie, pageUrl, headers) {
+    key(source.sourceUrl, html, userAgent, cookie, pageUrl) {
         var webView by remember { mutableStateOf<WebView?>(null) }
         var isResumed by remember { mutableStateOf(false) }
+        var isStartHtmlHome by remember(pageUrl) { mutableStateOf(pageUrl == null) }
         val lifecycleOwner = LocalLifecycleOwner.current
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
@@ -1749,7 +1798,13 @@ private fun RssStartHtmlContent(
         }
         val closePage: () -> Unit = {
             val current = webView
-            if (current?.canGoBack() == true) current.goBack() else onClose()
+            // 停在 startHtml 首页时直接退出，避免 WebView 历史把系统返回吞掉，
+            // 导致无法返回上一个源或首页。
+            if (current?.canGoBack() == true && !isStartHtmlHome) {
+                current.goBack()
+            } else {
+                onClose()
+            }
         }
         BackHandler(enabled = isResumed, onBack = closePage)
         run {
@@ -1780,6 +1835,7 @@ private fun RssStartHtmlContent(
                                         url.startsWith("data:") || url.startsWith("about:")
                                 )
                             )
+                            isStartHtmlHome = isHome
                             onPageStateChanged(isHome, if (isHome) null else url, view?.title)
                         }
                         webViewClient = object : WebViewClient() {

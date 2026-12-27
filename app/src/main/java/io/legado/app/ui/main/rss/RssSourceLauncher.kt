@@ -6,6 +6,7 @@ import androidx.activity.result.ActivityResultLauncher
 import com.script.rhino.runScriptWithContext
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssSource
+import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.rss.article.RssSortActivity
 import io.legado.app.ui.rss.read.ReadRssActivity
 import io.legado.app.utils.openUrl
@@ -66,25 +67,37 @@ object RssSourceLauncher {
                 return
             }
             val (singleUrl, startHtml) = result
+            val mainActivity = findMainActivity(context)
             fun launch(intent: Intent) {
                 if (launcher != null) launcher.launch(intent) else context.startActivity(intent)
+            }
+            fun openInDiscover(): Boolean {
+                // startHtml / singleUrl 订阅源统一由发现页内嵌承载，使用发现顶栏，
+                // 不再另起传统订阅正文 Activity，避免顶栏割裂、白屏与返回栈混乱。
+                if (mainActivity == null) return false
+                mainActivity.openRssSourceInDiscover(rssSource.sourceUrl)
+                return true
             }
             when {
                 singleUrl != null -> {
                     if (singleUrl.startsWith("http", true)) {
-                        launch(ReadRssActivity.buildIntent(
-                            context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl,
-                            fromDiscover = fromDiscover,
-                        ))
+                        if (!openInDiscover()) {
+                            launch(ReadRssActivity.buildIntent(
+                                context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl,
+                                fromDiscover = fromDiscover,
+                            ))
+                        }
                     } else {
                         context.openUrl(singleUrl)
                     }
                 }
                 !startHtml.isNullOrBlank() -> {
-                    launch(ReadRssActivity.buildIntent(
-                        context, true, rssSource.sourceUrl, rssSource.sourceName,
-                        startHtml = startHtml, fromDiscover = fromDiscover,
-                    ))
+                    if (!openInDiscover()) {
+                        launch(ReadRssActivity.buildIntent(
+                            context, true, rssSource.sourceUrl, rssSource.sourceName,
+                            startHtml = startHtml, fromDiscover = fromDiscover,
+                        ))
+                    }
                 }
                 else -> launch(Intent(context, RssSortActivity::class.java).apply {
                     putExtra("sourceUrl", rssSource.sourceUrl)
@@ -95,6 +108,15 @@ object RssSourceLauncher {
             val message = it.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
             context.toastOnUi(message ?: "订阅源解析失败")
         }
+    }
+
+    private fun findMainActivity(context: Context): MainActivity? {
+        var current: Context? = context
+        while (current != null) {
+            if (current is MainActivity) return current
+            current = (current as? android.content.ContextWrapper)?.baseContext
+        }
+        return null
     }
 
     /** 与原 RssViewModel.getSingleUrl() 解析规则完全一致 */

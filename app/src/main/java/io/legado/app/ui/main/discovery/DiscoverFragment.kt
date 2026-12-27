@@ -208,7 +208,6 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
             }
             !data.getStringExtra("switchRssUrl").isNullOrBlank() -> {
                 val url = data.getStringExtra("switchRssUrl")!!
-                suppressRssPreload = true
                 discoverViewModel.selectSource("RSS:$url")
                 RssSourceLauncher.openByUrl(
                     requireContext(), viewLifecycleOwner.lifecycleScope,
@@ -342,6 +341,9 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                             if (visible) bottomPaddingPx = 0
                             else bottomPaddingPx = (activity as? MainActivity)?.mainContentBottomPadding() ?: 0
                         },
+                        onReturnToHome = {
+                            (activity as? MainActivity)?.switchToHomePage()
+                        },
                         onLoginRequested = { source ->
                             startActivity<SourceLoginActivity> {
                                 putExtra(
@@ -355,15 +357,20 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                             pyViewModel.selectSource(source.id)
                         },
                         onRssSourceTapped = { item ->
-                            suppressRssPreload = true
                             discoverViewModel.selectSource(item.key)
-                            RssSourceLauncher.openByUrl(
-                                requireContext(),
-                                viewLifecycleOwner.lifecycleScope,
-                                item.url,
-                                rssLauncher,
-                                fromDiscover = true,
-                            )
+                            if (item.startHtml.isNullOrBlank() && !item.singleUrl) {
+                                // 传统订阅源仍打开分类页；startHtml / singleUrl 由发现页内嵌承载
+                                suppressRssPreload = true
+                                RssSourceLauncher.openByUrl(
+                                    requireContext(),
+                                    viewLifecycleOwner.lifecycleScope,
+                                    item.url,
+                                    rssLauncher,
+                                    fromDiscover = true,
+                                )
+                            } else {
+                                suppressRssPreload = false
+                            }
                         },
                         onBookTapped = { book ->
                             if (book.type and BookType.video > 0) {

@@ -224,6 +224,29 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
+    /**
+     * 首次点击收藏按钮时同步构造收藏项并落库，让收藏配置弹窗当次即可弹出，
+     * 无需等异步落库后再点第二次。
+     */
+    fun ensureFavorite(): RssStar? {
+        rssStar?.let { return it }
+        val draft = rssArticle?.toStar() ?: rssSource?.let { source ->
+            RssStar(
+                origin = source.sourceUrl,
+                sort = "",
+                title = source.sourceName,
+                starTime = System.currentTimeMillis(),
+                link = source.sourceUrl,
+                group = source.sourceGroup ?: "默认分组",
+                type = 0,
+            )
+        } ?: return null
+        rssStar = draft
+        viewModelScope.launch(IO) { appDb.rssStarDao.insert(draft) }
+        upStarMenuData.postValue(true)
+        return draft
+    }
+
     fun updateFavorite() {
         execute {
             rssArticle?.toStar()?.let {
@@ -233,6 +256,18 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
         }.onSuccess {
             upStarMenuData.postValue(true)
         }
+    }
+
+    /** startHtml 正文页没有 rssArticle 时，直接按收藏项更新标题与分组 */
+    fun updateFavorite(title: String?, group: String?) {
+        val star = rssStar ?: return
+        val updated = star.copy(
+            title = title?.takeIf { it.isNotBlank() } ?: star.title,
+            group = group?.takeIf { it.isNotBlank() } ?: star.group,
+        )
+        rssStar = updated
+        viewModelScope.launch(IO) { appDb.rssStarDao.insert(updated) }
+        upStarMenuData.postValue(true)
     }
 
     fun delFavorite() {
