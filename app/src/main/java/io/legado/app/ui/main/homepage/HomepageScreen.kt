@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -55,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Refresh
@@ -518,7 +520,7 @@ private fun HomepageHomeContent(
                     modifier = Modifier.size(actionContainerSize),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_cfg_source),
+                        painter = painterResource(R.drawable.ic_topbar_source_manage),
                         contentDescription = "源管理",
                         tint = topBarColors.contentColor,
                         modifier = Modifier.size(actionIconSize),
@@ -571,7 +573,7 @@ private fun HomepageHomeContent(
                     modifier = Modifier.size(actionContainerSize),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_import),
+                        painter = painterResource(R.drawable.ic_topbar_import),
                         contentDescription = "导入",
                         tint = topBarColors.contentColor,
                         modifier = Modifier.size(actionIconSize),
@@ -1309,6 +1311,41 @@ fun HomepageImportDialog(
     val rssGroups by appDb.rssSourceDao.flowGroups()
         .collectAsStateWithLifecycle(initialValue = emptyList())
     var nextKey by remember { mutableIntStateOf(initialDrafts.size) }
+    var existingKeys by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var checkedKeys by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    // 检测草稿中哪些源已存在：新增默认勾选，已有源需手动勾选才覆盖导入
+    // 仅按源标识重算，避免编辑名称/分组时重置用户已勾选的覆盖项
+    val draftSignature = remember(drafts) {
+        drafts.joinToString("|") { "${it.key}:${it.isPy}:${it.pluginId}:${it.json}" }
+    }
+    LaunchedEffect(draftSignature) {
+        if (drafts.isEmpty()) {
+            existingKeys = emptySet()
+            checkedKeys = emptySet()
+            return@LaunchedEffect
+        }
+        val existing = withContext(Dispatchers.IO) {
+            drafts.associate { draft ->
+                val exists = when {
+                    draft.isPy -> runCatching {
+                        PyLoader.getMeta(draft.pluginId.ifBlank { "plugin" }) != null
+                    }.getOrDefault(false)
+                    draft.isBook -> {
+                        val url = draft.json.stringField("bookSourceUrl")
+                        url.isNotBlank() && appDb.bookSourceDao.getBookSource(url) != null
+                    }
+                    else -> {
+                        val url = draft.json.stringField("sourceUrl")
+                        url.isNotBlank() && appDb.rssSourceDao.getByKey(url) != null
+                    }
+                }
+                draft.key to exists
+            }
+        }
+        existingKeys = existing.filterValues { it }.keys.toSet()
+        checkedKeys = drafts.filterNot { existing[it.key] == true }.map { it.key }.toSet()
+    }
 
     fun parseContent(content: String): List<ImportSourceDraft> =
         parseImportContent(content) { nextKey++ }
@@ -1384,11 +1421,15 @@ fun HomepageImportDialog(
     }
 
     fun confirmImport() {
-        if (drafts.isEmpty()) return
+        val checkedDrafts = drafts.filter { it.key in checkedKeys }
+        if (checkedDrafts.isEmpty()) {
+            message = if (drafts.isEmpty()) "未识别到可导入的源" else "请至少勾选一个源"
+            return
+        }
         val books = ArrayList<BookSource>()
         val rssSources = ArrayList<RssSource>()
         val pyPlugins = ArrayList<Triple<String, String, String>>()
-        drafts.forEach { draft ->
+        checkedDrafts.forEach { draft ->
             val name = draft.name.trim()
             val group = draft.group.trim()
             when {
@@ -1451,6 +1492,10 @@ fun HomepageImportDialog(
                 }
             } else {
                 TextButton(
+                    onClick = { checkedKeys = drafts.map { it.key }.toSet() },
+                    enabled = !loading,
+                ) { Text("全选") }
+                TextButton(
                     onClick = {
                         if (confirmOnly) {
                             onDismiss()
@@ -1487,7 +1532,13 @@ fun HomepageImportDialog(
                             label = { Text("粘贴链接或书源/订阅源/py 源内容") },
                         )
                         Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = onLocalImportRequested, enabled = !loading) {
+                        TextButton(
+                            onClick = {
+                                onDismiss()
+                                onLocalImportRequested()
+                            },
+                            enabled = !loading,
+                        ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_import),
                                 contentDescription = null,
@@ -1498,37 +1549,59 @@ fun HomepageImportDialog(
                     }
                 } else {
                     Text(
-                        text = "识别到 ${drafts.size} 个源，可修改名称和分组",
+                        text = "识别到 ${drafts.size} 个源（已有 ${existingKeys.size} 个，勾选可覆盖导入）",
                         style = MaterialTheme.typography.bodySmall,
                         color = pageSecondaryTextColor(),
                     )
                     drafts.forEachIndexed { index, draft ->
+                        val checked = draft.key in checkedKeys
+                        val isExisting = draft.key in existingKeys
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         ) {
                             Column(Modifier.padding(10.dp)) {
-                                Text(
-                                    text = when {
-                                        draft.isPy -> "Py 源 ${index + 1}"
-                                        draft.isBook -> "书源 ${index + 1}"
-                                        else -> "订阅源 ${index + 1}"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                OutlinedTextField(
-                                    value = draft.name,
-                                    onValueChange = { value ->
-                                        drafts = drafts.map {
-                                            if (it.key == draft.key) it.copy(name = value) else it
-                                        }
-                                    },
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = when {
+                                            draft.isPy -> "Py 源 ${index + 1}"
+                                            draft.isBook -> "书源 ${index + 1}"
+                                            else -> "订阅源 ${index + 1}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (isExisting) {
+                                        Text(
+                                            text = " · 已有（勾选覆盖）",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = pageSecondaryTextColor(),
+                                        )
+                                    }
+                                }
+                                Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    singleLine = true,
-                                    label = { Text("名称") },
-                                )
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ImportCheckCircle(
+                                        checked = checked,
+                                        onCheckedChange = { next ->
+                                            checkedKeys = if (next) checkedKeys + draft.key else checkedKeys - draft.key
+                                        },
+                                    )
+                                    OutlinedTextField(
+                                        value = draft.name,
+                                        onValueChange = { value ->
+                                            drafts = drafts.map {
+                                                if (it.key == draft.key) it.copy(name = value) else it
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        label = { Text("名称") },
+                                    )
+                                }
                                 Box {
                                     OutlinedTextField(
                                         value = draft.group,
@@ -1591,6 +1664,36 @@ fun HomepageImportDialog(
             }
         },
     )
+}
+
+@Composable
+private fun ImportCheckCircle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp)
+            .size(22.dp)
+            .clickable { onCheckedChange(!checked) }
+            .clip(CircleShape)
+            .border(
+                width = 1.5.dp,
+                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                shape = CircleShape,
+            )
+            .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
 }
 
 private fun parseImportContent(

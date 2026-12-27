@@ -408,17 +408,6 @@ fun DiscoverScreen(
                         )
                     }
                 }
-                IconButton(
-                    onClick = refreshCurrentSource,
-                    modifier = Modifier.size(actionContainerSize),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_refresh),
-                        contentDescription = "刷新",
-                        modifier = Modifier.size(actionIconSize),
-                        tint = topBarColors.contentColor,
-                    )
-                }
                 Row(
                     modifier = Modifier.weight(1f).clickable { showSourceMenu = true }
                         .padding(start = 4.dp, end = 4.dp),
@@ -438,6 +427,17 @@ fun DiscoverScreen(
                             modifier = Modifier.size(20.dp),
                             tint = topBarColors.contentColor,
                         )
+                }
+                IconButton(
+                    onClick = refreshCurrentSource,
+                    modifier = Modifier.size(actionContainerSize),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_topbar_refresh),
+                        contentDescription = "刷新",
+                        modifier = Modifier.size(actionIconSize),
+                        tint = topBarColors.contentColor,
+                    )
                 }
                 IconButton(
                     onClick = onSearchRequested,
