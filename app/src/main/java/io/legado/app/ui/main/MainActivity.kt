@@ -981,13 +981,17 @@ class MainActivity :
             }
 
             "py" -> {
+                // 导入通知中的 key 为 "PY:<pluginId>"，而 PyHomepageViewModel 使用裸 pluginId，
+                // DiscoverViewModel 使用 "PY:<pluginId>" 作为源 key，需分别转换后选中。
+                val pluginId = key.removePrefix("PY:")
+                val discoverKey = "PY:$pluginId"
                 switchToDiscoverTab()
                 val pyViewModel = ViewModelProvider(this)[PyHomepageViewModel::class.java]
                 val discoverViewModel = ViewModelProvider(this)[DiscoverViewModel::class.java]
-                pyViewModel.selectSource(key)
-                discoverViewModel.sources.value
-                    .firstOrNull { it.type == DiscoverSourceType.HOME && it.id == key }
-                    ?.let { discoverViewModel.selectSource(it.key) }
+                pyViewModel.refreshSources()
+                pyViewModel.selectSource(pluginId)
+                discoverViewModel.refresh()
+                discoverViewModel.selectSource(discoverKey)
             }
         }
     }

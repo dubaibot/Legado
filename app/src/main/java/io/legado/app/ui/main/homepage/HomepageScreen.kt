@@ -93,6 +93,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -1580,37 +1581,43 @@ fun HomepageImportDialog(
                                         )
                                     }
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ImportCheckCircle(
-                                        checked = checked,
-                                        onCheckedChange = { next ->
-                                            checkedKeys = if (next) checkedKeys + draft.key else checkedKeys - draft.key
+                                OutlinedTextField(
+                                    value = draft.name,
+                                    onValueChange = { value ->
+                                        checkedKeys = checkedKeys + draft.key
+                                        drafts = drafts.map {
+                                            if (it.key == draft.key) it.copy(name = value) else it
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                        .onFocusChanged { focus ->
+                                            // 点击或聚焦输入框即自动勾选该源
+                                            if (focus.isFocused) checkedKeys = checkedKeys + draft.key
                                         },
-                                    )
-                                    OutlinedTextField(
-                                        value = draft.name,
-                                        onValueChange = { value ->
-                                            drafts = drafts.map {
-                                                if (it.key == draft.key) it.copy(name = value) else it
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true,
-                                        label = { Text("名称") },
-                                    )
-                                }
+                                    singleLine = true,
+                                    label = { Text("名称") },
+                                    leadingIcon = {
+                                        ImportCheckCircle(
+                                            checked = checked,
+                                            onCheckedChange = { next ->
+                                                checkedKeys = if (next) checkedKeys + draft.key else checkedKeys - draft.key
+                                            },
+                                        )
+                                    },
+                                )
                                 Box {
                                     OutlinedTextField(
                                         value = draft.group,
                                         onValueChange = { value ->
+                                            checkedKeys = checkedKeys + draft.key
                                             drafts = drafts.map {
                                                 if (it.key == draft.key) it.copy(group = value) else it
                                             }
                                         },
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                                            .onFocusChanged { focus ->
+                                                if (focus.isFocused) checkedKeys = checkedKeys + draft.key
+                                            },
                                         singleLine = true,
                                         label = { Text("分组") },
                                         trailingIcon = {

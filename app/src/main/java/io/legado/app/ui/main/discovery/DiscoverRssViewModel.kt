@@ -1,6 +1,7 @@
 package io.legado.app.ui.main.discovery
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -50,6 +51,9 @@ class DiscoverRssViewModel : ViewModel() {
     /** 源请求头（含 UA / Referer / 动态 JS 头），供内嵌 WebView 加载目标页时使用 */
     var startHtmlHeaders by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    /** 内嵌 WebView 重载版本：每次选中/刷新 startHtml 或 singleUrl 源时递增，避免用大段 HTML 作 key */
+    var startHtmlRevision by mutableIntStateOf(0)
+        private set
     var page by mutableStateOf(1)
         private set
     var nextPageUrl by mutableStateOf<String?>(null)
@@ -73,6 +77,7 @@ class DiscoverRssViewModel : ViewModel() {
         articlesFlowJob?.cancel()
         nextPageJob?.cancel()
         sourceUrl = url
+        startHtmlRevision++
         source = null
         startHtmlSource = null
         startHtml = null
@@ -127,6 +132,7 @@ class DiscoverRssViewModel : ViewModel() {
         articlesFlowJob?.cancel()
         nextPageJob?.cancel()
         sourceUrl = url
+        startHtmlRevision++
         source = null
         startHtmlSource = null
         startHtml = null

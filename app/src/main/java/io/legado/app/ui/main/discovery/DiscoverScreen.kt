@@ -322,7 +322,12 @@ fun DiscoverScreen(
     // 以稳定的源 key 驱动加载，避免 homeSources 或源对象重建引发重复 selectStartHtml，
     // 进而造成 WebView 重建与概率白屏。
     LaunchedEffect(selected?.key, suppressRssPreload) {
-        if (selected?.type == DiscoverSourceType.RSS && suppressRssPreload) return@LaunchedEffect
+        // suppressRssPreload 仅用于抑制传统订阅源的分类预加载；
+        // startHtml / singleUrl 由发现页内嵌承载，不能因此跳过加载，否则整页白板。
+        val suppressForTraditionalRss = suppressRssPreload &&
+            selected?.type == DiscoverSourceType.RSS &&
+            selected.startHtml.isNullOrBlank() && !selected.singleUrl
+        if (suppressForTraditionalRss) return@LaunchedEffect
         onStartHtmlVisibilityChanged(selected?.type == DiscoverSourceType.RSS && !selected.startHtml.isNullOrBlank())
         selected?.let { source ->
             when (source.type) {
@@ -618,7 +623,7 @@ fun DiscoverScreen(
             when (selected?.type) {
                 DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, filtersExpandedByDefault, onBookTapped)
                 DiscoverSourceType.RSS -> {
-                    if (suppressRssPreload) {
+                    if (suppressRssPreload && selected.startHtml.isNullOrBlank() && !selected.singleUrl) {
                         Box(Modifier.fillMaxSize())
                     } else {
                     val isSinglePage = selected.singleUrl && selected.startHtml.isNullOrBlank()
@@ -642,6 +647,7 @@ fun DiscoverScreen(
                             RssStartHtmlContent(
                                 source!!, if (isSinglePage) "" else html.orEmpty(),
                                 rssViewModel.startHtmlUserAgent, rssViewModel.startHtmlCookie,
+                                reloadKey = rssViewModel.startHtmlRevision,
                                 onClose = {
                                     if (!viewModel.backSource()) onReturnToHome()
                                 },
@@ -1780,9 +1786,11 @@ private fun RssStartHtmlContent(
     onClose: () -> Unit,
     pageUrl: String? = null,
     headers: Map<String, String> = emptyMap(),
+    reloadKey: Int = 0,
     onPageStateChanged: (isHome: Boolean, pageUrl: String?, pageTitle: String?) -> Unit = { _, _, _ -> },
 ) {
-    key(source.sourceUrl, html, userAgent, cookie, pageUrl) {
+    // 用稳定的整数版本控制 WebView 重建，避免每次 html/cookie 字符串变化都销毁重建导致白屏
+    key(source.sourceUrl, reloadKey, pageUrl) {
         var webView by remember { mutableStateOf<WebView?>(null) }
         var isResumed by remember { mutableStateOf(false) }
         var isStartHtmlHome by remember(pageUrl) { mutableStateOf(pageUrl == null) }
@@ -1829,12 +1837,13 @@ private fun RssStartHtmlContent(
                         var isStartHtmlDataPage = pageUrl == null
                         fun reportPageState(view: WebView?, url: String?) {
                             val historyIndex = view?.copyBackForwardList()?.currentIndex ?: 0
-                            val isHome = isStartHtmlDataPage || (
-                                historyIndex == 0 && (
-                                    url == null || url == source.sourceUrl ||
-                                        url.startsWith("data:") || url.startsWith("about:")
-                                )
+                            val atDataHome = pageUrl == null && historyIndex == 0 && (
+                                url == null || url == source.sourceUrl ||
+                                    url.startsWith("data:") || url.startsWith("about:")
                             )
+                            // 从页面内跳转返回 startHtml 主框架时恢复标记，避免主框架被 OkHttp 重取覆盖成白板
+                            if (atDataHome) isStartHtmlDataPage = true
+                            val isHome = isStartHtmlDataPage || atDataHome
                             isStartHtmlHome = isHome
                             onPageStateChanged(isHome, if (isHome) null else url, view?.title)
                         }
@@ -2063,18 +2072,14 @@ private fun RssStartHtmlContent(
                         // 避免把 Cookie 绑死在 sourceUrl 导致目标域名收不到登录态。
                         // 使用 ViewModel 已按源 key 取到的 cookie，兼容 singleUrl 目标域名与源地址不同的情况。
                         val cookieBaseUrl = io.legado.app.utils.NetworkUtils.getBaseUrl(targetUrl)
-                        val cookies = cookie.orEmpty().split(';').map(String::trim).filter(String::isNotEmpty)
-                        fun loadWhenReady(remaining: Int) {
-                            if (remaining == 0 || cookieBaseUrl == null) {
-                                webCookieManager.flush()
-                                performLoad()
-                            } else {
-                                webCookieManager.setCookie(cookieBaseUrl, cookies[cookies.lastIndex - remaining + 1]) {
-                                    loadWhenReady(remaining - 1)
-                                }
-                            }
+                        // 同步写入 Cookie 后立即加载：异步回调可能在 WebView 被重组释放后才返回，
+                        // 导致 performLoad 因 webView !== view 直接退出，页面停留在空白板。
+                        if (cookieBaseUrl != null) {
+                            cookie.orEmpty().split(';').map(String::trim).filter(String::isNotEmpty)
+                                .forEach { webCookieManager.setCookie(cookieBaseUrl, it) }
                         }
-                        loadWhenReady(cookies.size)
+                        webCookieManager.flush()
+                        performLoad()
                     }
                 },
                 onRelease = {
