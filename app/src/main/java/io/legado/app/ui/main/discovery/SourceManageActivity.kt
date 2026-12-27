@@ -7,6 +7,7 @@ import androidx.appcompat.app.AlertDialog as AppAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,6 +94,7 @@ import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.ui.main.homepage.HomepageImportDialog
+import io.legado.app.ui.main.homepage.HomepageQuickSourceStore
 import io.legado.app.ui.main.homepage.ImportedSourceNotice
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.compose.AppManagementAction
@@ -120,6 +124,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -492,6 +497,27 @@ class SourceManageActivity : BaseComposeActivity() {
         }
     }
 
+    private fun setQuickSources(rows: List<SourceRow>) {
+        val existing = HomepageQuickSourceStore.load()
+        val existingIds = existing.map(HomepageQuickSourceStore::identity).toSet()
+        val additions = rows.mapNotNull { row ->
+            when {
+                row.bookUrl != null -> HomepageQuickSourceStore.QuickSource("book", row.bookUrl, row.name)
+                row.rssUrl != null -> HomepageQuickSourceStore.QuickSource("rss", row.rssUrl, row.name)
+                row.homeSource?.type == SourceType.PY.name ->
+                    HomepageQuickSourceStore.QuickSource("py", row.homeSource.id, row.name)
+                else -> null
+            }
+        }.filterNot { HomepageQuickSourceStore.identity(it) in existingIds }
+            .distinctBy(HomepageQuickSourceStore::identity)
+        if (additions.isEmpty()) {
+            Toast.makeText(this, "所选源已在快捷入口中", Toast.LENGTH_SHORT).show()
+        } else {
+            HomepageQuickSourceStore.save(this, existing + additions)
+            Toast.makeText(this, "已添加 ${additions.size} 个源到快捷入口", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun setExploreEnabled(rows: List<SourceRow>, enabled: Boolean) = runOperation {
         rows.forEach { row ->
             row.bookUrl?.let { appDb.bookSourceDao.enableExplore(it, enabled) }
@@ -832,7 +858,14 @@ class SourceManageActivity : BaseComposeActivity() {
                     homeGroups[SourceTab.PY]?.names.orEmpty()
                 ).distinct()
         }
-        val groups = listOf("全部", "未分组") + availableGroups.filterNot { it == "未分组" }
+        val allRows = sourceRows(selectedTab)
+        // 分组栏只展示当前分类下确有源的分组，空分组不显示胶囊
+        val populatedGroups = allRows.flatMap { it.groups }.toSet()
+        val groups = buildList {
+            add("全部")
+            if ("未分组" in populatedGroups) add("未分组")
+            addAll(availableGroups.filterNot { it == "未分组" }.filter { it in populatedGroups })
+        }
         val specialFilters = setOf(
             FILTER_ENABLED,
             FILTER_DISABLED,
@@ -841,7 +874,6 @@ class SourceManageActivity : BaseComposeActivity() {
             FILTER_DISABLED_EXPLORE,
         )
         val visibleSelectedGroup = selectedGroup.takeIf { it in groups || it in specialFilters } ?: "全部"
-        val allRows = sourceRows(selectedTab)
         val selectedRows = allRows.filter { it.key in selected }
         val selectedKeys = selectedRows.map { it.key }.toSet()
         val domainGrouping = groupByDomain && selectedTab == SourceTab.BOOK
@@ -1162,11 +1194,45 @@ class SourceManageActivity : BaseComposeActivity() {
                 AppManagementAction("删除", danger = true, onClick = wrapWithSelection {
                     if (!groupOperationBusy) deletion = selectedRows
                 }),
+                AppManagementAction("设为快捷入口", onClick = wrapWithSelection {
+                    if (!groupOperationBusy) setQuickSources(selectedRows)
+                }),
             ),
         ) { _ ->
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            fun switchTabByStep(step: Int) {
+                if (groupOperationBusy) return
+                val tabs = listOf(ALL_TAB) + SourceTab.entries.map { it.name }
+                val currentIndex = tabs.indexOf(selectedTabName).takeIf { it >= 0 } ?: 0
+                val nextIndex = (currentIndex + step).coerceIn(0, tabs.lastIndex)
+                if (nextIndex != currentIndex) {
+                    selectedTabName = tabs[nextIndex]
+                    selected = arrayListOf()
+                }
+            }
+            Column(
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .pointerInput(selectedTabName, groupOperationBusy) {
+                        var totalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDrag = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDrag += dragAmount
+                            },
+                            onDragEnd = {
+                                if (abs(totalDrag) >= 72f) {
+                                    switchTabByStep(if (totalDrag < 0f) 1 else -1)
+                                }
+                            },
+                            onDragCancel = { totalDrag = 0f },
+                        )
+                    },
+            ) {
                 ChoiceBar(
-                    items = listOf(ALL_TAB to "全部") + SourceTab.entries.map { it.name to stringResource(it.labelRes) },
+                    items = listOf(ALL_TAB to "全部") + SourceTab.entries.map { tab ->
+                        tab.name to if (tab == SourceTab.PY) "Py" else stringResource(tab.labelRes)
+                    },
                     selected = selectedTabName,
                     onSelected = {
                         if (!groupOperationBusy) {
@@ -1179,6 +1245,7 @@ class SourceManageActivity : BaseComposeActivity() {
                     items = groups.map { it to it },
                     selected = visibleSelectedGroup,
                     onSelected = ::updateSelectedGroup,
+                    showOverflowMenu = true,
                 )
                 if (groupOperationBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (rows.isEmpty()) {
@@ -1225,13 +1292,6 @@ class SourceManageActivity : BaseComposeActivity() {
                                     var menuExpanded by remember(row.key) { mutableStateOf(false) }
                                     Row(
                                         Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
-                                            .then(
-                                                if (canDrag) {
-                                                    Modifier.longPressDraggableHandle(
-                                                        onDragStarted = { sortMode = "manual" },
-                                                    )
-                                                } else Modifier
-                                            )
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -1250,17 +1310,25 @@ class SourceManageActivity : BaseComposeActivity() {
                                             },
                                         )
                                         Column(
-                                            Modifier.weight(1f).clickable(enabled = !groupOperationBusy) {
-                                                when {
-                                                    row.bookUrl != null -> startActivity<BookSourceEditActivity> {
-                                                        putExtra("sourceUrl", row.bookUrl)
+                                            Modifier.weight(1f)
+                                                .clickable(enabled = !groupOperationBusy) {
+                                                    when {
+                                                        row.bookUrl != null -> startActivity<BookSourceEditActivity> {
+                                                            putExtra("sourceUrl", row.bookUrl)
+                                                        }
+                                                        row.rssUrl != null -> startActivity<RssSourceEditActivity> {
+                                                            putExtra("sourceUrl", row.rssUrl)
+                                                        }
+                                                        else -> detailSource = row
                                                     }
-                                                    row.rssUrl != null -> startActivity<RssSourceEditActivity> {
-                                                        putExtra("sourceUrl", row.rssUrl)
-                                                    }
-                                                    else -> detailSource = row
                                                 }
-                                            }
+                                                .then(
+                                                    if (canDrag) {
+                                                        Modifier.longPressDraggableHandle(
+                                                            onDragStarted = { sortMode = "manual" },
+                                                        )
+                                                    } else Modifier
+                                                )
                                         ) {
                                             Text(
                                                 text = row.name,
@@ -1851,13 +1919,53 @@ private fun ChoiceBar(
     items: List<Pair<String, String>>,
     selected: String,
     onSelected: (String) -> Unit,
+    showOverflowMenu: Boolean = false,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    var viewportWidth by remember { mutableIntStateOf(0) }
+    var contentWidth by remember { mutableIntStateOf(0) }
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items.forEach { (key, label) ->
-            SearchPill(selected = key == selected, title = label) { onSelected(key) }
+        Row(
+            modifier = Modifier.weight(1f)
+                .onGloballyPositioned { viewportWidth = it.size.width }
+                .horizontalScroll(rememberScrollState())
+                .onGloballyPositioned { contentWidth = it.size.width },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items.forEach { (key, label) ->
+                SearchPill(selected = key == selected, title = label) { onSelected(key) }
+            }
+        }
+        if (showOverflowMenu && viewportWidth > 0 && contentWidth > viewportWidth) {
+            Box {
+                IconButton(
+                    modifier = Modifier.size(36.dp),
+                    onClick = { menuExpanded = true },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_more_vert),
+                        stringResource(R.string.more_menu),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    items.forEach { (key, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                menuExpanded = false
+                                onSelected(key)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

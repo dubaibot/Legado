@@ -539,7 +539,7 @@ private fun HomepageHomeContent(
                         painter = painterResource(R.drawable.ic_topbar_search),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(actionIconSize),
                     )
                     Text(
                         text = stringResource(R.string.search),
@@ -574,7 +574,7 @@ private fun HomepageHomeContent(
                         painter = painterResource(R.drawable.ic_import),
                         contentDescription = "导入",
                         tint = topBarColors.contentColor,
-                        modifier = Modifier.size(width = 28.dp, height = 24.dp),
+                        modifier = Modifier.size(actionIconSize),
                     )
                 }
                 Box {
