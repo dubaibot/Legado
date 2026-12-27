@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -15,7 +14,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.ui.association.SourceConfirmImportDialog
-import io.legado.app.ui.association.confirmPyImports
+import io.legado.app.ui.association.SourceOpenDispatcher
 import io.legado.app.ui.book.explore.ExploreShowActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.file.HandleFileContract
@@ -36,42 +35,24 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
     private val discoverViewModel: DiscoverViewModel by activityViewModels()
     private val pyViewModel: PyHomepageViewModel by activityViewModels()
     private var bottomPaddingPx by mutableIntStateOf(0)
-    private var localImportNotice by mutableStateOf<ImportedSourceNotice?>(null)
 
     private val importDoc = registerForActivityResult(HandleFileContract()) { result ->
         val uris = (result.uris + listOfNotNull(result.uri)).distinct()
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
             val prepared = LocalSourceImport.prepareUris(requireContext(), uris)
-            if (prepared.contents.isNotEmpty()) {
+            if (prepared.totalCount > 0) {
                 showDialogFragment(
                     SourceConfirmImportDialog(
                         contents = prepared.contents,
-                        onImported = { type, key, name, count ->
-                            localImportNotice = ImportedSourceNotice(type, key, name, count)
-                            Toast.makeText(
-                                requireContext(),
-                                "已导入「$name」（$count 项）",
-                                Toast.LENGTH_LONG,
-                            ).show()
+                        pyDrafts = prepared.pyDrafts,
+                        useHostPrompt = true,
+                        onImported = { _, _, _, _ ->
                             discoverViewModel.refresh()
                             pyViewModel.refreshSources()
                         },
-                        onClosed = {
-                            if (prepared.pendingPyUris.isNotEmpty()) {
-                                confirmPyImports(prepared.pendingPyUris) {
-                                    discoverViewModel.refresh()
-                                    pyViewModel.refreshSources()
-                                }
-                            }
-                        },
                     )
                 )
-            } else if (prepared.pendingPyUris.isNotEmpty()) {
-                confirmPyImports(prepared.pendingPyUris) {
-                    discoverViewModel.refresh()
-                    pyViewModel.refreshSources()
-                }
             } else {
                 Toast.makeText(
                     requireContext(),
@@ -126,27 +107,7 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
                             }
                         },
                         onOpenQuickSource = { type, key ->
-                            when (type) {
-                                "rss" -> RssSourceLauncher.openByUrl(
-                                    requireContext(),
-                                    viewLifecycleOwner.lifecycleScope,
-                                    key.removePrefix("RSS:"),
-                                    fromDiscover = false,
-                                )
-
-                                "book" -> {
-                                    (activity as? MainActivity)?.switchToDiscoverTab()
-                                    discoverViewModel.selectSource(key)
-                                }
-
-                                "py" -> {
-                                    (activity as? MainActivity)?.switchToDiscoverTab()
-                                    pyViewModel.selectSource(key)
-                                    discoverViewModel.sources.value
-                                        .firstOrNull { it.type == DiscoverSourceType.HOME && it.id == key }
-                                        ?.let { discoverViewModel.selectSource(it.key) }
-                                }
-                            }
+                            SourceOpenDispatcher.open(requireContext(), type, key)
                         },
                         onLocalImportRequested = {
                             importDoc.launch {
@@ -155,8 +116,6 @@ class HomeFragment() : Fragment(), MainFragmentInterface {
                                 multiple = true
                             }
                         },
-                        localImportNotice = localImportNotice,
-                        onLocalImportNoticeConsumed = { localImportNotice = null },
                     )
                 }
             }

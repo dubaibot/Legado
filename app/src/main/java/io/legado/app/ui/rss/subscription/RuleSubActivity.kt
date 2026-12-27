@@ -18,8 +18,7 @@ import io.legado.app.databinding.ActivityRuleSubBinding
 import io.legado.app.databinding.DialogRuleSubEditBinding
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.association.ImportReplaceRuleDialog
-import io.legado.app.ui.association.SourceImportDialog
-import io.legado.app.ui.association.SourceKind
+import io.legado.app.ui.association.SourceConfirmImportDialog
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
 import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.showDialogFragment
@@ -82,11 +81,8 @@ class RuleSubActivity : BaseActivity<ActivityRuleSubBinding>(),
 
     override fun openSubscription(ruleSub: RuleSub) {
         when (ruleSub.type) {
-            0 -> showDialogFragment(
-                SourceImportDialog(ruleSub.url, SourceKind.BOOK_SOURCE)
-            )
-            1 -> showDialogFragment(
-                SourceImportDialog(ruleSub.url, SourceKind.RSS_SOURCE)
+            0, 1 -> showDialogFragment(
+                SourceConfirmImportDialog(source = ruleSub.url)
             )
             2 -> showDialogFragment(
                 ImportReplaceRuleDialog(ruleSub.url)

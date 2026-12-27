@@ -140,7 +140,9 @@ import io.legado.app.ui.theme.pageContentBackgroundColor
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
+import io.legado.app.ui.association.ImportedSourcePromptDialogFragment
 import io.legado.app.ui.main.homepage.HomepageImportDialog
+import io.legado.app.ui.main.homepage.ImportedSourceNotice
 import io.legado.app.ui.rss.favorites.RssFavoritesActivity
 import io.legado.app.ui.widget.components.AppBookCover
 import io.legado.app.ui.widget.components.AppImage
@@ -721,9 +723,15 @@ fun DiscoverScreen(
     if (showHomepageImportDialog) {
         HomepageImportDialog(
             onDismiss = { showHomepageImportDialog = false },
-            onImported = { _, _, _, _ ->
+            onImported = { type, key, name, count ->
                 showHomepageImportDialog = false
                 viewModel.refresh()
+                (context as? androidx.appcompat.app.AppCompatActivity)?.let { activity ->
+                    ImportedSourcePromptDialogFragment.show(
+                        activity.supportFragmentManager,
+                        ImportedSourceNotice(type, key, name, count),
+                    )
+                }
             },
             onLocalImportRequested = onLocalImportRequested,
         )

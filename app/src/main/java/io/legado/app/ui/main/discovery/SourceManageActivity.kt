@@ -78,10 +78,8 @@ import io.legado.app.model.Debug
 import io.legado.app.ui.book.source.check.CheckSourceActivity
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.lib.theme.view.ThemeSwitch
+import io.legado.app.ui.association.ImportedSourcePromptDialogFragment
 import io.legado.app.ui.association.SourceConfirmImportDialog
-import io.legado.app.ui.association.SourceImportDialog
-import io.legado.app.ui.association.SourceKind
-import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchPill
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
@@ -93,6 +91,7 @@ import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.main.homepage.HomeSourceManagementStore
 import io.legado.app.ui.main.homepage.HomepageImportDialog
+import io.legado.app.ui.main.homepage.ImportedSourceNotice
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.compose.AppManagementAction
 import io.legado.app.ui.widget.compose.AppManagementMenuAction
@@ -190,31 +189,16 @@ class SourceManageActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             try {
                 val prepared = LocalSourceImport.prepareUris(this@SourceManageActivity, uris)
-                if (prepared.contents.isNotEmpty()) {
+                if (prepared.totalCount > 0) {
                     showDialogFragment(
                         SourceConfirmImportDialog(
                             contents = prepared.contents,
-                            onImported = { _, _, name, count ->
-                                Toast.makeText(
-                                    this@SourceManageActivity,
-                                    "已导入「$name」（$count 项）",
-                                    Toast.LENGTH_LONG,
-                                ).show()
+                            pyDrafts = prepared.pyDrafts,
+                            onImported = { _, _, _, _ ->
                                 lifecycleScope.launch { refreshHomeSources() }
-                            },
-                            onClosed = {
-                                if (prepared.pendingPyUris.isNotEmpty()) {
-                                    confirmPyImports(prepared.pendingPyUris) {
-                                        lifecycleScope.launch { refreshHomeSources() }
-                                    }
-                                }
                             },
                         )
                     )
-                } else if (prepared.pendingPyUris.isNotEmpty()) {
-                    confirmPyImports(prepared.pendingPyUris) {
-                        lifecycleScope.launch { refreshHomeSources() }
-                    }
                 } else {
                     Toast.makeText(
                         this@SourceManageActivity,
@@ -700,10 +684,7 @@ class SourceManageActivity : BaseComposeActivity() {
     }
 
     private fun importSource(type: Int, text: String) {
-        when (type) {
-            0 -> showDialogFragment(SourceImportDialog(text, SourceKind.BOOK_SOURCE))
-            1 -> showDialogFragment(SourceImportDialog(text, SourceKind.RSS_SOURCE))
-        }
+        showDialogFragment(SourceConfirmImportDialog(source = text))
     }
 
     private fun exportRows(rows: List<SourceRow>, shareFile: Boolean) {
@@ -1790,14 +1771,13 @@ class SourceManageActivity : BaseComposeActivity() {
                     showHomepageImport = false
                     homepageImportInitialText = ""
                 },
-                onImported = { _, _, name, count ->
+                onImported = { type, key, name, count ->
                     showHomepageImport = false
                     homepageImportInitialText = ""
-                    Toast.makeText(
-                        context,
-                        if (count > 0) "已导入「$name」（$count 项）" else "已导入「$name」",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    ImportedSourcePromptDialogFragment.show(
+                        supportFragmentManager,
+                        ImportedSourceNotice(type, key, name, count),
+                    )
                 },
                 onLocalImportRequested = {
                     importDoc.launch {

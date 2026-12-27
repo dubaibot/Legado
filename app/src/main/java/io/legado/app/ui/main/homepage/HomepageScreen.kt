@@ -11,7 +11,10 @@ import com.google.gson.JsonParser
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
+import io.legado.app.help.python.PyLoader
 import io.legado.app.help.source.SourceHelp
+import io.legado.app.ui.association.ImportedSourcePromptBanner
+import io.legado.app.ui.association.ImportedSourcePromptStore
 import io.legado.app.utils.GSON
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
@@ -429,8 +432,8 @@ private fun HomepageHomeContent(
     onOpenReadRecord: () -> Unit,
     onOpenQuickSource: (type: String, key: String) -> Unit,
     onLocalImportRequested: () -> Unit,
-    localImportNotice: ImportedSourceNotice?,
-    onLocalImportNoticeConsumed: () -> Unit,
+    localImportNotice: ImportedSourceNotice? = null,
+    onLocalImportNoticeConsumed: () -> Unit = {},
     onWidgetBackInterceptorChange: (String, Boolean) -> Unit,
     onRegisterWidgetBackConsumer: (String, () -> Boolean) -> Unit,
     onUnregisterWidgetBackConsumer: (String) -> Unit,
@@ -448,19 +451,10 @@ private fun HomepageHomeContent(
     var showLogDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var openQuickSourceEditor by remember { mutableStateOf(false) }
-    var importedNotice by remember { mutableStateOf<ImportedSourceNotice?>(null) }
-    var importedNoticeVersion by remember { mutableStateOf(0) }
     val widgetRevision = HomepageWidgetStore.revision
-    LaunchedEffect(importedNoticeVersion) {
-        if (importedNotice != null) {
-            delay(3000)
-            importedNotice = null
-        }
-    }
     LaunchedEffect(localImportNotice) {
         val notice = localImportNotice ?: return@LaunchedEffect
-        importedNotice = notice
-        importedNoticeVersion++
+        ImportedSourcePromptStore.show(notice.type, notice.key, notice.name, notice.count)
         onLocalImportNoticeConsumed()
     }
     val widgetContextColorScheme = MaterialTheme.colorScheme
@@ -728,47 +722,20 @@ private fun HomepageHomeContent(
             }
         }
     }
-    importedNotice?.let { notice ->
-        val label = notice.name.ifBlank { "新导入的源" }
-        val message = "已导入「$label」，是否打开刚导入源？"
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = with(LocalDensity.current) { bottomPaddingPx.toDp() } + 12.dp,
-                )
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 4.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = message,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TextButton(onClick = { importedNotice = null }) {
-                    Text("取消", color = pageSecondaryTextColor())
-                }
-                TextButton(
-                    onClick = {
-                        importedNotice = null
-                        onOpenQuickSource(notice.type, notice.key)
-                    },
-                ) {
-                    Text("打开")
-                }
-            }
-        }
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth(),
+    ) {
+        ImportedSourcePromptBanner(
+            notice = ImportedSourcePromptStore.notice,
+            bottomPaddingPx = bottomPaddingPx,
+            onCancel = { ImportedSourcePromptStore.dismiss() },
+            onOpen = { type, key ->
+                ImportedSourcePromptStore.dismiss()
+                onOpenQuickSource(type, key)
+            },
+        )
     }
     }
 
@@ -776,8 +743,7 @@ private fun HomepageHomeContent(
         HomepageImportDialog(
             onDismiss = { showImportDialog = false },
             onImported = { type, key, name, count ->
-                importedNotice = ImportedSourceNotice(type, key, name, count)
-                importedNoticeVersion++
+                ImportedSourcePromptStore.show(type, key, name, count)
             },
             onLocalImportRequested = onLocalImportRequested,
         )
@@ -1322,15 +1288,17 @@ fun HomepageImportDialog(
     onLocalImportRequested: () -> Unit = {},
     initialText: String = "",
     initialContents: List<String> = emptyList(),
+    initialPyDrafts: List<ImportSourceDraft> = emptyList(),
     confirmOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember(initialText) { mutableStateOf(initialText) }
     var autoParsed by remember { mutableStateOf(false) }
-    val initialDrafts = remember(initialContents) {
+    val initialDrafts = remember(initialContents, initialPyDrafts) {
         var key = 0
-        initialContents.flatMap { parseImportContent(it) { key++ } }
+        initialContents.flatMap { parseImportContent(it) { key++ } } +
+            initialPyDrafts.map { it.copy(key = key++) }
     }
     var drafts by remember { mutableStateOf<List<ImportSourceDraft>>(initialDrafts) }
     var expandedGroupKey by remember { mutableStateOf<Int?>(null) }
@@ -1357,7 +1325,7 @@ fun HomepageImportDialog(
             message = null
             try {
                 val parsed = withTimeout(6000L) {
-                    val direct = if (text.startsWith("{") || text.startsWith("[")) {
+                    val direct = if (text.startsWith("{") || text.startsWith("[") || isPySourceText(text)) {
                         parseContent(text)
                     } else {
                         emptyList()
@@ -1365,11 +1333,19 @@ fun HomepageImportDialog(
                     if (direct.isNotEmpty()) {
                         direct
                     } else {
-                        val urls = URL_REGEX.findAll(text)
-                            .map { it.value.trimEnd(',', '，', ';', '；', '。', '.', ')', '）', ']', '】', '}', '》') }
-                            .filter { it.startsWith("http://") || it.startsWith("https://") }
-                            .distinct()
-                            .toList()
+                        val sourceUrls = runCatching {
+                            com.jayway.jsonpath.JsonPath.parse(text)
+                                .read<List<String>>("$.sourceUrls")
+                        }.getOrNull()
+                        val urls = if (!sourceUrls.isNullOrEmpty()) {
+                            sourceUrls
+                        } else {
+                            URL_REGEX.findAll(text)
+                                .map { it.value.trimEnd(',', '，', ';', '；', '。', '.', ')', '）', ']', '】', '}', '》') }
+                                .filter { it.startsWith("http://") || it.startsWith("https://") }
+                                .distinct()
+                                .toList()
+                        }
                         if (urls.isEmpty()) {
                             parseContent(text)
                         } else {
@@ -1384,7 +1360,7 @@ fun HomepageImportDialog(
                     }
                 }
                 if (parsed.isEmpty()) {
-                    message = "未识别到书源或订阅源"
+                    message = "未识别到书源、订阅源或 py 源"
                 } else {
                     drafts = parsed
                     expandedGroupKey = null
@@ -1411,47 +1387,56 @@ fun HomepageImportDialog(
         if (drafts.isEmpty()) return
         val books = ArrayList<BookSource>()
         val rssSources = ArrayList<RssSource>()
+        val pyPlugins = ArrayList<Triple<String, String, String>>()
         drafts.forEach { draft ->
-            val obj = draft.json.deepCopy()
             val name = draft.name.trim()
             val group = draft.group.trim()
-            if (draft.isBook) {
-                obj.addProperty("bookSourceName", name)
-                if (group.isNotEmpty()) obj.addProperty("bookSourceGroup", group)
-                else obj.remove("bookSourceGroup")
-                runCatching { GSON.fromJson(obj, BookSource::class.java) }
-                    .getOrNull()?.let { books.add(it) }
-            } else {
-                obj.addProperty("sourceName", name)
-                if (group.isNotEmpty()) obj.addProperty("sourceGroup", group)
-                else obj.remove("sourceGroup")
-                runCatching { GSON.fromJson(obj, RssSource::class.java) }
-                    .getOrNull()?.let { rssSources.add(it) }
+            when {
+                draft.isPy -> {
+                    val pluginId = draft.pluginId.ifBlank { "plugin" }
+                    val localMeta = runCatching { PyLoader.getMeta(pluginId) }.getOrNull()
+                    val meta = (localMeta ?: PyLoader.PyPluginMeta(id = pluginId)).copy(
+                        id = pluginId,
+                        name = name.ifBlank { pluginId },
+                        group = group,
+                    )
+                    if (PyLoader.install(pluginId, draft.code, meta)) {
+                        pyPlugins.add(Triple("py", "PY:$pluginId", meta.name))
+                    }
+                }
+
+                draft.isBook -> {
+                    val obj = draft.json.deepCopy()
+                    obj.addProperty("bookSourceName", name)
+                    if (group.isNotEmpty()) obj.addProperty("bookSourceGroup", group)
+                    else obj.remove("bookSourceGroup")
+                    runCatching { GSON.fromJson(obj, BookSource::class.java) }
+                        .getOrNull()?.let { books.add(it) }
+                }
+
+                else -> {
+                    val obj = draft.json.deepCopy()
+                    obj.addProperty("sourceName", name)
+                    if (group.isNotEmpty()) obj.addProperty("sourceGroup", group)
+                    else obj.remove("sourceGroup")
+                    runCatching { GSON.fromJson(obj, RssSource::class.java) }
+                        .getOrNull()?.let { rssSources.add(it) }
+                }
             }
         }
-        val total = books.size + rssSources.size
+        val total = books.size + rssSources.size + pyPlugins.size
         if (total == 0) {
             message = "导入失败：内容格式不正确"
             return
         }
         if (books.isNotEmpty()) SourceHelp.insertBookSource(*books.toTypedArray())
         if (rssSources.isNotEmpty()) SourceHelp.insertRssSource(*rssSources.toTypedArray())
-        val firstBook = books.firstOrNull()
-        val firstRss = rssSources.firstOrNull()
-        when {
-            firstBook != null -> onImported(
-                "book",
-                "BOOK:${firstBook.bookSourceUrl}",
-                firstBook.bookSourceName,
-                total,
-            )
-            firstRss != null -> onImported(
-                "rss",
-                "RSS:${firstRss.sourceUrl}",
-                firstRss.sourceName,
-                total,
-            )
-        }
+        val firstNotice = books.firstOrNull()?.let {
+            Triple("book", "BOOK:${it.bookSourceUrl}", it.bookSourceName)
+        } ?: rssSources.firstOrNull()?.let {
+            Triple("rss", "RSS:${it.sourceUrl}", it.sourceName)
+        } ?: pyPlugins.firstOrNull()
+        firstNotice?.let { (type, key, name) -> onImported(type, key, name, total) }
         onDismiss()
     }
 
@@ -1490,7 +1475,7 @@ fun HomepageImportDialog(
                 if (drafts.isEmpty()) {
                     if (confirmOnly) {
                         Text(
-                            text = "未识别到书源或订阅源",
+                            text = "未识别到书源、订阅源或 py 源",
                             style = MaterialTheme.typography.bodySmall,
                             color = pageSecondaryTextColor(),
                         )
@@ -1499,7 +1484,7 @@ fun HomepageImportDialog(
                             value = input,
                             onValueChange = { input = it },
                             modifier = Modifier.fillMaxWidth().height(140.dp),
-                            label = { Text("粘贴链接或书源/订阅源内容") },
+                            label = { Text("粘贴链接或书源/订阅源/py 源内容") },
                         )
                         Spacer(Modifier.height(8.dp))
                         TextButton(onClick = onLocalImportRequested, enabled = !loading) {
@@ -1525,7 +1510,11 @@ fun HomepageImportDialog(
                         ) {
                             Column(Modifier.padding(10.dp)) {
                                 Text(
-                                    text = if (draft.isBook) "书源 ${index + 1}" else "订阅源 ${index + 1}",
+                                    text = when {
+                                        draft.isPy -> "Py 源 ${index + 1}"
+                                        draft.isBook -> "书源 ${index + 1}"
+                                        else -> "订阅源 ${index + 1}"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -1610,11 +1599,14 @@ private fun parseImportContent(
 ): List<ImportSourceDraft> {
     val text = content.trim().removePrefix("\uFEFF")
     if (text.isBlank()) return emptyList()
-    val element = runCatching { JsonParser.parseString(text) }.getOrNull() ?: return emptyList()
+    val element = runCatching { JsonParser.parseString(text) }.getOrNull()
+    if (element !is JsonObject && element !is JsonArray && isPySourceText(text)) {
+        return listOf(buildPyDraft(text, "plugin", "", keyProvider()))
+    }
     val objects = when (element) {
         is JsonArray -> element.filterIsInstance<JsonObject>()
         is JsonObject -> listOf(element)
-        else -> emptyList()
+        else -> return emptyList()
     }
     return objects.mapNotNull { obj ->
         when {
@@ -1639,12 +1631,49 @@ private fun parseImportContent(
     }
 }
 
-private data class ImportSourceDraft(
+/** 判断文本是否为 py 插件源码（JSON 优先，避免误判） */
+fun isPySourceText(content: String): Boolean {
+    val text = content.trim().removePrefix("\uFEFF")
+    if (text.isBlank()) return false
+    val element = runCatching { JsonParser.parseString(text) }.getOrNull()
+    if (element is JsonObject || element is JsonArray) return false
+    val head = text.take(300)
+    return head.startsWith("#!") || head.contains("def ") || head.contains("import ") ||
+        head.contains("class ") || head.contains("@app")
+}
+
+/** 从 py 源码前 100 行解析 `# name: xxx` 或 `# 插件名称：xxx` */
+private fun parsePyCommentName(content: String): String? {
+    val regex = Regex("^#\\s*(?:name|插件名称)\\s*[:：]\\s*(.+)$", RegexOption.IGNORE_CASE)
+    content.lineSequence().take(100).forEach { line ->
+        val name = regex.find(line.trim())?.groupValues?.getOrNull(1)?.trim()
+        if (!name.isNullOrEmpty()) return name
+    }
+    return null
+}
+
+/** 构造 py 源确认草稿，供本地导入 / 文件关联统一弹窗使用 */
+fun buildPyDraft(code: String, pluginId: String, group: String, key: Int): ImportSourceDraft =
+    ImportSourceDraft(
+        key = key,
+        isBook = false,
+        json = JsonObject(),
+        name = parsePyCommentName(code) ?: pluginId,
+        group = group,
+        isPy = true,
+        pluginId = pluginId.ifBlank { "plugin" },
+        code = code,
+    )
+
+data class ImportSourceDraft(
     val key: Int,
     val isBook: Boolean,
-    val json: JsonObject,
+    val json: JsonObject = JsonObject(),
     val name: String,
     val group: String,
+    val isPy: Boolean = false,
+    val pluginId: String = "",
+    val code: String = "",
 )
 
 data class ImportedSourceNotice(

@@ -70,10 +70,6 @@ class FileAssociationActivity :
         viewModel.importRedThemeLiveData.observe(this) { uri ->
             importRedTheme(uri)
         }
-        viewModel.pyImportLiveData.observe(this) { pyUri ->
-            binding.rotateLoading.gone()
-            showDialogFragment(SourceImportDialog(pyUri, SourceKind.PY_SOURCE, true))
-        }
         viewModel.onLineImportLive.observe(this) {
             startActivity<OnLineImportActivity> {
                 data = it
@@ -82,25 +78,11 @@ class FileAssociationActivity :
         }
         viewModel.successLive.observe(this) {
             when (it.first) {
-                "bookSource", "rssSource" -> {
-                    val uri = Uri.parse(it.second)
-                    lifecycleScope.launch {
-                        val prepared = LocalSourceImport.prepareUris(
-                            this@FileAssociationActivity,
-                            listOf(uri),
-                        )
-                        binding.rotateLoading.gone()
-                        if (prepared.contents.isEmpty()) {
-                            toastOnUi("导入失败：无法识别书源或订阅源")
-                            handler.postDelayed(2000) {
-                                finish()
-                            }
-                        } else {
-                            showDialogFragment(
-                                SourceConfirmImportDialog(prepared.contents, true)
-                            )
-                        }
-                    }
+                "bookSource", "rssSource", "pySource" -> {
+                    binding.rotateLoading.gone()
+                    showDialogFragment(
+                        SourceConfirmImportDialog(source = it.second, finishOnDismiss = true)
+                    )
                 }
                 "replaceRule" -> showDialogFragment(ImportReplaceRuleDialog(it.second, true))
                 "httpTts" -> showDialogFragment(ImportHttpTtsDialog(it.second, true))

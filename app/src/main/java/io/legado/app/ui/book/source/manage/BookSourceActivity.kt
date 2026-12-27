@@ -36,8 +36,6 @@ import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.CheckSource
 import io.legado.app.model.Debug
 import io.legado.app.ui.association.SourceConfirmImportDialog
-import io.legado.app.ui.association.SourceImportDialog
-import io.legado.app.ui.association.SourceKind
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
@@ -114,7 +112,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     private var locateSourceName: String? = null
     private val qrResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
-        showDialogFragment(SourceImportDialog(it, SourceKind.BOOK_SOURCE))
+        showDialogFragment(SourceConfirmImportDialog(source = it))
     }
     private val importDoc = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -123,10 +121,15 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
                     this@BookSourceActivity,
                     listOf(uri),
                 )
-                if (prepared.contents.isEmpty()) {
-                    toastOnUi("导入失败：无法识别书源")
+                if (prepared.totalCount > 0) {
+                    showDialogFragment(
+                        SourceConfirmImportDialog(
+                            contents = prepared.contents,
+                            pyDrafts = prepared.pyDrafts,
+                        )
+                    )
                 } else {
-                    showDialogFragment(SourceConfirmImportDialog(prepared.contents))
+                    toastOnUi("导入失败：无法识别书源")
                 }
             }
         }
@@ -701,7 +704,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
                         cacheUrls.add(0, it)
                         aCache.put(importRecordKey, cacheUrls.joinToString(","))
                     }
-                    showDialogFragment(SourceImportDialog(it, SourceKind.BOOK_SOURCE))
+                    showDialogFragment(SourceConfirmImportDialog(source = it))
                 }
             }
             cancelButton()

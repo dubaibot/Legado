@@ -22,11 +22,8 @@ class OnLineImportActivity :
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         viewModel.successLive.observe(this) {
             when (it.first) {
-                "bookSource" -> showDialogFragment(
-                    SourceImportDialog(it.second, SourceKind.BOOK_SOURCE, true)
-                )
-                "rssSource" -> showDialogFragment(
-                    SourceImportDialog(it.second, SourceKind.RSS_SOURCE, true)
+                "bookSource", "rssSource" -> showDialogFragment(
+                    SourceConfirmImportDialog(source = it.second, finishOnDismiss = true)
                 )
                 "replaceRule" -> showDialogFragment(
                     ImportReplaceRuleDialog(it.second, true)
@@ -55,12 +52,8 @@ class OnLineImportActivity :
                 return
             }
             when (it.path) {
-                "/bookSource" -> showDialogFragment(
-                    SourceImportDialog(url, SourceKind.BOOK_SOURCE, true)
-                )
-
-                "/rssSource" -> showDialogFragment(
-                    SourceImportDialog(url, SourceKind.RSS_SOURCE, true)
+                "/bookSource", "/rssSource" -> showDialogFragment(
+                    SourceConfirmImportDialog(source = url, finishOnDismiss = true)
                 )
 
                 "/replaceRule" -> showDialogFragment(
@@ -85,11 +78,8 @@ class OnLineImportActivity :
                     AddToBookshelfDialog(url, true)
                 )
                 "/importonline" -> when (it.host) {
-                    "booksource" -> showDialogFragment(
-                        SourceImportDialog(url, SourceKind.BOOK_SOURCE, true)
-                    )
-                    "rsssource" -> showDialogFragment(
-                        SourceImportDialog(url, SourceKind.RSS_SOURCE, true)
+                    "booksource", "rsssource" -> showDialogFragment(
+                        SourceConfirmImportDialog(source = url, finishOnDismiss = true)
                     )
                     "replace" -> showDialogFragment(
                         ImportReplaceRuleDialog(url, true)

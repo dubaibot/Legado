@@ -23,8 +23,6 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.association.SourceConfirmImportDialog
-import io.legado.app.ui.association.SourceImportDialog
-import io.legado.app.ui.association.SourceKind
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.qrcode.QrCodeResult
@@ -76,7 +74,7 @@ class RssSourceActivity : VMBaseActivity<ActivityRssSourceBinding, RssSourceView
     private var groupMenu: SubMenu? = null
     private val qrCodeResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
-        showDialogFragment(SourceImportDialog(it, SourceKind.RSS_SOURCE))
+        showDialogFragment(SourceConfirmImportDialog(source = it))
     }
     private val importDoc = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -85,14 +83,19 @@ class RssSourceActivity : VMBaseActivity<ActivityRssSourceBinding, RssSourceView
                     this@RssSourceActivity,
                     listOf(uri),
                 )
-                if (prepared.contents.isEmpty()) {
+                if (prepared.totalCount > 0) {
+                    showDialogFragment(
+                        SourceConfirmImportDialog(
+                            contents = prepared.contents,
+                            pyDrafts = prepared.pyDrafts,
+                        )
+                    )
+                } else {
                     Toast.makeText(
                         this@RssSourceActivity,
                         "导入失败：无法识别订阅源",
                         Toast.LENGTH_LONG,
                     ).show()
-                } else {
-                    showDialogFragment(SourceConfirmImportDialog(prepared.contents))
                 }
             }
         }
@@ -413,9 +416,7 @@ class RssSourceActivity : VMBaseActivity<ActivityRssSourceBinding, RssSourceView
                         cacheUrls.add(0, it)
                         aCache.put(importRecordKey, cacheUrls.joinToString(","))
                     }
-                    showDialogFragment(
-                        SourceImportDialog(it, SourceKind.RSS_SOURCE)
-                    )
+                    showDialogFragment(SourceConfirmImportDialog(source = it))
                 }
             }
             cancelButton()

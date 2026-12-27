@@ -35,7 +35,6 @@ import io.legado.app.ui.book.search.SearchContentType
 import androidx.activity.result.contract.ActivityResultContracts
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.association.SourceConfirmImportDialog
-import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.login.SourceLoginActivity
@@ -91,34 +90,17 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
         if (uris.isEmpty()) return@registerForActivityResult
         viewLifecycleOwner.lifecycleScope.launch {
             val prepared = LocalSourceImport.prepareUris(requireContext(), uris)
-            if (prepared.contents.isNotEmpty()) {
+            if (prepared.totalCount > 0) {
                 showDialogFragment(
                     SourceConfirmImportDialog(
                         contents = prepared.contents,
-                        onImported = { _, _, name, count ->
-                            Toast.makeText(
-                                requireContext(),
-                                "已导入「$name」（$count 项）",
-                                Toast.LENGTH_LONG,
-                            ).show()
+                        pyDrafts = prepared.pyDrafts,
+                        onImported = { _, _, _, _ ->
                             discoverViewModel.refresh()
                             pyViewModel.refreshSources()
                         },
-                        onClosed = {
-                            if (prepared.pendingPyUris.isNotEmpty()) {
-                                confirmPyImports(prepared.pendingPyUris) {
-                                    discoverViewModel.refresh()
-                                    pyViewModel.refreshSources()
-                                }
-                            }
-                        },
                     )
                 )
-            } else if (prepared.pendingPyUris.isNotEmpty()) {
-                confirmPyImports(prepared.pendingPyUris) {
-                    discoverViewModel.refresh()
-                    pyViewModel.refreshSources()
-                }
             } else {
                 Toast.makeText(
                     requireContext(),

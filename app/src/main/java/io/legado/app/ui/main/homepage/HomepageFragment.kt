@@ -16,7 +16,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.ui.association.SourceConfirmImportDialog
-import io.legado.app.ui.association.confirmPyImports
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.file.LocalSourceImport
 import io.legado.app.ui.main.MainActivity
@@ -56,31 +55,16 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
             val prepared = LocalSourceImport.prepareUris(requireContext(), uris)
-            if (prepared.contents.isNotEmpty()) {
+            if (prepared.totalCount > 0) {
                 showDialogFragment(
                     SourceConfirmImportDialog(
                         contents = prepared.contents,
-                        onImported = { _, _, name, count ->
-                            Toast.makeText(
-                                requireContext(),
-                                "已导入「$name」（$count 项）",
-                                Toast.LENGTH_LONG,
-                            ).show()
+                        pyDrafts = prepared.pyDrafts,
+                        onImported = { _, _, _, _ ->
                             pyViewModel.refreshSources()
-                        },
-                        onClosed = {
-                            if (prepared.pendingPyUris.isNotEmpty()) {
-                                confirmPyImports(prepared.pendingPyUris) {
-                                    pyViewModel.refreshSources()
-                                }
-                            }
                         },
                     )
                 )
-            } else if (prepared.pendingPyUris.isNotEmpty()) {
-                confirmPyImports(prepared.pendingPyUris) {
-                    pyViewModel.refreshSources()
-                }
             } else {
                 Toast.makeText(
                     requireContext(),

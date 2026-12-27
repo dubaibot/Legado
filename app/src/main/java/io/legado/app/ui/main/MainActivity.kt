@@ -65,8 +65,13 @@ import io.legado.app.ui.about.CrashLogsDialog
 import io.legado.app.ui.association.ImportDictRuleDialog
 import io.legado.app.ui.association.ImportHttpTtsDialog
 import io.legado.app.ui.association.ImportReplaceRuleDialog
-import io.legado.app.ui.association.SourceImportDialog
-import io.legado.app.ui.association.SourceKind
+import io.legado.app.ui.association.SourceConfirmImportDialog
+import io.legado.app.ui.association.SourceOpenDispatcher
+import io.legado.app.ui.main.discovery.DiscoverSourceType
+import io.legado.app.ui.main.discovery.DiscoverViewModel
+import io.legado.app.ui.main.homepage.PyHomepageViewModel
+import io.legado.app.ui.main.rss.RssSourceLauncher
+import androidx.lifecycle.ViewModelProvider
 import io.legado.app.ui.association.ImportTxtTocRuleDialog
 import io.legado.app.ui.main.discovery.DiscoverFragment
 import io.legado.app.ui.main.homepage.HomeFragment
@@ -357,6 +362,7 @@ class MainActivity :
                 }
             }
         }
+        consumePendingImportedSource()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
@@ -657,6 +663,7 @@ class MainActivity :
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         LifecycleHelp.markEnteredFromExternal()
+        consumePendingImportedSource()
     }
 
     override fun onResume() {
@@ -933,16 +940,46 @@ class MainActivity :
 
     override fun openImportUi(type: Int, source: String) {
         when (type) {
-            0 -> showDialogFragment(
-                SourceImportDialog(source, SourceKind.BOOK_SOURCE),
-            )
-            1 -> showDialogFragment(
-                SourceImportDialog(source, SourceKind.RSS_SOURCE),
-            )
+            0, 1 -> showDialogFragment(SourceConfirmImportDialog(source = source))
             2 -> showDialogFragment(
                 ImportReplaceRuleDialog(source),
             )
         }
+    }
+
+    /** 「打开刚导入源」统一跳转：复用 HomeFragment 的 book/rss/py 分发逻辑 */
+    fun openImportedSource(type: String, key: String) {
+        when (type) {
+            "rss" -> RssSourceLauncher.openByUrl(
+                this,
+                lifecycleScope,
+                key.removePrefix("RSS:"),
+                fromDiscover = false,
+            )
+
+            "book" -> {
+                switchToDiscoverTab()
+                ViewModelProvider(this)[DiscoverViewModel::class.java].selectSource(key)
+            }
+
+            "py" -> {
+                switchToDiscoverTab()
+                val pyViewModel = ViewModelProvider(this)[PyHomepageViewModel::class.java]
+                val discoverViewModel = ViewModelProvider(this)[DiscoverViewModel::class.java]
+                pyViewModel.selectSource(key)
+                discoverViewModel.sources.value
+                    .firstOrNull { it.type == DiscoverSourceType.HOME && it.id == key }
+                    ?.let { discoverViewModel.selectSource(it.key) }
+            }
+        }
+    }
+
+    private fun consumePendingImportedSource() {
+        val type = intent?.getStringExtra(SourceOpenDispatcher.EXTRA_SOURCE_TYPE) ?: return
+        val key = intent?.getStringExtra(SourceOpenDispatcher.EXTRA_SOURCE_KEY) ?: return
+        intent.removeExtra(SourceOpenDispatcher.EXTRA_SOURCE_TYPE)
+        intent.removeExtra(SourceOpenDispatcher.EXTRA_SOURCE_KEY)
+        binding.viewPagerMain.post { openImportedSource(type, key) }
     }
 
     // ── 底栏导航栏配置 Shell 实现 ──
@@ -1621,9 +1658,9 @@ class MainActivity :
             val (url, type, customWord) = StringUtils.unShibboleth(text)
             when (type) {
                 StringUtils.BOOK_SOURCE ->
-                    showDialogFragment(SourceImportDialog(url, SourceKind.BOOK_SOURCE))
+                    showDialogFragment(SourceConfirmImportDialog(source = url))
                 StringUtils.RSS_SOURCE ->
-                    showDialogFragment(SourceImportDialog(url, SourceKind.RSS_SOURCE))
+                    showDialogFragment(SourceConfirmImportDialog(source = url))
                 StringUtils.DICT_RULE ->
                     showDialogFragment(ImportDictRuleDialog(url))
                 StringUtils.REPLACE_RULE ->

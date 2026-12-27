@@ -8,11 +8,13 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
+import io.legado.app.ui.main.homepage.ImportSourceDraft
+import io.legado.app.ui.main.homepage.buildPyDraft
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 本地书源 / 订阅源 / py 源统一导入预处理，解析后回弹确认弹窗 */
+/** 本地书源 / 订阅源 / py 源统一导入预处理，解析后回弹一次确认弹窗 */
 object LocalSourceImport {
 
     val allowExtensions = arrayOf("txt", "json", "py")
@@ -21,17 +23,18 @@ object LocalSourceImport {
         val contents: List<String> = emptyList(),
         val sourceCount: Int = 0,
         val failedCount: Int = 0,
-        val pendingPyUris: List<Uri> = emptyList(),
-        val pyCount: Int = 0,
-    )
+        val pyDrafts: List<ImportSourceDraft> = emptyList(),
+    ) {
+        val totalCount: Int get() = sourceCount + pyDrafts.size
+    }
 
     suspend fun prepareUris(context: Context, uris: List<Uri>): Prepared =
         withContext(Dispatchers.IO) {
             var sourceCount = 0
             var failedCount = 0
-            var pyCount = 0
+            var draftKey = 0
             val contents = ArrayList<String>()
-            val pendingPyUris = ArrayList<Uri>()
+            val pyDrafts = ArrayList<ImportSourceDraft>()
 
             uris.distinct().forEach { uri ->
                 runCatching {
@@ -40,8 +43,10 @@ object LocalSourceImport {
                         it.readBytes().toString(Charsets.UTF_8)
                     }.orEmpty()
                     if (isPy(name, content)) {
-                        pendingPyUris.add(uri)
-                        pyCount++
+                        val pluginId = name.substringBeforeLast('.')
+                            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                            .ifBlank { "plugin" }
+                        pyDrafts.add(buildPyDraft(content, pluginId, "", draftKey++))
                     } else {
                         val parsed = parseSources(content)
                         val count = parsed.first.size + parsed.second.size
@@ -56,7 +61,7 @@ object LocalSourceImport {
                     failedCount++
                 }
             }
-            Prepared(contents, sourceCount, failedCount, pendingPyUris, pyCount)
+            Prepared(contents, sourceCount, failedCount, pyDrafts)
         }
 
     private fun displayName(context: Context, uri: Uri): String = runCatching {
@@ -68,7 +73,7 @@ object LocalSourceImport {
     private fun isPy(name: String, content: String): Boolean {
         if (name.endsWith(".py", ignoreCase = true)) return true
         if (content.isBlank()) return false
-        val head = content.trimStart().take(200)
+        val head = content.trimStart().removePrefix("\uFEFF").take(200)
         return head.startsWith("#!") || head.contains("def ") || head.contains("import ") ||
             head.contains("class ") || head.contains("@app")
     }
