@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -1209,10 +1210,11 @@ class SourceManageActivity : BaseComposeActivity() {
                     selected = arrayListOf()
                 }
             }
+            val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
             Column(
                 Modifier.fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-                    .pointerInput(selectedTabName, groupOperationBusy) {
+                    .pointerInput(selectedTabName, groupOperationBusy, swipeThresholdPx) {
                         var totalDrag = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDrag = 0f },
@@ -1221,7 +1223,7 @@ class SourceManageActivity : BaseComposeActivity() {
                                 totalDrag += dragAmount
                             },
                             onDragEnd = {
-                                if (abs(totalDrag) >= 72f) {
+                                if (abs(totalDrag) >= swipeThresholdPx) {
                                     switchTabByStep(if (totalDrag < 0f) 1 else -1)
                                 }
                             },
