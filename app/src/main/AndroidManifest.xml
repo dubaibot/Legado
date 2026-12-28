@@ -298,6 +298,11 @@
             android:name=".ui.main.discovery.SourceManageActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 顶栏自定义组件编辑页 -->
+        <activity
+            android:name=".ui.widget.compose.TopBarIconEditorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.book.source.manage.BookSourceActivity"
             android:launchMode="singleTop"
