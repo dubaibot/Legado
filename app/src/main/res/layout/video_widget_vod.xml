@@ -15,7 +15,7 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <ImageView
+        <ImageView android:tag="single_line:ic_bug_report_outline"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:src="@drawable/ic_bug_report_outline" />
@@ -43,7 +43,7 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <ImageView
+        <ImageView android:tag="single_line:ic_fast_rewind"
             android:id="@+id/widget_seek_icon"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -72,7 +72,7 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <ImageView
+        <ImageView android:tag="single_line:ic_brightness"
             android:id="@+id/widget_bright_icon"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -109,7 +109,7 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <ImageView
+        <ImageView android:tag="single_line:ic_volume_up"
             android:id="@+id/widget_volume_icon"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -134,7 +134,7 @@
 
     </LinearLayout>
 
-    <ImageView
+    <ImageView android:tag="single_line:ic_fast_forward"
         android:id="@+id/widget_speed"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

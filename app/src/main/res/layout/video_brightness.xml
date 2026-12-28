@@ -23,7 +23,7 @@
         android:paddingHorizontal="16dp"
         android:paddingVertical="12dp">
 
-        <ImageView
+        <ImageView android:tag="single_line:ic_brightness"
             android:id="@+id/app_video_brightness_icon"
             android:layout_width="24dp"
             android:layout_height="24dp"

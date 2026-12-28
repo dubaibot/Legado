@@ -31,7 +31,9 @@ class SingleLineIconDrawable(private val iconId: String) : Drawable() {
         val revision = AppIcons.revision
         if (revision != currentRevision) {
             currentRevision = revision
-            cachedSource = AppIcons.spec(iconId)?.path ?: SingleLineIcons.path(iconId)
+            cachedSource = SingleLineIcons.extraPath(iconId)
+                ?: AppIcons.spec(iconId)?.path
+                ?: SingleLineIcons.path(iconId)
         }
         val source = cachedSource ?: return
         val b = bounds
@@ -42,7 +44,7 @@ class SingleLineIconDrawable(private val iconId: String) : Drawable() {
         SvgIconRenderer.draw(
             canvas = canvas,
             source = source,
-            targetStroke = AppIcons.strokeFor(iconId),
+            targetStroke = AppIcons.strokeWidth,
             baseStroke = SingleLineIcons.BASE_STROKE_DP,
             colorArgb = tintArgb,
             sizePx = size,
@@ -86,7 +88,7 @@ fun applySingleLineIcons(root: View) {
         val tag = v.tag as? String
         if (tag != null && tag.startsWith("single_line:")) {
             val id = tag.substringAfter("single_line:")
-            if (id in SingleLineIcons.PLAYER_IDS) {
+            if (id in SingleLineIcons.PLAYER_ALL_IDS) {
                 val drawable = SingleLineIconDrawable(id)
                 when (v) {
                     is ImageView -> v.setImageDrawable(drawable)

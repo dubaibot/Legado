@@ -28,7 +28,7 @@
         app:layout_constraintTop_toTopOf="parent"
         app:themeMode="dark" />
 
-    <TextView
+    <TextView android:tag="single_line:ic_timer_black_24dp"
         android:id="@+id/tv_timer"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -139,7 +139,7 @@
         android:paddingHorizontal="6dp"
         app:layout_constraintBottom_toBottomOf="parent">
 
-        <io.legado.app.ui.widget.image.ImageButton
+        <io.legado.app.ui.widget.image.ImageButton android:tag="single_line:ic_timer_black_24dp"
             android:id="@+id/iv_timer"
             android:layout_width="46dp"
             android:layout_height="46dp"
@@ -155,7 +155,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <io.legado.app.ui.widget.image.ImageButton
+        <io.legado.app.ui.widget.image.ImageButton android:tag="single_line:ic_speed_control"
             android:id="@+id/iv_speed_control"
             android:layout_width="46dp"
             android:layout_height="46dp"
@@ -171,7 +171,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <io.legado.app.ui.widget.image.ImageButton
+        <io.legado.app.ui.widget.image.ImageButton android:tag="single_line:ic_skip_previous"
             android:id="@+id/iv_skip_previous"
             android:layout_width="46dp"
             android:layout_height="46dp"
@@ -186,7 +186,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content">
 
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
+            <com.google.android.material.floatingactionbutton.FloatingActionButton android:tag="single_line:ic_play_24dp"
                 android:id="@+id/fab_play_stop"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -218,7 +218,7 @@
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
-        <io.legado.app.ui.widget.image.ImageButton
+        <io.legado.app.ui.widget.image.ImageButton android:tag="single_line:ic_skip_next"
             android:id="@+id/iv_skip_next"
             android:layout_width="46dp"
             android:layout_height="46dp"
@@ -250,7 +250,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <io.legado.app.ui.widget.image.ImageButton
+        <io.legado.app.ui.widget.image.ImageButton android:tag="single_line:ic_chapter_list"
             android:id="@+id/iv_chapter"
             android:layout_width="46dp"
             android:layout_height="46dp"

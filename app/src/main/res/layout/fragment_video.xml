@@ -49,7 +49,7 @@
              修复：添加独立的悬浮返回按钮，全屏时显示，参与 overlay controls 3秒自动隐藏。
              非全屏时隐藏（由 titleBarNew 提供返回按钮）。
              video-player-ux-fixes P5：padding 12→14dp，图标净尺寸 20dp 对齐 GlassTopAppBar R4 档。 -->
-        <ImageButton
+        <ImageButton android:tag="single_line:ic_back"
             android:id="@+id/btn_back_overlay"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -248,13 +248,13 @@
                 android:contentDescription="@string/full_screen"
                 android:src="@drawable/ic_player_fullscreen"
                 android:scaleType="centerInside"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:tint="#FFFFFF" />
 
             <!-- 弹幕开关（沉浸式悬浮层补弹幕入口：与传统模式 GSY 控制条 toggle_danmaku 共用
                  VideoPlay.danmakuShow 状态源）。默认 gone，由 VideoFragment.updateDanmakuButtonState
                  按「本集是否有弹幕数据」决定显隐——无弹幕时与传统模式同样不展示入口 -->
-            <ImageButton
+            <ImageButton android:tag="single_line:ic_danmaku"
                 android:id="@+id/btn_danmaku"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -283,7 +283,7 @@
                 android:tint="#FFFFFF" />
 
             <!-- 设置按钮 -->
-            <ImageButton
+            <ImageButton android:tag="single_line:ic_settings"
                 android:id="@+id/btn_settings"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -296,7 +296,7 @@
                 android:tint="#FFFFFF" />
 
             <!-- 下载按钮（video-download-manager：全屏/收藏/设置旁，一键下载当前视频） -->
-            <ImageButton
+            <ImageButton android:tag="single_line:ic_download"
                 android:id="@+id/btn_download"
                 android:layout_width="48dp"
                 android:layout_height="48dp"

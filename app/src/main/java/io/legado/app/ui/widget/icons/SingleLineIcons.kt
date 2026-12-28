@@ -123,4 +123,31 @@ object SingleLineIcons {
         "ic_video_quality" to "M4,4h16v16H4zM8,8v8M8,12h3M11,8v8M14,8h2l2,2v4l-2,2h-2z",
         "ic_video_ratio" to "M3,5h18v14H3zM6,10V8h3M15,16h3v-2",
     )
+
+    /**
+     * 播放页上复用的通用图标单线版本。仅通过 [SingleLineIconDrawable] 在播放页生效，
+     * 不改写全局 drawable，避免影响其它页面。
+     */
+    val PLAYER_EXTRA_PATHS: Map<String, String> = mapOf(
+        "ic_settings" to "M19.14,12.94a7.07,7.07 0 0 0,0 -1.88l2.03,-1.58a.5,.5 0 0 0,.12 -.64l-1.92,-3.32a.5,.5 0 0 0,-.61 -.22l-2.39,.96a7.03,7.03 0 0 0,-1.63 -.94l-.36,-2.54a.5,.5 0 0 0,-.5 -.42h-3.84a.5,.5 0 0 0,-.5 .42l-.36,2.54c-.59,.24 -1.13,.56 -1.63,.94l-2.39,-.96a.5,.5 0 0 0,-.61 .22L2.71,8.84a.5,.5 0 0 0,.12 .64l2.03,1.58a7.07,7.07 0 0 0,0 1.88l-2.03,1.58a.5,.5 0 0 0,-.12 .64l1.92,3.32a.5,.5 0 0 0,.61 .22l2.39,-.96c.5,.38 1.04,.7 1.63,.94l.36,2.54a.5,.5 0 0 0,.5 .42h3.84a.5,.5 0 0 0,.5 -.42l.36,-2.54c.59,-.24 1.13,-.56 1.63,-.94l2.39,.96a.5,.5 0 0 0,.61 -.22l1.92,-3.32a.5,.5 0 0 0,-.12 -.64l-2.03,-1.58z M12,15.5a3.5,3.5 0 1 1,0 -7a3.5,3.5 0 1 1,0 7",
+        "ic_download" to "M19,9h-4V3H9v6H5l7,7 7,-7z M5,19h14",
+        "ic_danmaku" to "M4,4h16a2,2 0 0 1,2 2v12a2,2 0 0 1,-2 2H4a2,2 0 0 1,-2 -2V6a2,2 0 0 1,2 -2z M4,9h10 M17,9h3 M4,13h4 M10,13h10 M4,17h7 M13,17h7",
+        "ic_back" to "M20,12H5M11,5.5L4.5,12L11,18.5",
+        "ic_brightness" to "M12,7a5,5 0 1 1,0 10a5,5 0 1 1,0 -10 M12,2v2 M12,20v2 M2,12h2 M20,12h2 M4.93,4.93l1.41,1.41 M17.66,17.66l1.41,1.41 M4.93,19.07l1.41,-1.41 M17.66,6.34l1.41,-1.41",
+        "ic_bug_report_outline" to "M8,11H4 M20,11h-4 M6,6l2.5,2.5 M18,6l-2.5,2.5 M6,18l2.5,-2.5 M18,18l-2.5,-2.5 M8,20h8 M10,7V5h4v2 M12,7a4,4 0 0 0,-4 4v3a4,4 0 0 0,8 0v-3a4,4 0 0 0,-4 -4z",
+        "ic_chapter_list" to "M4,6h16 M4,12h16 M4,18h16",
+        "ic_close_with__shadow" to "M6,6L18,18 M18,6L6,18",
+        "ic_fast_forward" to "M4,5.5L13,12L4,18.5Z M13,5.5L22,12L13,18.5Z",
+        "ic_fast_rewind" to "M20,5.5L11,12L20,18.5Z M11,5.5L2,12L11,18.5Z",
+        "ic_play_24dp" to "M8,5L19,12L8,19Z",
+        "ic_skip_next" to "M6,5.5L15.5,12L6,18.5Z M18,5V19",
+        "ic_skip_previous" to "M18,5.5L8.5,12L18,18.5Z M6,5V19",
+        "ic_speed_control" to "M4,6L10.5,12L4,18 M11.5,6L18,12L11.5,18",
+        "ic_timer_black_24dp" to "M9,2h6 M12,9v4l2.5,1.5 M12,21a8,8 0 1 1,0 -16a8,8 0 1 1,0 16",
+        "ic_volume_up" to "M11,5L6.5,9H3V15H6.5L11,19V5Z M15,9a4.2,4.2 0 0 1,0 6 M17.5,6.5a7.7,7.7 0 0 1,0 11",
+    )
+
+    val PLAYER_ALL_IDS: Set<String> = PLAYER_IDS.toSet() + PLAYER_EXTRA_PATHS.keys
+
+    fun extraPath(id: String): String? = PLAYER_EXTRA_PATHS[id]
 }

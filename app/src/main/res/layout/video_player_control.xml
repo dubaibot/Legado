@@ -12,7 +12,8 @@
         android:id="@+id/exo_play_pause"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:src="@drawable/exo_icon_play"
+        android:tag="single_line:ic_player_play"
+        android:src="@drawable/ic_player_play"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:layout_marginEnd="16dp" />
 
@@ -29,7 +30,8 @@
         android:id="@+id/exo_fullscreen"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:src="@drawable/exo_icon_fullscreen_enter"
+        android:tag="single_line:ic_player_fullscreen"
+        android:src="@drawable/ic_player_fullscreen"
         android:background="?android:attr/selectableItemBackgroundBorderless" />
 
 </LinearLayout>
