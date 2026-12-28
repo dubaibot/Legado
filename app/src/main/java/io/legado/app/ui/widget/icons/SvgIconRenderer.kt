@@ -75,9 +75,10 @@ object SvgIconRenderer {
 
     private fun colorHex(colorArgb: Int): String = "#%06X".format(0xFFFFFF and colorArgb)
 
-    /** 裸 path 包成 SVG；normalize=true 时按 18.2 包围盒等比居中 */
+    /** 裸 path 包成 SVG；normalize=true 时按 18.2 包围盒等比居中并补偿线宽 */
     private fun barePathSvg(pathData: String, paintAttr: String, normalize: Boolean): String {
         var viewBox = "0 0 24 24"
+        var effectivePaintAttr = paintAttr
         if (normalize) {
             val parsed = runCatching { AndroidPathParser.createPathFromPathData(pathData) }.getOrNull()
             if (parsed != null) {
@@ -89,11 +90,20 @@ object SvgIconRenderer {
                     viewBox = "%.3f %.3f %.3f %.3f".format(
                         bounds.centerX() - vb / 2f, bounds.centerY() - vb / 2f, vb, vb,
                     )
+                    // viewBox 变大/变小时反向补偿 stroke-width，使归一化后的屏幕线宽仍为 targetStroke
+                    // 否则跨度大的图标线会变细、跨度小的图标线会变粗
+                    val strokeScale = vb / AppIcons.VIEWPORT
+                    effectivePaintAttr = strokeWidthAttrRegex.replace(paintAttr) { m ->
+                        val match = numberRegex.find(m.groupValues[2].trim()) ?: return@replace m.value
+                        val num = match.groupValues[1].toFloatOrNull() ?: return@replace m.value
+                        val unit = match.groupValues[2].trim()
+                        "${m.groupValues[1]}=\"${"%.3f".format(num * strokeScale)}$unit\""
+                    }
                 }
             }
         }
         return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"$viewBox\">" +
-            "<path d=\"$pathData\" $paintAttr stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" +
+            "<path d=\"$pathData\" $effectivePaintAttr stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" +
             "</svg>"
     }
 

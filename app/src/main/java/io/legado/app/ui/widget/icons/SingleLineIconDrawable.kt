@@ -70,6 +70,7 @@ class SingleLineIconDrawable(private val iconId: String) : Drawable() {
             colorArgb = tintArgb,
             sizePx = size,
             filled = false,
+            normalize = true,
         )
         canvas.restore()
     }
@@ -153,10 +154,20 @@ private fun bind(view: View, iconId: String) {
             }
         }
         is TextView -> {
+            originalPadding.putIfAbsent(view, view.paddingLeft)
             val d = view.compoundDrawables
             view.setCompoundDrawables(d[0], drawable, d[2], d[3])
             applyCompoundBounds(view, drawable)
             drawable.onIntrinsicChanged = { view.post { applyCompoundBounds(view, drawable) } }
+            if (layoutHooked.put(view, true) == null) {
+                view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    (v as? TextView)?.let {
+                        (it.compoundDrawables[1] as? SingleLineIconDrawable)?.let { icon ->
+                            applyCompoundBounds(it, icon)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -181,6 +192,14 @@ private fun fitImagePadding(view: ImageView, drawable: Drawable) {
 
 private fun applyCompoundBounds(view: TextView, drawable: Drawable) {
     val size = drawable.intrinsicWidth
+    // 与 ImageView 的 fitImagePadding 保持同一口径：图标变大时缩小内边距让位
+    val height = view.height
+    if (height > 0 && size > 0 && view.paddingLeft > 0) {
+        val base = originalPadding[view] ?: view.paddingLeft
+        val need = ((height - size) / 2).coerceAtLeast(0)
+        val pad = minOf(base, need)
+        if (view.paddingLeft != pad) view.setPadding(pad, pad, pad, pad)
+    }
     drawable.setBounds(0, 0, size, size)
     view.invalidate()
 }

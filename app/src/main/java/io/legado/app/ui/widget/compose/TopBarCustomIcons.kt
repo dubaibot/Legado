@@ -358,8 +358,8 @@ fun TopBarIcon(
             colorArgb = tint.toArgb(),
             sizePx = minOf(size.width, size.height),
             filled = spec.isFill,
-            // 与播放页、管理页预览一致：直接按 24×24 viewport 绘制，不做包围盒归一化
-            normalize = false,
+            // 与播放页、管理页预览一致：按 18.2 包围盒归一化居中，并补偿线宽
+            normalize = true,
         )
     }
 }

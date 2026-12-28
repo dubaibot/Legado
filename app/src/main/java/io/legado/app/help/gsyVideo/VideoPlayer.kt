@@ -1679,6 +1679,10 @@ class VideoPlayer: StandardGSYVideoPlayer {
         val gsyBaseVideoPlayer = super.startWindowFullscreen(context, actionBar, statusBar)
         if (gsyBaseVideoPlayer != null) {
             val gsyVideoPlayer = gsyBaseVideoPlayer as VideoPlayer
+            // 全屏布局的控件在构造后才创建，且 GSY 会用 getShrinkImageRes() 覆盖全屏按钮，
+            // 这里统一重新绑定动态单线图标，保证全屏态与同排按钮完全同源同尺寸
+            applySingleLineIcons(gsyVideoPlayer)
+            gsyVideoPlayer.rebindFullscreenIcon()
             gsyVideoPlayer.playSpeed = playSpeed
             gsyVideoPlayer.playbackSpeed?.contentDescription = "${playSpeed}X"
             gsyVideoPlayer.currentRatioIndex = currentRatioIndex
@@ -1710,6 +1714,10 @@ class VideoPlayer: StandardGSYVideoPlayer {
         gsyVideoPlayer: GSYVideoPlayer?
     ) {
         super.resolveNormalVideoShow(oldF, vp, gsyVideoPlayer)
+        // 退出全屏后 GSY 会用 getEnlargeImageRes() 覆盖全屏按钮为静态 drawable，
+        // 重新绑定动态单线图标，避免按钮变小或不跟随「大小 / 线条」设置
+        applySingleLineIcons(this)
+        rebindFullscreenIcon()
         // video-player-theme-unify：退出全屏后小屏播放器保持主题高亮
         applyThemeColors()
         if (gsyVideoPlayer != null) {

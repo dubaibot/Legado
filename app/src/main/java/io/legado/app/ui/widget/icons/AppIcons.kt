@@ -717,7 +717,8 @@ object AppIcons {
                 colorArgb = tint.toArgb(),
                 sizePx = this.size.width,
                 filled = filled,
-                normalize = false,
+                // 管理页预览与首页卡片图标按同一 18.2 包围盒归一化，所见即所得
+                normalize = true,
             )
         }
     }
