@@ -144,6 +144,9 @@ import io.legado.app.ui.association.ImportedSourcePromptDialogFragment
 import io.legado.app.ui.main.homepage.HomepageImportDialog
 import io.legado.app.ui.main.homepage.ImportedSourceNotice
 import io.legado.app.ui.rss.favorites.RssFavoritesActivity
+import io.legado.app.ui.widget.compose.TopBarCustomIcons
+import io.legado.app.ui.widget.compose.TopBarIcon
+import io.legado.app.ui.widget.compose.TopBarIconKind
 import io.legado.app.ui.widget.components.AppBookCover
 import io.legado.app.ui.widget.components.AppImage
 import io.legado.app.ui.widget.components.FlexWrapItemSpec
@@ -405,8 +408,8 @@ fun DiscoverScreen(
                         onClick = { if (!viewModel.backSource()) onReturnToHome() },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_topbar_arrow_back),
+                        TopBarIcon(
+                            kind = TopBarIconKind.ARROW_BACK,
                             contentDescription = "返回",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -426,8 +429,8 @@ fun DiscoverScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_topbar_arrow_drop),
+                        TopBarIcon(
+                            kind = TopBarIconKind.ARROW_DROP,
                             contentDescription = "切换源",
                             modifier = Modifier.size(20.dp),
                             tint = topBarColors.contentColor,
@@ -437,8 +440,8 @@ fun DiscoverScreen(
                     onClick = refreshCurrentSource,
                     modifier = Modifier.size(actionContainerSize),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_refresh),
+                    TopBarIcon(
+                        kind = TopBarIconKind.REFRESH,
                         contentDescription = "刷新",
                         modifier = Modifier.size(actionIconSize),
                         tint = topBarColors.contentColor,
@@ -448,8 +451,8 @@ fun DiscoverScreen(
                     onClick = onSearchRequested,
                     modifier = Modifier.size(actionContainerSize),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_search),
+                    TopBarIcon(
+                        kind = TopBarIconKind.SEARCH,
                         contentDescription = "搜索",
                         modifier = Modifier.size(actionIconSize),
                         tint = topBarColors.contentColor,
@@ -460,8 +463,8 @@ fun DiscoverScreen(
                         onClick = { selected?.let(onLoginRequested) },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_topbar_person),
+                        TopBarIcon(
+                            kind = TopBarIconKind.PERSON,
                             contentDescription = "登录",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -472,10 +475,10 @@ fun DiscoverScreen(
                     val source = selected
                     val isStartHtmlArticle = !source.startHtml.isNullOrBlank() && !startHtmlOnHomePage
                     val canFavoriteArticle = !startHtmlOnHomePage && !startHtmlPageUrl.isNullOrBlank()
-                    val rssFavoriteIcon = if (isStartHtmlArticle && startHtmlExistingStar != null) {
-                        R.drawable.ic_topbar_star_filled
+                    val rssFavoriteKind = if (isStartHtmlArticle && startHtmlExistingStar != null) {
+                        TopBarIconKind.STAR_FILLED
                     } else {
-                        R.drawable.ic_star_border
+                        TopBarIconKind.STAR
                     }
                     IconButton(
                         onClick = {
@@ -490,8 +493,8 @@ fun DiscoverScreen(
                         },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
-                        Icon(
-                            painter = painterResource(rssFavoriteIcon),
+                        TopBarIcon(
+                            kind = rssFavoriteKind,
                             contentDescription = stringResource(R.string.favorite),
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -503,9 +506,9 @@ fun DiscoverScreen(
                         onClick = { showExploreSettings = true },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_topbar_tune),
-                            "设置",
+                        TopBarIcon(
+                            kind = TopBarIconKind.TUNE,
+                            contentDescription = "设置",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
                         )
@@ -516,8 +519,8 @@ fun DiscoverScreen(
                         onClick = { showSettingsMenu = true },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_topbar_more),
+                        TopBarIcon(
+                            kind = TopBarIconKind.MORE,
                             contentDescription = "更多",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
@@ -588,6 +591,18 @@ fun DiscoverScreen(
                             showSettingsMenu = false
                             pyViewModel.showDanmakuApiDialog = true
                         })
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (TopBarCustomIcons.enabled) "自定义组件（已开启）"
+                                    else "自定义组件（已关闭）"
+                                )
+                            },
+                            onClick = {
+                                showSettingsMenu = false
+                                TopBarCustomIcons.toggle()
+                            },
+                        )
                     }
                 }
             }

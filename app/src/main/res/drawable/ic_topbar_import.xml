@@ -4,16 +4,16 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- 与原 ic_import 相同的「左侧开口方框 + 左向箭头」图形，线性化为 1.5 描边 -->
+    <!-- 左侧开口方框 + 向右箭头，24dp / 1.5 描边 -->
     <path
-        android:pathData="M9,4.5H5.5A1.5,1.5 0 0 0,4 6V18A1.5,1.5 0 0 0,5.5 19.5H9"
+        android:pathData="M2,9V2H21V22H13"
         android:fillColor="@android:color/transparent"
         android:strokeColor="#FF000000"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="1.5" />
     <path
-        android:pathData="M20,12H9M9,12L12.5,8.5M9,12L12.5,15.5"
+        android:pathData="M2,17H11M7,13.5L11,17L7,20.5"
         android:fillColor="@android:color/transparent"
         android:strokeColor="#FF000000"
         android:strokeLineCap="round"

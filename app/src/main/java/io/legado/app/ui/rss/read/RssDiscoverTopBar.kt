@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,12 +23,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.legado.app.R
 import io.legado.app.help.config.TopBarConfig
+import io.legado.app.ui.widget.compose.TopBarIcon
+import io.legado.app.ui.widget.compose.TopBarIconKind
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
 
@@ -70,8 +69,8 @@ fun RssDiscoverTopBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Icon(
-                    painter = painterResource(R.drawable.ic_topbar_arrow_drop),
+                TopBarIcon(
+                    kind = TopBarIconKind.ARROW_DROP,
                     contentDescription = "切换源",
                     modifier = Modifier.size(20.dp),
                     tint = colors.contentColor,
@@ -79,8 +78,8 @@ fun RssDiscoverTopBar(
             }
             if (onSearch != null) {
                 IconButton(onClick = onSearch, modifier = Modifier.size(actionContainerSize)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_search),
+                    TopBarIcon(
+                        kind = TopBarIconKind.SEARCH,
                         contentDescription = "搜索",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
@@ -89,8 +88,8 @@ fun RssDiscoverTopBar(
             }
             if (loginVisible) {
                 IconButton(onClick = onLogin, modifier = Modifier.size(actionContainerSize)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_person),
+                    TopBarIcon(
+                        kind = TopBarIconKind.PERSON,
                         contentDescription = "登录",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
@@ -99,11 +98,8 @@ fun RssDiscoverTopBar(
             }
             if (favoriteVisible) {
                 IconButton(onClick = onFavorite, modifier = Modifier.size(actionContainerSize)) {
-                    Icon(
-                        painter = painterResource(
-                            if (favoriteActive) R.drawable.ic_topbar_star_filled
-                            else R.drawable.ic_star_border
-                        ),
+                    TopBarIcon(
+                        kind = if (favoriteActive) TopBarIconKind.STAR_FILLED else TopBarIconKind.STAR,
                         contentDescription = "收藏",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
@@ -112,8 +108,8 @@ fun RssDiscoverTopBar(
             }
             Box {
                 IconButton(onClick = { showMore = true }, modifier = Modifier.size(actionContainerSize)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_more),
+                    TopBarIcon(
+                        kind = TopBarIconKind.MORE,
                         contentDescription = "更多",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,

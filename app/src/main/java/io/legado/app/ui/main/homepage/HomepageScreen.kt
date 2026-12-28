@@ -171,6 +171,9 @@ import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.ui.widget.compose.TopBarCustomIcons
+import io.legado.app.ui.widget.compose.TopBarIcon
+import io.legado.app.ui.widget.compose.TopBarIconKind
 import io.legado.app.ui.widget.components.dialog.AppAdaptiveDialog
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -520,8 +523,8 @@ private fun HomepageHomeContent(
                     onClick = { context.startActivity<SourceManageActivity>() },
                     modifier = Modifier.size(actionContainerSize),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_source_manage),
+                    TopBarIcon(
+                        kind = TopBarIconKind.SOURCE_MANAGE,
                         contentDescription = "源管理",
                         tint = topBarColors.contentColor,
                         modifier = Modifier.size(actionIconSize),
@@ -538,8 +541,8 @@ private fun HomepageHomeContent(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_search),
+                    TopBarIcon(
+                        kind = TopBarIconKind.SEARCH,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(actionIconSize),
@@ -573,8 +576,8 @@ private fun HomepageHomeContent(
                     onClick = { showImportDialog = true },
                     modifier = Modifier.size(actionContainerSize),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_topbar_import),
+                    TopBarIcon(
+                        kind = TopBarIconKind.IMPORT,
                         contentDescription = "导入",
                         tint = topBarColors.contentColor,
                         modifier = Modifier.size(actionIconSize),
@@ -585,8 +588,8 @@ private fun HomepageHomeContent(
                         onClick = { showMoreMenu = true },
                         modifier = Modifier.size(actionContainerSize),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_topbar_more),
+                        TopBarIcon(
+                            kind = TopBarIconKind.MORE,
                             contentDescription = "更多",
                             tint = topBarColors.contentColor,
                             modifier = Modifier.size(actionIconSize),
@@ -636,6 +639,18 @@ private fun HomepageHomeContent(
                             onClick = {
                                 showMoreMenu = false
                                 showLogDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (TopBarCustomIcons.enabled) "自定义组件（已开启）"
+                                    else "自定义组件（已关闭）"
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                TopBarCustomIcons.toggle()
                             },
                         )
                     }
