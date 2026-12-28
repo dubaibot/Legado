@@ -96,6 +96,7 @@ object SvgIconRenderer {
         colorHex: String,
         normalize: Boolean,
         clearMask: Boolean = false,
+        clearWidth: Float = 0f,
     ): String {
         val input = source.trim().removePrefix("\uFEFF")
             .replace(Regex("""<\?xml[^>]*\?>""", RegexOption.IGNORE_CASE), "")
@@ -107,14 +108,15 @@ object SvgIconRenderer {
             input
         } else {
             val paintAttr = if (clearMask) {
-                "fill=\"none\" stroke=\"$colorHex\" stroke-width=\"${2 * AppIcons.MAX_STROKE_DP}\""
+                "fill=\"none\" stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(clearWidth.coerceAtLeast(0.05f))}\""
             } else {
                 "fill=\"$colorHex\" stroke=\"none\""
             }
             barePathSvg(input, paintAttr, normalize)
         }
 
-        val ratio = (targetStroke / baseStroke).coerceIn(0.2f, 3f)
+        // 腐蚀蒙版按实际缩减量绘制，不参与全局等比缩放
+        val ratio = if (clearMask) 1f else (targetStroke / baseStroke).coerceIn(0.2f, 3f)
         // 统一着色：保留 none / transparent，其余颜色替换为当前 tint（或黑色供 ColorFilter 着色）
         var out = colorAttrRegex.replace(doc) { m ->
             val value = m.groupValues[2].trim()
@@ -180,9 +182,10 @@ object SvgIconRenderer {
         sizePx: Float,
         normalize: Boolean,
         clearMask: Boolean = false,
+        clearWidth: Float = 0f,
     ): Boolean {
         val key = "${source.hashCode()}#$targetStroke#$baseStroke#$colorHex#$normalize#$clearMask"
-        val doc = buildDocument(source, targetStroke, baseStroke, colorHex, normalize, clearMask)
+        val doc = buildDocument(source, targetStroke, baseStroke, colorHex, normalize, clearMask, clearWidth)
         val svg = getSvg(key, doc) ?: return false
         runCatching {
             svg.setDocumentWidth(sizePx)
@@ -224,7 +227,8 @@ object SvgIconRenderer {
             val maskCanvas = Canvas(mask)
             val okBody = renderSvg(bodyCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize)
             val okMask = renderSvg(
-                maskCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize, clearMask = true,
+                maskCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize,
+                clearMask = true, clearWidth = (baseStroke - targetStroke).coerceAtLeast(0.05f),
             )
             if (okBody && okMask) {
                 bodyCanvas.drawBitmap(mask, 0f, 0f, Paint().apply {

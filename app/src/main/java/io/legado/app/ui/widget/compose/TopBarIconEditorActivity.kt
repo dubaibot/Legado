@@ -10,9 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,8 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,8 +52,8 @@ import io.legado.app.ui.widget.icons.AppIcons
 /**
  * 图标管理页：全应用唯一图标库的管理与编辑入口。
  *
- * 顶栏：分组切换文字（首页图标 / 发现页图标 / 播放页图标）+ 发现页切换图标；预览 / 保存 / 帮助。
- * 内容：图标预览切换栏、图标大小与线条粗细、描绘方式、SVG / path 输入、效果图与恢复默认。
+ * 顶栏：分组切换文字（首页图标 / 发现页图标 / 播放页图标）+ 发现页切换图标；保存 / 帮助。
+ * 内容：图标预览切换栏（每行最多 11 个，实时反映大小与线条）→ SVG / path 输入 → 大小与线条拉伸条 → 恢复默认。
  */
 class TopBarIconEditorActivity : BaseComposeActivity() {
 
@@ -133,7 +127,6 @@ private fun formatNum(value: Float): String =
     if (value - value.toInt() == 0f) value.toInt().toString()
     else "%.1f".format(value)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
     val context = LocalContext.current
@@ -142,16 +135,11 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
     var selectedId by remember {
         mutableStateOf(AppIcons.allSpecs().firstOrNull { it.inGroup(initialGroup) }?.id.orEmpty())
     }
-    var iconSizeInput by remember { mutableStateOf(formatNum(AppIcons.iconSize)) }
-    var strokeWidthInput by remember { mutableStateOf(formatNum(AppIcons.strokeWidth)) }
-    var searchText by remember { mutableStateOf("") }
+    var iconSize by remember { mutableStateOf(AppIcons.iconSize) }
+    var strokeWidth by remember { mutableStateOf(AppIcons.strokeWidth) }
     var showGroupMenu by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
-    var showPreview by remember { mutableStateOf(false) }
 
-    val iconSize = iconSizeInput.toFloatOrNull()?.coerceIn(12f, 48f) ?: AppIcons.DEFAULT_SIZE_DP
-    val strokeWidth = strokeWidthInput.toFloatOrNull()
-        ?.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP) ?: AppIcons.DEFAULT_STROKE_DP
     val iconSizeDp = iconSize.dp
 
     fun currentSpec(): AppIcons.Spec? = specs.firstOrNull { it.id == selectedId }
@@ -171,15 +159,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
         AppIcons.saveSettings(iconSize, strokeWidth, changed)
     }
 
-    fun groupSpecs(): List<AppIcons.Spec> {
-        val q = searchText.trim()
-        return specs.filter { spec ->
-            spec.inGroup(group) && (q.isEmpty() || spec.nameZh.contains(q, true) ||
-                spec.nameEn.contains(q, true) || spec.id.contains(q, true))
-        }
-    }
-
-    val visible = groupSpecs()
+    val visible = specs.filter { it.inGroup(group) }
     BackHandler {
         commit()
         onBack()
@@ -192,7 +172,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // ---- 顶栏：分组切换文字 + 发现页切换图标 + 预览 / 保存 / 帮助 ----
+        // ---- 顶栏：分组切换文字 + 发现页切换图标 + 保存 / 帮助 ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -247,19 +227,11 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                             onClick = {
                                 showGroupMenu = false
                                 group = option
-                                searchText = ""
                                 specs.firstOrNull { it.inGroup(option) }?.let { selectedId = it.id }
                             },
                         )
                     }
                 }
-            }
-            IconButton(onClick = { showPreview = !showPreview }) {
-                Icon(
-                    if (showPreview) AppIcons.Visibility else AppIcons.VisibilityOff,
-                    contentDescription = "预览",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
             }
             IconButton(onClick = {
                 commit()
@@ -280,99 +252,59 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             }
         }
 
-        if (showPreview) {
-            IconGroupPreview(
-                specs = visible.take(24),
-                iconSize = iconSizeDp,
-                strokeWidth = strokeWidth,
-                specOverride = selected,
-            )
-        }
-
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. 图标预览图作为切换栏，点击切换
-            OutlinedTextField(
-                value = searchText,
-                onValueChange = { searchText = it },
-                label = { Text("搜索图标（中文名 / 英文名 / id）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = "图标预览切换栏（点击切换，共 ${visible.size} 个）",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                visible.forEach { spec ->
-                    val active = spec.id == selectedId
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (active) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            // 1. 图标切换栏：每行最多 11 个，代码与大小/线条变化时实时显示
+            visible.chunked(11).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    row.forEach { spec ->
+                        val active = spec.id == selectedId
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                )
+                                .clickable { selectedId = spec.id }
+                                .padding(horizontal = 2.dp, vertical = 6.dp),
+                        ) {
+                            AppIcons.Icon(
+                                id = spec.id,
+                                contentDescription = spec.nameZh,
+                                tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(iconSizeDp),
+                                specOverride = spec,
+                                strokeWidthOverride = strokeWidth,
                             )
-                            .clickable { selectedId = spec.id }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .widthIn(min = 64.dp),
-                    ) {
-                        AppIcons.Icon(
-                            id = spec.id,
-                            contentDescription = spec.nameZh,
-                            tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(iconSizeDp),
-                            specOverride = spec,
-                            strokeWidthOverride = strokeWidth,
-                        )
-                        Text(
-                            text = spec.nameZh,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            Text(
+                                text = spec.nameZh,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
 
-            HorizontalDivider()
-
-            // 2. 图标大小 / 线条粗细：自由输入 + 步进 + 滑块
-            NumericSettingRow(
-                label = "图标大小 (dp)",
-                valueText = iconSizeInput,
-                onValueTextChange = { iconSizeInput = it },
-                value = iconSize,
-                range = 12f..48f,
-                step = 1f,
-            )
-            NumericSettingRow(
-                label = "线条粗细 (dp)",
-                valueText = strokeWidthInput,
-                onValueTextChange = { strokeWidthInput = it },
-                value = strokeWidth,
-                range = AppIcons.MIN_STROKE_DP..AppIcons.MAX_STROKE_DP,
-                step = 0.1f,
-            )
-
-            HorizontalDivider()
-
             if (selected != null) {
-                // 3. 描绘方式
+                HorizontalDivider()
+
+                // 2. 描绘方式 + path 输入框
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -399,10 +331,8 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                         }
                     }
                 }
-
-                // 4. path 输入框
                 Text(
-                    text = "当前基准线宽 ${selected.baseStroke}dp；SVG 中的 stroke-width 会自动作为基准线宽，与上方「线条粗细」叠加生效",
+                    text = "${selected.nameZh}（${selected.id}）· 基准线宽 ${selected.baseStroke}dp；SVG stroke-width 会作为基准线宽",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -423,58 +353,65 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 )
 
-                HorizontalDivider()
-
-                // 5. 效果图 + 恢复默认
-                Text(
-                    text = "效果图：${selected.nameZh}（${selected.nameEn}）  id=${selected.id}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                // 3. 大小 + 拉伸条、线条 + 拉伸条（两个放一行）
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.size(72.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            AppIcons.Icon(
-                                id = selected.id,
-                                contentDescription = selected.nameZh,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(iconSizeDp),
-                                specOverride = selected,
-                                strokeWidthOverride = strokeWidth,
-                            )
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = "基准线宽 ${selected.baseStroke}dp · 显示 ${iconSize.toInt()}dp",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "大小 ${iconSize.toInt()}dp",
+                            style = MaterialTheme.typography.labelMedium,
                         )
-                        TextButton(onClick = {
+                        Slider(
+                            value = iconSize,
+                            onValueChange = { iconSize = it },
+                            valueRange = 12f..48f,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "线条 ${formatNum(strokeWidth)}dp",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Slider(
+                            value = strokeWidth,
+                            onValueChange = { strokeWidth = it },
+                            valueRange = AppIcons.MIN_STROKE_DP..AppIcons.MAX_STROKE_DP,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                // 4. 恢复默认按钮
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(
+                        onClick = {
                             val def = AppIcons.defaultSpec(selected.id) ?: return@TextButton
                             updateCurrent { def }
                             commit()
-                            Toast.makeText(context, "已恢复此默认图标", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Text("恢复此默认图标")
-                        }
-                        TextButton(onClick = {
-                            val groupIds = specs.filter { it.inGroup(group) }.map { it.id }.toSet()
+                            Toast.makeText(context, "已恢复此图默认", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("恢复此图默认")
+                    }
+                    TextButton(
+                        onClick = {
+                            val groupIds = visible.map { it.id }.toSet()
                             specs = specs.map { spec ->
                                 if (spec.id in groupIds) AppIcons.defaultSpec(spec.id) ?: spec else spec
                             }
                             commit()
-                            Toast.makeText(context, "已恢复${group.title}", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Text("恢复本页图标")
-                        }
+                            Toast.makeText(context, "已恢复本页默认", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("恢复本页默认")
                     }
                 }
             }
@@ -492,7 +429,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。SVG 代码中的 stroke-width 会自动识别为该图标的基准线宽，fill=\"none\" + stroke 会自动识别为描边型；完整支持 <svg viewBox>、根标签属性继承、<text> 透视文字、transform、注释及多段 path；全局粗细在此基础上统一调节。顶部下拉切换三组，点击图标预览切换栏选择图标，修改后在效果图区查看，点保存立即生效。",
+                        "顶部图标切换栏每行最多 11 个，修改 path 或拖动「大小」「线条」拉伸条时即时显示效果。「大小」控制全应用图标尺寸（12~48dp）；「线条」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。SVG 代码中的 stroke-width 会自动识别为该图标的基准线宽，fill=\"none\" + stroke 会自动识别为描边型；完整支持 <svg viewBox>、根标签属性继承、<text> 透视文字、transform、注释及多段 path。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -518,100 +455,5 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } },
         )
-    }
-}
-
-@Composable
-private fun NumericSettingRow(
-    label: String,
-    valueText: String,
-    onValueTextChange: (String) -> Unit,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    step: Float,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = { onValueTextChange(formatNum((value - step).coerceIn(range))) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("−") }
-            OutlinedTextField(
-                value = valueText,
-                onValueChange = onValueTextChange,
-                singleLine = true,
-                modifier = Modifier.width(72.dp),
-                textStyle = MaterialTheme.typography.bodyMedium,
-            )
-            TextButton(
-                onClick = { onValueTextChange(formatNum((value + step).coerceIn(range))) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("+") }
-        }
-        Slider(
-            value = value.coerceIn(range),
-            onValueChange = { onValueTextChange(formatNum(it)) },
-            valueRange = range,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun IconGroupPreview(
-    specs: List<AppIcons.Spec>,
-    iconSize: androidx.compose.ui.unit.Dp,
-    strokeWidth: Float,
-    specOverride: AppIcons.Spec? = null,
-) {
-    val tint = MaterialTheme.colorScheme.onSurface
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = "分组预览（统一大小 ${iconSize.value.toInt()}dp）",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                specs.forEach { spec ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppIcons.Icon(
-                            id = spec.id,
-                            contentDescription = spec.nameZh,
-                            tint = tint,
-                            modifier = Modifier.size(iconSize),
-                            specOverride = if (specOverride?.id == spec.id) specOverride else spec,
-                            strokeWidthOverride = strokeWidth,
-                        )
-                        Text(
-                            text = spec.nameZh,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
