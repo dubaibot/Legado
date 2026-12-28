@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,6 +147,10 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
     BackHandler {
         commit()
         onBack()
+    }
+    // 页面被系统关闭（非返回键）时同样保存，避免拖动大小 / 线条后未生效
+    DisposableEffect(Unit) {
+        onDispose { commit() }
     }
 
     val selected = currentSpec()
@@ -425,7 +430,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "图标还原为「自定义组件」时期的原始外形，由每个图标自身的填充 / 描边方式决定显示效果。本页只管理三组：首页 6 个、发现页 8 个、播放页面 33 个。",
+                        "本页管理三组图标：首页 8 个（含与发现页共用的搜索、更多）、发现页 8 个、播放页 33 个。首页、发现页、播放页的图标共用同一套大小、线条与 path 设置，管理页切换栏里的预览就是各页面的实际效果。已收藏等表示状态的图标保持填充。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(

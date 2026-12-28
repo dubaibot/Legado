@@ -511,7 +511,7 @@ private fun HomepageHomeContent(
     ) {
         // ---- 顶栏：源管理 + 搜索框 + 三点菜单 ----
         val topBarColors = pageTopBarColors()
-        val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
+        val actionContainerSize = maxOf(TopBarConfig.actionContainerSize(context), TopBarCustomIcons.iconSize + 8f).dp
         val actionIconSize = TopBarCustomIcons.iconSize.dp
         Box(
             modifier = Modifier

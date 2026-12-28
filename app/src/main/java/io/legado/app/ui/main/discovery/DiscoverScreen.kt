@@ -379,7 +379,7 @@ fun DiscoverScreen(
     Column(Modifier.fillMaxSize().background(
         if (inlineStartHtmlSelected) Color.Transparent else pageContentBackgroundColor(),
     )) {
-        val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
+        val actionContainerSize = maxOf(TopBarConfig.actionContainerSize(context), TopBarCustomIcons.iconSize + 8f).dp
         val actionIconSize = TopBarCustomIcons.iconSize.dp
         val refreshCurrentSource: () -> Unit = {
             val source = selected

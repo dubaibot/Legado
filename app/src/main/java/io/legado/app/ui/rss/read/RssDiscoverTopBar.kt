@@ -48,7 +48,7 @@ fun RssDiscoverTopBar(
     onSearch: (() -> Unit)? = null,
 ) {
     val iconSize = TopBarCustomIcons.iconSize.dp
-    val actionContainerSize = TopBarConfig.actionContainerSize(LocalContext.current).dp
+    val actionContainerSize = maxOf(TopBarConfig.actionContainerSize(LocalContext.current), TopBarCustomIcons.iconSize + 8f).dp
     var showMore by remember { mutableStateOf(false) }
     val colors = pageTopBarColors()
     Box(

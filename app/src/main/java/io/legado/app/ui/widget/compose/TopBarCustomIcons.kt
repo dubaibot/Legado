@@ -121,6 +121,7 @@ object TopBarCustomIcons {
                 TopBarIconKind.SOURCE_MANAGE,
                 TopBarIconKind.SEARCH,
                 TopBarIconKind.THEME_NIGHT,
+                TopBarIconKind.THEME_DAY,
                 TopBarIconKind.IMPORT,
                 TopBarIconKind.MORE,
             )
@@ -259,10 +260,11 @@ fun TopBarIconKind.toSpec(order: Int): TopBarIconSpec {
         elementId = null,
         viewBox = "0 0 24 24",
         path = appSpec?.path ?: defaultPath,
-        fill = null,
-        stroke = "#fff",
+        // 三页 47 个单线图标按描边绘制；不在单线集合内的状态图标（如已收藏）保留原有填充方式
+        fill = if (appSpec?.isFill == true) "#fff" else null,
+        stroke = if (appSpec?.isFill == true) null else "#fff",
         strokeWidth = null,
-        baseStroke = SingleLineIcons.BASE_STROKE_DP,
+        baseStroke = appSpec?.baseStroke ?: SingleLineIcons.BASE_STROKE_DP,
         source = "AppIcons",
     )
 }
@@ -329,16 +331,16 @@ fun TopBarIcon(
 ) {
     // 读取 revision 使编辑保存后所有顶栏自动重组
     val revision = TopBarCustomIcons.revision
-    val iconSize = sizeOverride ?: TopBarCustomIcons.iconSize.dp
     val strokeWidth = strokeOverride ?: TopBarCustomIcons.strokeWidth
     val spec = specOverride ?: TopBarCustomIcons.spec(scope, kind.id) ?: kind.toSpec(0)
+    val sizeModifier = if (sizeOverride != null) Modifier.size(sizeOverride) else Modifier
 
     if (!TopBarCustomIcons.enabled && specOverride == null) {
         Icon(
             painter = painterResource(kind.fallbackRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier.size(sizeOverride ?: TopBarCustomIcons.iconSize.dp),
         )
         return
     }
@@ -347,16 +349,17 @@ fun TopBarIcon(
     } else {
         modifier
     }
-    Canvas(modifier = semanticsModifier) {
+    Canvas(modifier = sizeModifier.then(semanticsModifier)) {
         SvgIconRenderer.draw(
             canvas = drawContext.canvas.nativeCanvas,
             source = spec.path,
             targetStroke = strokeWidth.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP),
             baseStroke = spec.baseStroke.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP),
             colorArgb = tint.toArgb(),
-            sizePx = size.width,
+            sizePx = minOf(size.width, size.height),
             filled = spec.isFill,
-            normalize = !spec.path.trim().startsWith("<"),
+            // 与播放页、管理页预览一致：直接按 24×24 viewport 绘制，不做包围盒归一化
+            normalize = false,
         )
     }
 }

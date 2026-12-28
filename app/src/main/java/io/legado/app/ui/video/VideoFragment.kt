@@ -1471,9 +1471,9 @@ class VideoFragment : Fragment() {
         }
         val showing = pv.isDanmakuShowing
         btnDanmaku?.visible()
-        btnDanmaku?.setImageResource(
-            if (showing) R.drawable.ic_player_danmaku else R.drawable.ic_player_danmaku_off
-        )
+        btnDanmaku?.let {
+            setSingleLineIcon(it, if (showing) "ic_player_danmaku" else "ic_player_danmaku_off")
+        }
         btnDanmaku?.contentDescription = getString(
             if (showing) R.string.video_danmaku_off else R.string.video_danmaku_on
         )

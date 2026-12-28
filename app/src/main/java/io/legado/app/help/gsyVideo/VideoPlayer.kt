@@ -42,6 +42,8 @@ import io.legado.app.ui.video.ImageEnhanceController
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.model.VideoPlay
+import io.legado.app.ui.widget.icons.AppIcons
+import io.legado.app.ui.widget.icons.SingleLineIconDrawable
 import io.legado.app.ui.widget.icons.applySingleLineIcons
 import io.legado.app.ui.widget.icons.setSingleLineIcon
 import io.legado.app.utils.postEvent
@@ -1213,12 +1215,15 @@ class VideoPlayer: StandardGSYVideoPlayer {
         mToggleDanmaku?.setOnClickListener { toggleDanmakuShow() }
         updateDanmakuButton()
         // Normalize compound icons so all captions share the same baseline.
+        // 统一单线图标自带随「大小」设置变化的固有尺寸，这里只对非单线图标做统一的 24dp 对齐
+        val compoundSize = (AppIcons.DEFAULT_SIZE_DP * resources.displayMetrics.density).toInt()
         listOf(episodeList, introSkip, outroSkip, videoQualityBtn, tvRatio, playbackSpeed)
             .forEach { label ->
                 label?.compoundDrawables?.get(1)?.let { icon ->
-                    val size = (24 * resources.displayMetrics.density).toInt()
-                    icon.setBounds(0, 0, size, size)
-                    label.setCompoundDrawables(null, icon, null, null)
+                    if (icon !is SingleLineIconDrawable) {
+                        icon.setBounds(0, 0, compoundSize, compoundSize)
+                        label.setCompoundDrawables(null, icon, null, null)
+                    }
                 }
             }
         updateSkipButtons()

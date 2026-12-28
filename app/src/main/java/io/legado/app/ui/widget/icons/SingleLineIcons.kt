@@ -13,9 +13,11 @@ object SingleLineIcons {
 
     val HOME_IDS: List<String> = listOf(
         "ic_cfg_source",
+        "ic_topbar_search",
         "ic_moon",
         "ic_daytime",
         "ic_import",
+        "ic_topbar_more",
         "ic_home_shelf",
         "ic_m_add",
     )
@@ -65,7 +67,7 @@ object SingleLineIcons {
         "ic_video_ratio",
     )
 
-    val ALL_IDS: List<String> = HOME_IDS + DISCOVER_IDS + PLAYER_IDS
+    val ALL_IDS: List<String> = (HOME_IDS + DISCOVER_IDS + PLAYER_IDS).distinct()
 
     /** 完整 SVG 文本，供编辑器与自定义 path 解析保持同一口径 */
     fun svg(id: String): String? = PATHS[id]?.let {
