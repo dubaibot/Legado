@@ -26,12 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Help
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,8 +57,8 @@ import io.legado.app.ui.widget.icons.AppIcons
 /**
  * 图标管理页：全应用唯一图标库的管理与编辑入口。
  *
- * 顶栏：返回 + 页面分组下拉（首页顶栏/发现页顶栏/订阅正文/我的页面/播放页/通用/全部图标库）+ 预览 / 保存 / 帮助。
- * 内容：统一图标大小、统一线条粗细、搜索、按钮名称栏（点击切换）、当前图标 path 编辑与实时预览、恢复默认。
+ * 顶栏：返回 + 页面分组下拉（首页 / 发现页 / 我的页面 / 播放页面）+ 预览 / 保存 / 帮助。
+ * 内容：统一图标大小、统一笔画粗细、搜索、按钮名称栏（点击切换）、当前图标 path 编辑与实时预览、恢复默认。
  */
 class TopBarIconEditorActivity : BaseComposeActivity() {
 
@@ -82,41 +76,76 @@ class TopBarIconEditorActivity : BaseComposeActivity() {
     }
 }
 
-private enum class IconGroup(val title: String, val ids: Set<String>? = null) {
-    HOME_TOP(
-        "首页顶栏",
-        setOf("ic_topbar_source_manage", "ic_topbar_search", "ic_moon", "ic_daytime",
-            "ic_topbar_import", "ic_topbar_more"),
+private enum class IconGroup(val title: String, val ids: List<String>) {
+    HOME(
+        "首页",
+        listOf(
+            "ic_cfg_source",   // 源管理（我的页面书源管理前面的图标）
+            "ic_moon",         // 日/夜间
+            "ic_daytime",
+            "ic_import",       // 导入（源管理 > 更多 > 网络导入前面的图标）
+            "ic_home_shelf",   // 书架（首页「我的书架」后面的图标）
+            "ic_m_add",        // 添加（「推荐榜单」后面的图标）
+        ),
     ),
-    DISCOVER_TOP(
-        "发现页顶栏",
-        setOf("ic_topbar_arrow_back", "ic_topbar_arrow_drop", "ic_topbar_refresh", "ic_topbar_search",
-            "ic_topbar_person", "ic_star_border", "ic_topbar_star_filled", "ic_topbar_tune", "ic_topbar_more"),
+    DISCOVER(
+        "发现页",
+        listOf(
+            "ic_topbar_arrow_back",  // 返回
+            "ic_topbar_arrow_drop",  // 切换
+            "ic_topbar_refresh",     // 刷新
+            "ic_topbar_search",      // 搜索
+            "ic_topbar_person",      // 登录
+            "ic_topbar_tune",        // 筛选设置
+            "ic_star_border",        // 收藏
+            "ic_topbar_more",        // 更多
+        ),
     ),
-    RSS_TOP(
-        "订阅正文顶栏",
-        setOf("ic_topbar_arrow_back", "ic_more_vert", "ic_star_border", "ic_topbar_star_filled",
-            "ic_topbar_share", "ic_topbar_volume_up", "ic_topbar_more"),
+    MY(
+        "我的页面",
+        listOf(
+            "ic_help",                 // 帮助
+            "ic_cfg_source",           // 书源管理
+            "ic_play_outline_24dp",    // 视频设置
+            "ic_cfg_replace",          // 替换净化
+            "ic_translate",            // 词典规则
+            "ic_timer_black_24dp",     // 定时任务
+            "ic_cfg_theme",            // 主题
+            "ic_cfg_web",              // 网络服务
+            "ic_cfg_backup",           // 备份恢复
+            "ic_cfg_other",            // 其他设置
+            "ic_storage_black_24dp",   // 存储管理
+            "ic_bookmark",             // 书签
+            "ic_history",              // 阅读记录
+            "ic_folder_outline",       // 文件管理
+            "ic_cfg_about",            // 关于
+            "ic_exit",                 // 退出
+            "ic_m_toggle_on",          // 开关（开）
+            "ic_m_toggle_off",         // 开关（关）
+        ),
     ),
-    MY("我的页面"),
-    PLAYER("播放页"),
-    COMMON("通用按钮"),
-    ALL("全部图标库"),
+    PLAYER(
+        "播放页面",
+        listOf(
+            "ic_player_danmaku",       // 弹幕 / 弹窗
+            "ic_player_danmaku_off",   // 弹幕关
+            "ic_player_download",      // 下载
+            "ic_player_float",         // 小屏
+        ),
+    );
 }
 
 private fun AppIcons.Spec.inGroup(group: IconGroup): Boolean = when (group) {
-    IconGroup.MY -> this.group == "my" || id.startsWith("ic_cfg_")
-    IconGroup.PLAYER -> this.group == "player"
-    IconGroup.COMMON -> this.group == "common" && !id.startsWith("ic_m_")
-    IconGroup.ALL -> true
-    else -> group.ids?.contains(id) == true
+    IconGroup.PLAYER -> group.ids.contains(id) || id.startsWith("ic_player_") ||
+        id.startsWith("ic_video_") || id.startsWith("ic_play_mode_")
+    else -> group.ids.contains(id)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IconManagerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var group by remember { mutableStateOf(IconGroup.HOME_TOP) }
+    var group by remember { mutableStateOf(IconGroup.HOME) }
     var specs by remember { mutableStateOf(AppIcons.allSpecs()) }
     var selectedId by remember { mutableStateOf(specs.firstOrNull()?.id.orEmpty()) }
     var iconSizeText by remember { mutableFloatStateOf(AppIcons.iconSize) }
@@ -253,7 +282,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
 
         if (showPreview) {
             IconGroupPreview(
-                specs = visible.take(12),
+                specs = visible.take(24),
                 iconSize = iconSizeDp,
                 specOverride = selected,
             )
@@ -267,7 +296,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "全应用唯一图标库：首页 / 发现页 / 订阅正文 / 我的 / 播放页共用一套规格（以发现页登录图标为基准）",
+                text = "全应用唯一图标库：首页 / 发现页 / 我的页面 / 播放页面四组，统一为封闭轮廓、同一尺寸与笔画粗细",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -282,7 +311,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                 OutlinedTextField(
                     value = strokeWidthText.toString(),
                     onValueChange = { strokeWidthText = it.toFloatOrNull() ?: 0f },
-                    label = { Text("线条粗细 (dp)") },
+                    label = { Text("笔画粗细 (dp)") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -350,32 +379,11 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("绘制方式", style = MaterialTheme.typography.bodyMedium)
-                    listOf(false to "描边 stroke", true to "填充 fill").forEach { (fillMode, label) ->
-                        val active = selected.isFill == fillMode
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
-                                .clickable { updateCurrent { it.copy(isFill = fillMode) } }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "绘制方式：封闭轮廓（统一填充，统一笔画粗细；所有 path 均为封闭图形）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(
                     value = selected.path,
                     onValueChange = { value -> updateCurrent { it.copy(path = value) } },
@@ -431,11 +439,11 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "全应用所有按钮图标统一来自唯一图标库，首页 / 发现页 / 订阅正文 / 我的 / 播放页 / 底部导航共用同一套外形与规格（以「我的」页面 Material 实心图标为设计基准，以发现页登录图标包围盒归一化为统一尺寸）。",
+                        "全应用按钮图标只保留一套标准：首页 / 发现页 / 我的页面 / 播放页面四组。以「我的」页面 Material 实心图标为外形基准，以发现页登录图标包围盒归一化为统一尺寸；所有图标均为封闭轮廓，不存在开放线条直接填充造成的粗细不一。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "顶部下拉可切换页面分组，搜索框可按中文名 / 英文名 / id 过滤；点击按钮名称栏切换要编辑的图标，修改 path 后可点预览查看效果，点保存立即应用到全应用。",
+                        "「图标大小」控制全应用图标尺寸；「笔画粗细」默认 0 为基准轮廓，调大后所有图标按同色外扩整体加粗，调小无效下限为 0。顶部下拉切换四组，搜索框按中文名 / 英文名 / id 过滤；点击按钮名称栏切换图标，修改 path 后可点预览，点保存立即生效。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(

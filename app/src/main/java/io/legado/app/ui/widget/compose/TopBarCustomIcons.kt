@@ -225,11 +225,11 @@ enum class TopBarIconKind(
 }
 
 fun TopBarIconKind.appIconId(): String = when (this) {
-    TopBarIconKind.SOURCE_MANAGE -> "ic_topbar_source_manage"
+    TopBarIconKind.SOURCE_MANAGE -> "ic_cfg_source"
     TopBarIconKind.SEARCH -> "ic_topbar_search"
     TopBarIconKind.THEME_NIGHT -> "ic_moon"
     TopBarIconKind.THEME_DAY -> "ic_daytime"
-    TopBarIconKind.IMPORT -> "ic_topbar_import"
+    TopBarIconKind.IMPORT -> "ic_import"
     TopBarIconKind.REFRESH -> "ic_topbar_refresh"
     TopBarIconKind.PERSON -> "ic_topbar_person"
     TopBarIconKind.TUNE -> "ic_topbar_tune"
@@ -349,8 +349,11 @@ fun TopBarIcon(
                 strokeJoin = Paint.Join.ROUND
             }
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
+                style = if (strokePx > 0f) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL
                 color = tint.toArgb()
+                this.strokeWidth = strokePx * 2f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
             }
             native.drawPath(scaledStroke, strokePaint)
             native.drawPath(scaledFill, fillPaint)

@@ -125,29 +125,12 @@ private fun StandingBooksIcon(
             .semantics { contentDescription = "书架" },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(18.dp)) {
-            val stroke = Stroke(
-                width = 1.4.dp.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            )
-            val corner = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
-            val bottom = 16f.dp.toPx()
-            val books = listOf(
-                Triple(1.5f, 4.5f, 5f),
-                Triple(6.75f, 2.5f, 5.5f),
-                Triple(12.25f, 5.5f, 4.5f),
-            )
-            books.forEach { (left, top, width) ->
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(left.dp.toPx(), top.dp.toPx()),
-                    size = Size(width.dp.toPx(), bottom - top.dp.toPx()),
-                    cornerRadius = corner,
-                    style = stroke,
-                )
-            }
-        }
+        io.legado.app.ui.widget.icons.AppIcons.Icon(
+            id = "ic_home_shelf",
+            contentDescription = "书架",
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
