@@ -143,7 +143,8 @@ private fun IconManagerScreen(onBack: () -> Unit) {
         val changed = specs.filter { spec ->
             val base = original[spec.id]
             base != null && (base.path != spec.path || base.nameZh != spec.nameZh ||
-                base.nameEn != spec.nameEn || base.isFill != spec.isFill)
+                base.nameEn != spec.nameEn || base.isFill != spec.isFill ||
+                base.baseStroke != spec.baseStroke)
         }
         AppIcons.saveSettings(iconSizeText, strokeWidthText, changed)
     }
@@ -261,7 +262,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             IconGroupPreview(
                 specs = visible.take(24),
                 iconSize = iconSizeDp,
-                strokeWidth = strokeWidthText.coerceIn(0.5f, 3f),
+                strokeWidth = strokeWidthText.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP),
                 specOverride = selected,
             )
         }
@@ -383,10 +384,23 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+                Text(
+                    text = "当前基准线宽 ${selected.baseStroke}dp；SVG 中的 stroke-width 会自动作为基准线宽，与上方「线条粗细」叠加生效",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(
                     value = selected.path,
-                    onValueChange = { value -> updateCurrent { it.copy(path = value) } },
-                    label = { Text("SVG 代码或 path（viewBox: 0 0 24 24，支持完整 <svg> 与多段 path）") },
+                    onValueChange = { value ->
+                        updateCurrent {
+                            it.copy(
+                                path = value,
+                                baseStroke = AppIcons.svgStrokeWidth(value) ?: it.baseStroke,
+                                isFill = AppIcons.svgFillMode(value) ?: it.isFill,
+                            )
+                        }
+                    },
+                    label = { Text("SVG 代码或 path（支持 <svg>、stroke-width、fill / stroke、多段 path）") },
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -407,7 +421,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(iconSizeDp),
                                 specOverride = selected,
-                                strokeWidthOverride = strokeWidthText.coerceIn(0.5f, 3f),
+                                strokeWidthOverride = strokeWidthText.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP),
                             )
                         }
                     }
@@ -443,7 +457,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3dp），对描边图标同步生效，且图标缩放时线宽保持恒定。顶部下拉切换三组，搜索框按中文名 / 英文名 / id 过滤；点击按钮名称栏切换图标，可切换描边 / 填充，SVG 输入框放宽为支持完整 <svg> 代码、多段 path 或裸 path 字符串，修改后可点预览，点保存立即生效。",
+                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。SVG 代码中的 stroke-width 会自动识别为该图标的基准线宽，fill=\"none\" + stroke 会自动识别为描边型；全局粗细在此基础上统一调节。顶部下拉切换三组，修改后可点预览，点保存立即生效。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(

@@ -51,6 +51,8 @@ data class TopBarIconSpec(
     val fill: String? = null,
     val stroke: String? = null,
     val strokeWidth: Float? = null,
+    /** 原图标基准线宽（dp）；SVG stroke-width 会写入此值，配合全局粗细做保形线宽偏移 */
+    val baseStroke: Float = AppIcons.DEFAULT_STROKE_DP,
     val source: String? = null,
 ) {
     val isFill: Boolean get() = fill != null && stroke == null
@@ -257,6 +259,7 @@ fun TopBarIconKind.toSpec(order: Int): TopBarIconSpec {
         fill = if (appSpec?.isFill == true) "#fff" else null,
         stroke = if (appSpec?.isFill == true) null else "#fff",
         strokeWidth = null,
+        baseStroke = appSpec?.baseStroke ?: AppIcons.DEFAULT_STROKE_DP,
         source = "AppIcons",
     )
 }
@@ -336,7 +339,7 @@ fun TopBarIcon(
         )
         return
     }
-    val strokePx = with(LocalDensity.current) { strokeWidth.dp.toPx() }
+    val density = LocalDensity.current
     val semanticsModifier = if (contentDescription != null) {
         modifier.semantics { this.contentDescription = contentDescription }
     } else {
@@ -345,29 +348,20 @@ fun TopBarIcon(
     Canvas(modifier = semanticsModifier) {
         val scale = size.width / 24f
         val (strokePath, fillPath) = buildNormalizedPaths(spec, kind.normalize)
-        val scaledStroke = AndroidPath().apply {
-            addPath(strokePath)
+        val targetPath = AndroidPath().apply {
+            addPath(if (spec.isFill) fillPath else strokePath)
             transform(Matrix().apply { setScale(scale, scale) })
         }
-        val scaledFill = AndroidPath().apply {
-            addPath(fillPath)
-            transform(Matrix().apply { setScale(scale, scale) })
+        val targetPx = with(density) {
+            strokeWidth.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP).dp.toPx()
+        }
+        val basePx = with(density) {
+            spec.baseStroke.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP).dp.toPx()
         }
         drawIntoCanvas { canvas ->
-            val native = canvas.nativeCanvas
-            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                color = tint.toArgb()
-                this.strokeWidth = strokePx
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = tint.toArgb()
-            }
-            native.drawPath(scaledStroke, strokePaint)
-            native.drawPath(scaledFill, fillPaint)
+            AppIcons.drawAdjustedPath(
+                canvas.nativeCanvas, targetPath, tint.toArgb(), spec.isFill, targetPx, basePx,
+            )
         }
     }
 }

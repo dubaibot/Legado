@@ -1,6 +1,12 @@
 package io.legado.app.ui.widget.icons
 
 import android.content.Context
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -20,7 +26,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.core.graphics.PathParser as AndroidPathParser
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
 import com.google.gson.Gson
@@ -31,16 +42,22 @@ import splitties.init.appCtx
  * 全应用唯一图标库。
  *
  * 统一规格：24dp 容器 / 24×24 viewport / 以发现页登录图标包围盒 [BASE_SPAN] 等比归一化居中；
- * 绘制方式：还原为「自定义组件」时期的原始外形；每个图标由 [Spec.isFill] 决定填充或描边，
- * 描边图标的线条粗细由全局 [strokeWidth] 单点控制，默认 1.5dp，图标尺寸变化时线宽保持恒定。
- * 「图标管理」编辑页负责管理首页 6 个 / 发现页 8 个 / 播放页 33 个图标，支持完整 SVG 或 path 编辑。
+ * 绘制方式：还原为「自定义组件」时期的原始外形；每个图标由 [Spec.isFill] 决定填充或描边。
+ * 线条粗细由全局 [strokeWidth] 单点控制（默认 1.5dp，即原图外观）：
+ * - 描边型图标直接以 [strokeWidth] 作为 stroke 宽度；
+ * - 填充型图标以 [Spec.baseStroke] 为基准做「保形线宽偏移」（加粗用同色描边膨胀，
+ *   变细用离屏 CLEAR 腐蚀），因此调整粗细时外形保持原图标形状，不会出现中空双线；
+ * - SVG 中的 stroke-width 会被解析为 [Spec.baseStroke]，并与全局粗细叠加生效。
+ * 「图标管理」编辑页负责管理首页 6 个 / 发现页 8 个 / 播放页 33 个图标。
  */
 object AppIcons {
     const val VIEWPORT = 24f
     const val BASE_SPAN = 18.2f
     const val DEFAULT_SIZE_DP = 24f
-    /** 统一线条粗细（dp），以发现页登录图标为基准 */
+    /** 统一线条粗细（dp），以发现页登录图标为基准；1.5dp 对应原始图标外观 */
     const val DEFAULT_STROKE_DP = 1.5f
+    const val MIN_STROKE_DP = 0.5f
+    const val MAX_STROKE_DP = 3.5f
 
     data class Spec(
         val id: String,
@@ -49,6 +66,8 @@ object AppIcons {
         val group: String,
         val path: String,
         val isFill: Boolean = true,
+        /** 该图标原始基准线宽（dp）；SVG stroke-width 会覆盖此值 */
+        val baseStroke: Float = DEFAULT_STROKE_DP,
     )
 
     val ALL: List<Spec> = listOf(
@@ -427,7 +446,7 @@ object AppIcons {
         customSpecs: List<Spec> = emptyList(),
     ) {
         this.iconSize = iconSize.coerceIn(12f, 48f)
-        this.strokeWidth = strokeWidth.coerceIn(0.5f, 3f)
+        this.strokeWidth = strokeWidth.coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
         overrides = customSpecs.filter { byId.containsKey(it.id) }.associateBy { it.id }
         vectorCache.clear()
         prefs.edit()
@@ -454,7 +473,7 @@ object AppIcons {
     private fun load() {
         runCatching {
             iconSize = prefs.getFloat(PREF_SIZE, DEFAULT_SIZE_DP).coerceIn(12f, 48f)
-            strokeWidth = prefs.getFloat(PREF_STROKE, DEFAULT_STROKE_DP).coerceIn(0.5f, 3f)
+            strokeWidth = prefs.getFloat(PREF_STROKE, DEFAULT_STROKE_DP).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
             val raw = prefs.getString(PREF_OVERRIDES, null)
             if (!raw.isNullOrBlank()) {
                 val type = object : TypeToken<List<Spec>>() {}.type
@@ -464,16 +483,107 @@ object AppIcons {
         }
     }
 
-    private val svgPathRegex = Regex(
-        """<path\b[^>]*?\bd\s*=\s*["']([^"']+)["']""",
-        RegexOption.IGNORE_CASE,
+    private data class ParsedSvg(
+        val pathData: String,
+        val baseStroke: Float? = null,
+        val isFill: Boolean? = null,
     )
 
-    /** 放宽 SVG 输入：支持完整 <svg>...</svg> 代码（提取全部 path d），或裸 path 字符串 */
-    private fun svgPathData(input: String): String {
+    private val svgPathNodeRegex = Regex("""<path\b([^>]*)>""", RegexOption.IGNORE_CASE)
+    private val svgAttrRegex = Regex("""([\w:-]+)\s*=\s*["']([^"']*)["']""")
+    private val svgNumberRegex = Regex("""^\s*(\d+(?:\.\d+)?)""")
+
+    /**
+     * 放宽 SVG 输入：完整 <svg> 代码（提取全部 path d、stroke-width、fill / stroke）
+     * 或裸 path 字符串。SVG 中的 stroke-width 作为该图标的基准线宽参与全局粗细调节。
+     */
+    private fun parseSvg(input: String): ParsedSvg {
         val trimmed = input.trim()
-        if (!trimmed.startsWith("<")) return trimmed
-        return svgPathRegex.findAll(trimmed).joinToString(" ") { it.groupValues[1] }
+        if (!trimmed.startsWith("<")) return ParsedSvg(trimmed)
+        val ds = mutableListOf<String>()
+        var baseStroke: Float? = null
+        var fillMode: Boolean? = null
+        svgPathNodeRegex.findAll(trimmed).forEach { match ->
+            val attrs = svgAttrRegex.findAll(match.groupValues[1]).associate { a ->
+                a.groupValues[1].lowercase() to a.groupValues[2].trim()
+            }
+            val d = attrs["d"] ?: return@forEach
+            ds.add(d)
+            attrs["stroke-width"]?.let { raw ->
+                svgNumberRegex.find(raw)?.groupValues?.get(1)?.toFloatOrNull()?.let { w ->
+                    if (w > 0f) baseStroke = maxOf(baseStroke ?: 0f, w)
+                }
+            }
+            val stroke = attrs["stroke"]
+            val fill = attrs["fill"]
+            val hasStroke = !stroke.isNullOrBlank() && stroke != "none" && stroke != "transparent"
+            val hasFill = !fill.isNullOrBlank() && fill != "none" && fill != "transparent"
+            if (hasStroke && !hasFill) fillMode = false
+            else if (hasFill) fillMode = true
+        }
+        return ParsedSvg(ds.joinToString(" "), baseStroke, fillMode)
+    }
+
+    /** 从 SVG 代码提取 stroke-width（dp），无则返回 null */
+    fun svgStrokeWidth(input: String): Float? = parseSvg(input).baseStroke
+
+    /** 从 SVG 代码提取绘制方式：true=填充、false=描边，无明确声明则返回 null */
+    fun svgFillMode(input: String): Boolean? = parseSvg(input).isFill
+
+    private fun effectiveFill(spec: Spec, parsed: ParsedSvg): Boolean = parsed.isFill ?: spec.isFill
+
+    private fun effectiveBaseStroke(spec: Spec, parsed: ParsedSvg): Float =
+        (parsed.baseStroke ?: spec.baseStroke).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
+
+    /**
+     * 保形线宽偏移绘制：
+     * - 描边型直接按目标线宽描边；
+     * - 填充型以 [baseWidthPx] 为原图基准，加粗时同色描边膨胀，变细时在离屏图层用 CLEAR 腐蚀，
+     *   使全局粗细对所有图标生效且保持原图标外形，绝不出现中空双线。
+     */
+    fun drawAdjustedPath(
+        canvas: android.graphics.Canvas,
+        path: AndroidPath,
+        tint: Int,
+        filled: Boolean,
+        targetWidthPx: Float,
+        baseWidthPx: Float,
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tint
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        if (!filled) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = targetWidthPx
+            canvas.drawPath(path, paint)
+            return
+        }
+        val delta = (targetWidthPx - baseWidthPx) / 2f
+        if (delta > 0.05f) {
+            paint.style = Paint.Style.FILL
+            canvas.drawPath(path, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = delta * 2f
+            canvas.drawPath(path, paint)
+        } else if (delta < -0.05f) {
+            val layer = canvas.saveLayer(null, Paint(Paint.ANTI_ALIAS_FLAG))
+            paint.style = Paint.Style.FILL
+            canvas.drawPath(path, paint)
+            val erase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                style = Paint.Style.STROKE
+                strokeWidth = -delta * 2f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            canvas.drawPath(path, erase)
+            canvas.restoreToCount(layer)
+        } else {
+            paint.style = Paint.Style.FILL
+            canvas.drawPath(path, paint)
+        }
     }
 
     fun vector(
@@ -481,24 +591,28 @@ object AppIcons {
         specOverride: Spec? = null,
         strokeWidthOverride: Float? = null,
     ): ImageVector {
-        val effectiveStroke = (strokeWidthOverride ?: strokeWidth).coerceIn(0.5f, 3f)
-        val cacheKey = (if (specOverride == null) id else id + "#" + specOverride.path.hashCode()) +
+        val effectiveStroke = (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
+        val cacheKey = (if (specOverride == null) id else
+            id + "#" + specOverride.path.hashCode() + "#" + specOverride.baseStroke + "#" + specOverride.isFill) +
             "#" + iconSize + "#" + effectiveStroke
         vectorCache[cacheKey]?.let { return it }
         val spec = specOverride ?: spec(id) ?: byId["ic_m_help"] ?: return ImageVector.Builder(
             name = id, defaultWidth = DEFAULT_SIZE_DP.dp, defaultHeight = DEFAULT_SIZE_DP.dp,
             viewportWidth = VIEWPORT, viewportHeight = VIEWPORT,
         ).build()
-        val pathData = runCatching { svgPathData(spec.path) }.getOrDefault(spec.path)
-        val nodes = runCatching { PathParser().parsePathString(pathData).toNodes() }.getOrNull()
+        val parsed = parseSvg(spec.path)
+        val nodes = runCatching { PathParser().parsePathString(parsed.pathData).toNodes() }.getOrNull()
             ?: return ImageVector.Builder(
                 name = spec.id, defaultWidth = DEFAULT_SIZE_DP.dp, defaultHeight = DEFAULT_SIZE_DP.dp,
                 viewportWidth = VIEWPORT, viewportHeight = VIEWPORT,
             ).build()
-        // 应用启动器图标保持实心；其余按图标原有的 isFill 决定填充或描边
+        // 应用启动器图标保持实心；其余由 SVG / Spec 决定填充或描边
         val isLauncher = id.startsWith("ic_launcher") || spec.id.startsWith("ic_launcher")
-        val filled = isLauncher || spec.isFill
+        val filled = isLauncher || effectiveFill(spec, parsed)
         val lineWidth = effectiveStroke * VIEWPORT / iconSize
+        val baseLineWidth = effectiveBaseStroke(spec, parsed) * VIEWPORT / iconSize
+        val delta = (lineWidth - baseLineWidth) / 2f
+        val growStroke = !filled || delta > 0.05f
         val v = ImageVector.Builder(
             name = spec.id,
             defaultWidth = DEFAULT_SIZE_DP.dp,
@@ -508,8 +622,8 @@ object AppIcons {
         ).addPath(
             pathData = nodes,
             fill = if (filled) SolidColor(Color.Black) else null,
-            stroke = if (filled) null else SolidColor(Color.Black),
-            strokeLineWidth = if (filled) 0f else lineWidth,
+            stroke = if (growStroke) SolidColor(Color.Black) else null,
+            strokeLineWidth = if (!filled) lineWidth else if (delta > 0.05f) delta * 2f else 0f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         ).build()
@@ -540,16 +654,34 @@ object AppIcons {
         specOverride: Spec? = null,
         strokeWidthOverride: Float? = null,
     ) {
-        var m = if (contentDescription != null) {
-            modifier.semantics { this.contentDescription = contentDescription }
-        } else modifier
-        if (size != null) m = m.size(size)
-        androidx.compose.material3.Icon(
-            imageVector = vector(id, specOverride, strokeWidthOverride),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = m,
-        )
+        // 订阅 revision，保存后所有 Icon 自动重组
+        val currentRevision = revision
+        val density = LocalDensity.current
+        var m = Modifier.size(size ?: DEFAULT_SIZE_DP.dp).then(modifier)
+        if (contentDescription != null) {
+            m = m.semantics { this.contentDescription = contentDescription }
+        }
+        Canvas(m) {
+            val spec = specOverride ?: spec(id)
+            if (spec == null || currentRevision < 0) return@Canvas
+            val parsed = parseSvg(spec.path)
+            val path = runCatching { AndroidPathParser.createPathFromPathData(parsed.pathData) }.getOrNull()
+                ?: return@Canvas
+            val scale = this.size.width / VIEWPORT
+            val scaled = AndroidPath().apply {
+                addPath(path)
+                transform(Matrix().apply { setScale(scale, scale) })
+            }
+            val filled = id.startsWith("ic_launcher") || spec.id.startsWith("ic_launcher") ||
+                effectiveFill(spec, parsed)
+            val targetPx = with(density) {
+                (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP).dp.toPx()
+            }
+            val basePx = with(density) { effectiveBaseStroke(spec, parsed).dp.toPx() }
+            drawIntoCanvas { canvas ->
+                drawAdjustedPath(canvas.nativeCanvas, scaled, tint.toArgb(), filled, targetPx, basePx)
+            }
+        }
     }
 
     // ---- 与 Compose Material Icons 同名的入口，使所有页面统一从本库引用 ----
