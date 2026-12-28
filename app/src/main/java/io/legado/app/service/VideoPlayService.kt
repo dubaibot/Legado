@@ -19,6 +19,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.View.OnTouchListener
 import android.view.WindowManager
@@ -76,8 +77,47 @@ class VideoPlayService : BaseService() {
     private val mediaSessionCompat by lazy {
         MediaSessionCompat(this, "videoPlayService")
     }
+    /** 按下时落在边角的记录：拖动超过阈值后才由窗口接管为缩放，纯点击仍交给内部按钮 */
+    private var cornerDown = 0
+    private var cornerDownX = 0f
+    private var cornerDownY = 0f
+    private var cornerDownRawX = 0f
+    private var cornerDownParamsX = 0
+    private var cornerDownParamsY = 0
+    private var cornerDownWidth = 0
+    private var resizeMoved = false
+    private var suppressDrag = false
+
     private val floatingView by lazy {
-        LayoutInflater.from(this).inflate(R.layout.floating_video_player, FrameLayout(this), false)
+        val root = object : FrameLayout(this) {
+            override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+                // 双指手势一律由窗口接管，保证在画面任意位置都能伸缩缩放
+                if (ev.pointerCount >= 2) return true
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        cornerDown = cornerAt(ev.x, ev.y)
+                        cornerDownX = ev.x
+                        cornerDownY = ev.y
+                        cornerDownRawX = ev.rawX
+                        cornerDownParamsX = params.x
+                        cornerDownParamsY = params.y
+                        cornerDownWidth = params.width
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val slop = resources.displayMetrics.density * 6f
+                        if (cornerDown != 0 &&
+                            (abs(ev.x - cornerDownX) > slop || abs(ev.y - cornerDownY) > slop)
+                        ) {
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cornerDown = 0
+                }
+                return false
+            }
+        }
+        LayoutInflater.from(this).inflate(R.layout.floating_video_player, root, true)
+        root
     }
     private val playerView by lazy { floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView) }
     private var isNew = true
@@ -89,8 +129,108 @@ class VideoPlayService : BaseService() {
     private var upPlayProgressJob: Job? = null
     private var broadcastReceiver: BroadcastReceiver? = null
     private var resizeStartX = 0f
+    private var resizeStartY = 0f
     private var resizeStartWidth = 0
     private var resizeStartHeight = 0
+    /** 当前按住的缩放边角（0 无 / 1 右下 / 2 左下 / 3 右上 / 4 左上） */
+    private var resizeCorner = 0
+    private var pinchStartWidth = 0
+    private var pinching = false
+
+    /** 四个边角的可触发区域（dp） */
+    private val cornerSizeDp = 32
+
+    private val aspectRatio: Float
+        get() = params.height.toFloat() / params.width.coerceAtLeast(1)
+
+    private fun sizeBounds(): Pair<Int, Int> {
+        val (screenWidth, screenHeight) = screenBounds()
+        val ratio = aspectRatio
+        val maxWidth = min(screenWidth, (screenHeight * 3 / 4 / ratio).toInt()).coerceAtLeast(1)
+        val minWidth = min(dp(160), maxWidth)
+        return minWidth to maxWidth
+    }
+
+    /** 按住边角拖动：以对角为锚点，宽度随手势变化，高度保持视频比例 */
+    private fun resizeFromCorner(dx: Float) {
+        val ratio = aspectRatio
+        val (minWidth, maxWidth) = sizeBounds()
+        val startWidth = resizeStartWidth
+        val startHeight = (startWidth * ratio).toInt()
+        val requested = when (resizeCorner) {
+            1, 3 -> startWidth + dx
+            else -> startWidth - dx
+        }.toInt()
+        val newWidth = requested.coerceIn(minWidth, maxWidth)
+        val newHeight = (newWidth * ratio).toInt()
+        params.width = newWidth
+        params.height = newHeight
+        // 左侧两角固定右边、上侧两角固定底边：按住哪一角，对角保持不动
+        if (resizeCorner == 2 || resizeCorner == 4) {
+            params.x = resizeStartX.toInt() + (startWidth - newWidth)
+        }
+        if (resizeCorner == 3 || resizeCorner == 4) {
+            params.y = (resizeStartY + (startHeight - newHeight)).toInt()
+        }
+        clampWindowPosition()
+        updateViewPosition()
+    }
+
+    /** 双指伸缩：以窗口中心为锚点缩放，[targetWidth] 为目标宽度（px） */
+    private fun resizeFromPinch(targetWidth: Int) {
+        val ratio = aspectRatio
+        val (minWidth, maxWidth) = sizeBounds()
+        val newWidth = targetWidth.coerceIn(minWidth, maxWidth)
+        val newHeight = (newWidth * ratio).toInt()
+        val centerX = params.x + params.width / 2f
+        val centerY = params.y + params.height / 2f
+        params.width = newWidth
+        params.height = newHeight
+        params.x = (centerX - newWidth / 2f).toInt()
+        params.y = (centerY - newHeight / 2f).toInt()
+        clampWindowPosition()
+        updateViewPosition()
+    }
+
+    private fun cornerAt(x: Float, y: Float): Int {
+        val size = dp(cornerSizeDp).toFloat()
+        val w = floatingView.width.toFloat()
+        val h = floatingView.height.toFloat()
+        val nearRight = x >= w - size
+        val nearLeft = x <= size
+        val nearBottom = y >= h - size
+        val nearTop = y <= size
+        return when {
+            nearRight && nearBottom -> 1
+            nearLeft && nearBottom -> 2
+            nearRight && nearTop -> 3
+            nearLeft && nearTop -> 4
+            else -> 0
+        }
+    }
+
+    private val scaleGestureDetector by lazy {
+        ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                cancelAnimator()
+                pinching = true
+                resizeCorner = 0
+                cornerDown = 0
+                pinchStartWidth = params.width
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (pinching) resizeFromPinch((pinchStartWidth * detector.scaleFactor).toInt())
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                pinching = false
+                startEdgeAnimation()
+            }
+        })
+    }
 
     private fun screenBounds(): Pair<Int, Int> {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -435,31 +575,6 @@ class VideoPlayService : BaseService() {
             y = (screenHeight / 10).coerceAtMost(max(0, screenHeight - windowHeight))
         }
         floatingView.setOnTouchListener(FloatingTouchListener())
-        floatingView.findViewById<View>(R.id.resize_handle).setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    cancelAnimator()
-                    resizeStartX = event.rawX
-                    resizeStartWidth = params.width
-                    resizeStartHeight = params.height
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val (screenWidth, screenHeight) = screenBounds()
-                    val ratio = resizeStartHeight.toFloat() / resizeStartWidth.coerceAtLeast(1)
-                    val requestedWidth = resizeStartWidth + (event.rawX - resizeStartX).toInt()
-                    val maxWidth = min(screenWidth, (screenHeight * 3 / 4 / ratio).toInt())
-                    val minWidth = min(dp(160), maxWidth)
-                    params.width = requestedWidth.coerceIn(minWidth, maxWidth)
-                    params.height = (params.width * ratio).toInt()
-                    clampWindowPosition()
-                    updateViewPosition()
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
-                else -> true
-            }
-        }
         windowManager.addView(floatingView, params)
 
     }
@@ -473,23 +588,60 @@ class VideoPlayService : BaseService() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, event: MotionEvent): Boolean {
-            when (event.action) {
+            // 双指伸缩优先；缩放进行中不再当作拖动处理
+            if (event.pointerCount >= 2) {
+                scaleGestureDetector.onTouchEvent(event)
+                isClick = false
+                resizeCorner = 0
+                suppressDrag = true
+                return true
+            }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> if (suppressDrag) return true
+            }
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     isClick = true
+                    pinching = false
+                    suppressDrag = false
+                    resizeMoved = false
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
                     initialX = params.x
                     initialY = params.y
                     cancelAnimator()
+                    // 按住四个边角任意一处即可缩放窗口，无需额外的拖放图标
+                    resizeCorner = cornerAt(event.x, event.y)
+                    if (resizeCorner != 0) {
+                        resizeStartX = event.rawX
+                        resizeStartY = params.y.toFloat()
+                        resizeStartWidth = params.width
+                        resizeStartHeight = params.height
+                    }
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val deltaX = event.rawX - initialTouchX
+                    // 按下点在边角且已被根布局接管：此时才初始化缩放基准
+                    if (resizeCorner == 0 && cornerDown != 0) {
+                        resizeCorner = cornerDown
+                        resizeStartX = cornerDownRawX
+                        resizeStartY = cornerDownParamsY.toFloat()
+                        resizeStartWidth = cornerDownWidth
+                        resizeStartHeight = params.height
+                        isClick = false
+                    }
+                    val deltaX = event.rawX - (if (cornerDown != 0) cornerDownRawX else initialTouchX)
                     val deltaY = event.rawY - initialTouchY
+                    if (resizeCorner != 0) {
+                        isClick = false
+                        resizeMoved = true
+                        resizeFromCorner(deltaX)
+                        return true
+                    }
                     if (abs(deltaX) > 20 || abs(deltaY) > 20) {
                         isClick = false
-                        params.x = (initialX + (event.rawX - initialTouchX)).toInt()
-                        params.y = (initialY + (event.rawY - initialTouchY)).toInt()
+                        params.x = (initialX + deltaX).toInt()
+                        params.y = (initialY + deltaY).toInt()
                         clampWindowPosition()
                         updateViewPosition()
                         cancelAnimator()
@@ -498,13 +650,29 @@ class VideoPlayService : BaseService() {
                     }
                 }
 
-                MotionEvent.ACTION_UP -> {
-                    if (isClick) {
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    // 第二根手指按下：结束边角缩放，交给双指伸缩
+                    resizeCorner = 0
+                    cornerDown = 0
+                    isClick = false
+                    return true
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val wasResizing = resizeMoved
+                    resizeCorner = 0
+                    cornerDown = 0
+                    if (suppressDrag) {
+                        // 双指伸缩结束后的抬指：不再当作点击或拖动
+                        suppressDrag = false
+                        pinching = false
+                    } else if (wasResizing) {
+                        startEdgeAnimation()
+                    } else if (isClick) {
                         playerView.showControlUi()
                     } else {
                         startEdgeAnimation()
                     }
-
                 }
             }
             return false

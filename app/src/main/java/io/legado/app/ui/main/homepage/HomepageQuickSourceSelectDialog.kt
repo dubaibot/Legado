@@ -324,11 +324,16 @@ fun HomepageQuickSourceSelectDialog(
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(onClick = { requestExit(rawItems) }) {
-                                Icon(
-                                    painter = AppIcons.painter("ic_arrow_back"),
+                            IconButton(
+                                onClick = { requestExit(rawItems) },
+                                modifier = Modifier.size(maxOf(40.dp, AppIcons.iconSize.dp + 8.dp)),
+                            ) {
+                                // 与首页顶栏同源同尺寸：跟随图标管理页的「大小」设置并按同一基准归一化
+                                AppIcons.Icon(
+                                    id = "ic_arrow_back",
                                     contentDescription = "返回",
                                     tint = topBarContentColor,
+                                    size = AppIcons.iconSize.dp,
                                 )
                             }
                             Text(
@@ -343,11 +348,16 @@ fun HomepageQuickSourceSelectDialog(
                                     .weight(1f)
                                     .padding(horizontal = 12.dp),
                             )
-                            IconButton(onClick = { saveDraft(rawItems) }) {
-                                Icon(
-                                    painter = AppIcons.painter("ic_save"),
+                            IconButton(
+                                onClick = { saveDraft(rawItems) },
+                                modifier = Modifier.size(maxOf(40.dp, AppIcons.iconSize.dp + 8.dp)),
+                            ) {
+                                // 与首页顶栏同源同尺寸：跟随图标管理页的「大小」设置并按同一基准归一化
+                                AppIcons.Icon(
+                                    id = "ic_save",
                                     contentDescription = "保存",
                                     tint = topBarContentColor,
+                                    size = AppIcons.iconSize.dp,
                                 )
                             }
                         }

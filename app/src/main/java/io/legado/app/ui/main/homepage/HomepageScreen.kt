@@ -18,6 +18,7 @@ import io.legado.app.help.source.SourceHelp
 import io.legado.app.ui.association.ImportedSourcePromptBanner
 import io.legado.app.ui.association.ImportedSourcePromptStore
 import io.legado.app.utils.GSON
+import io.legado.app.utils.SourceLinkExtractor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -185,6 +186,9 @@ import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -1380,7 +1384,9 @@ fun HomepageImportDialog(
             loading = true
             message = null
             try {
-                val parsed = withTimeout(6000L) {
+                // 多链接并行抓取，单个链接超时 6 秒，整体上限随链接数放宽（最多 20 秒）
+                val linkCount = SourceLinkExtractor.extract(text).size.coerceAtLeast(1)
+                val parsed = withTimeout((4000L + 4000L * linkCount).coerceAtMost(20000L)) {
                     val direct = if (text.startsWith("{") || text.startsWith("[") || isPySourceText(text)) {
                         parseContent(text)
                     } else {
@@ -1393,23 +1399,16 @@ fun HomepageImportDialog(
                             com.jayway.jsonpath.JsonPath.parse(text)
                                 .read<List<String>>("$.sourceUrls")
                         }.getOrNull()
+                        // 文本本身不是源时：先取 JSON 里的 sourceUrls，否则用增强的链接提取器
                         val urls = if (!sourceUrls.isNullOrEmpty()) {
-                            sourceUrls
+                            sourceUrls.mapNotNull { SourceLinkExtractor.extract(it).firstOrNull() }
                         } else {
-                            URL_REGEX.findAll(text)
-                                .map { it.value.trimEnd(',', '，', ';', '；', '。', '.', ')', '）', ']', '】', '}', '》') }
-                                .filter { it.startsWith("http://") || it.startsWith("https://") }
-                                .distinct()
-                                .toList()
+                            SourceLinkExtractor.extractSorted(text)
                         }
                         if (urls.isEmpty()) {
                             parseContent(text)
                         } else {
-                            val contents = withContext(Dispatchers.IO) {
-                                urls.map { url ->
-                                    runCatching { fetchText(url) }.getOrNull()
-                                }.filterNotNull()
-                            }
+                            val contents = fetchSourceContents(urls)
                             if (contents.isEmpty()) error("链接内容获取失败")
                             contents.flatMap { parseContent(it) }
                         }
@@ -1811,8 +1810,6 @@ data class ImportedSourceNotice(
     val count: Int = 1,
 )
 
-private val URL_REGEX = Regex("""https?://[^\s"'<>]+""")
-
 private fun JsonObject.stringField(name: String): String {
     val value = get(name) ?: return ""
     return if (value.isJsonPrimitive) value.asString else ""
@@ -1822,10 +1819,51 @@ private suspend fun fetchText(url: String): String = withContext(Dispatchers.IO)
     okHttpClient.newBuilder()
         .callTimeout(6, TimeUnit.SECONDS)
         .build()
-        .newCall(Request.Builder().url(url).build())
+        .newCall(
+            Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                .build(),
+        )
         .execute().use { resp ->
             require(resp.isSuccessful) { "HTTP ${resp.code}" }
-            resp.body?.string().orEmpty()
+            val body = resp.body?.string().orEmpty()
+            // 部分站点对无扩展名地址返回 JSON，这里按内容而非地址判断
+            if (body.isBlank()) error("内容为空")
+            body
         }
+}
+
+/**
+ * 并行抓取链接内容；若抓到的是网页（例如分享页、网盘页、仓库首页），
+ * 再从网页里提取 json / txt / py 直链补抓一层，避免只拿到 HTML。
+ */
+private suspend fun fetchSourceContents(urls: List<String>): List<String> =
+    withContext(Dispatchers.IO) {
+        val direct = urls.filter { SourceLinkExtractor.isDirectSourceLink(it) }.ifEmpty { urls }
+        val first = coroutineScope {
+            direct.map { url -> async { runCatching { fetchText(url) }.getOrNull() } }.awaitAll()
+        }.filterNotNull()
+        val sources = first.filter { !SourceLinkExtractor.looksLikeHtml(it) }
+        // 网页里继续找直链（最多补抓 5 个，且排除已抓过的地址）
+        val fetched = direct.toHashSet()
+        val nested = first.asSequence()
+            .filter { SourceLinkExtractor.looksLikeHtml(it) }
+            .flatMap { SourceLinkExtractor.extractSorted(it).asSequence() }
+            .filter { !isPrivateNetworkHost(it) && fetched.add(it) }
+            .take(5)
+            .toList()
+        if (nested.isEmpty()) return@withContext sources
+        val second = coroutineScope {
+            nested.map { url -> async { runCatching { fetchText(url) }.getOrNull() } }.awaitAll()
+        }.filterNotNull()
+        sources + second.filterNot { SourceLinkExtractor.looksLikeHtml(it) }
+    }
+
+/** 丢弃指向内网 / 本机的地址，避免粘贴内容触发对局域网的请求 */
+private fun isPrivateNetworkHost(url: String): Boolean {
+    val host = url.substringAfter("://", "").substringBefore('/').substringBefore(':')
+    return host == "localhost" || host.startsWith("127.") || host.startsWith("10.") ||
+        host.startsWith("192.168.") || host.startsWith("0.") || host.endsWith(".local")
 }
 

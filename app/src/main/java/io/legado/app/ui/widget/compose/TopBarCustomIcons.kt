@@ -179,7 +179,7 @@ enum class TopBarIconKind(
     ),
     REFRESH(
         "refresh", "刷新", "Refresh", R.drawable.ic_topbar_refresh,
-        defaultPath = "M19.5,12a7.5,7.5 0 1,1-2.2-5.3M20,3.5v4.5h-4.5",
+        defaultPath = "M11,2.5A9.5,9.5 0 1 0,19.5,19.5M16.5,9L18.5,7H21.5V10.5H16.5Z",
         defaultStroke = "#fff",
     ),
     PERSON(

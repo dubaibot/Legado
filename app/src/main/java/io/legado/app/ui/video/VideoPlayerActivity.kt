@@ -95,6 +95,7 @@ import io.legado.app.service.VideoPlayService
 import io.legado.app.service.DlnaCastService
 import io.legado.app.ui.video.cast.DlnaCastDialog
 import io.legado.app.ui.widget.icons.applySingleLineIcons
+import io.legado.app.ui.widget.icons.setSingleLineIcon
 import io.legado.app.ui.widget.compose.AppUiTokens
 import io.legado.app.ui.widget.compose.showComposeConfirmDialog
 import io.legado.app.ui.about.AppLogDialog
@@ -1462,12 +1463,13 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     private fun updateTabDanmakuState() {
         val showing = VideoPlay.danmakuShow
         binding.btnTabDanmaku.isSelected = showing
-        binding.btnTabDanmaku.setImageResource(
-            if (showing) R.drawable.ic_player_danmaku else R.drawable.ic_player_danmaku_off
-        )
-        binding.btnTabDanmaku.imageTintList = android.content.res.ColorStateList.valueOf(
-            android.graphics.Color.parseColor("#22262e")
-        )
+        // 始终使用与其它两个按钮同源的动态单线图标，并固定为黑色，不随播放器主题变白
+        binding.btnTabDanmaku.let { btn ->
+            setSingleLineIcon(btn, if (showing) "ic_player_danmaku" else "ic_player_danmaku_off")
+            btn.imageTintList = android.content.res.ColorStateList.valueOf(
+                android.graphics.Color.parseColor("#22262e")
+            )
+        }
         binding.btnTabDanmaku.contentDescription = getString(
             if (showing) R.string.video_danmaku_off else R.string.video_danmaku_on
         )

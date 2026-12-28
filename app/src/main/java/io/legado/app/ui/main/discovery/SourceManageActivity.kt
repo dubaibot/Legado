@@ -111,6 +111,7 @@ import io.legado.app.utils.observeEvent
 import io.legado.app.utils.share
 import io.legado.app.utils.showHelp
 import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.SourceGroupName
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.CancellationException
@@ -151,7 +152,10 @@ class SourceManageActivity : BaseComposeActivity() {
         val key: String,
         val name: String,
         val detail: String,
+        /** 分类栏显示 / 匹配用的分组名（已清洗装饰符号） */
         val groups: List<String>,
+        /** 源里实际保存的分组名，写回数据库时使用，避免顺带改动用户原有命名 */
+        val rawGroups: List<String> = emptyList(),
         val enabled: Boolean,
         val hasLogin: Boolean = false,
         val updatedTime: Long = 0,
@@ -589,13 +593,13 @@ class SourceManageActivity : BaseComposeActivity() {
             SourceTab.BOOK -> rows.forEach { row ->
                 val source = appDb.bookSourceDao.getBookSource(row.bookUrl.orEmpty())
                     ?: error("书源已不存在")
-                source.bookSourceGroup = (row.groups + groups).distinct().joinToString(",")
+                source.bookSourceGroup = (row.rawGroups + groups).distinct().joinToString(",")
                 appDb.bookSourceDao.update(source)
             }
             SourceTab.RSS -> rows.forEach { row ->
                 val source = appDb.rssSourceDao.getByKey(row.rssUrl.orEmpty())
                     ?: error("订阅源已不存在")
-                source.sourceGroup = (row.groups + groups).distinct().joinToString(",")
+                source.sourceGroup = (row.rawGroups + groups).distinct().joinToString(",")
                 appDb.rssSourceDao.update(source)
             }
             SourceTab.PY -> {
@@ -625,14 +629,16 @@ class SourceManageActivity : BaseComposeActivity() {
                 SourceTab.BOOK -> targetRows.forEach { row ->
                     val source = appDb.bookSourceDao.getBookSource(row.bookUrl.orEmpty())
                     if (source != null) {
-                        source.bookSourceGroup = row.groups.filterNot { it in groups }.joinToString(",")
+                        source.bookSourceGroup = row.rawGroups
+                            .filterNot { g -> SourceGroupName.clean(g)?.let(groups::contains) == true }.joinToString(",")
                         appDb.bookSourceDao.update(source)
                     }
                 }
                 SourceTab.RSS -> targetRows.forEach { row ->
                     val source = appDb.rssSourceDao.getByKey(row.rssUrl.orEmpty())
                     if (source != null) {
-                        source.sourceGroup = row.groups.filterNot { it in groups }.joinToString(",")
+                        source.sourceGroup = row.rawGroups
+                            .filterNot { g -> SourceGroupName.clean(g)?.let(groups::contains) == true }.joinToString(",")
                         appDb.rssSourceDao.update(source)
                     }
                 }
@@ -682,14 +688,18 @@ class SourceManageActivity : BaseComposeActivity() {
         val targets = tab?.let { listOf(it) } ?: SourceTab.entries.toList()
         targets.forEach { target ->
             when (target) {
-                SourceTab.BOOK -> appDb.bookSourceDao.getByGroup(oldGroup).forEach { source ->
-                    source.bookSourceGroup = source.bookSourceGroup.groups()
-                        .map { if (it == oldGroup) newGroup else it }.distinct().joinToString(",")
+                SourceTab.BOOK -> appDb.bookSourceDao.all
+                    .filter { source -> source.bookSourceGroup.groups().contains(oldGroup) }
+                    .forEach { source ->
+                    source.bookSourceGroup = source.bookSourceGroup.rawGroups()
+                        .map { if (it.matchesGroup(oldGroup)) newGroup else it }.distinct().joinToString(",")
                     appDb.bookSourceDao.update(source)
                 }
-                SourceTab.RSS -> appDb.rssSourceDao.getByGroup(oldGroup).forEach { source ->
-                    source.sourceGroup = source.sourceGroup.groups()
-                        .map { if (it == oldGroup) newGroup else it }.distinct().joinToString(",")
+                SourceTab.RSS -> appDb.rssSourceDao.all
+                    .filter { source -> source.sourceGroup.groups().contains(oldGroup) }
+                    .forEach { source ->
+                    source.sourceGroup = source.sourceGroup.rawGroups()
+                        .map { if (it.matchesGroup(oldGroup)) newGroup else it }.distinct().joinToString(",")
                     appDb.rssSourceDao.update(source)
                 }
                 SourceTab.PY -> {
@@ -783,12 +793,18 @@ class SourceManageActivity : BaseComposeActivity() {
 
     private fun removeGroupFor(tab: SourceTab, group: String) {
         when (tab) {
-            SourceTab.BOOK -> appDb.bookSourceDao.getByGroup(group).forEach { source ->
-                source.bookSourceGroup = source.bookSourceGroup.groups().filterNot { it == group }.joinToString(",")
+            SourceTab.BOOK -> appDb.bookSourceDao.all
+                .filter { source -> source.bookSourceGroup.groups().contains(group) }
+                .forEach { source ->
+                source.bookSourceGroup = source.bookSourceGroup.rawGroups()
+                    .filterNot { it.matchesGroup(group) }.joinToString(",")
                 appDb.bookSourceDao.update(source)
             }
-            SourceTab.RSS -> appDb.rssSourceDao.getByGroup(group).forEach { source ->
-                source.sourceGroup = source.sourceGroup.groups().filterNot { it == group }.joinToString(",")
+            SourceTab.RSS -> appDb.rssSourceDao.all
+                .filter { source -> source.sourceGroup.groups().contains(group) }
+                .forEach { source ->
+                source.sourceGroup = source.sourceGroup.rawGroups()
+                    .filterNot { it.matchesGroup(group) }.joinToString(",")
                 appDb.rssSourceDao.update(source)
             }
             SourceTab.PY -> {
@@ -851,15 +867,15 @@ class SourceManageActivity : BaseComposeActivity() {
                 null -> allSelectedGroup = value
             }
         }
-        val availableGroups = when (selectedTab) {
-            SourceTab.BOOK -> bookGroups
-            SourceTab.RSS -> rssGroups
-            SourceTab.PY -> homeGroups[SourceTab.PY]?.names.orEmpty()
-            null -> (
-                bookGroups + rssGroups +
-                    homeGroups[SourceTab.PY]?.names.orEmpty()
-                ).distinct()
-        }
+        // 分类栏名称统一清洗：去掉「★」「【】」「、」等装饰符号，过滤纯数字、单字母等无意义名称，并合并同名分组
+        val availableGroups = SourceGroupName.cleanAll(
+            when (selectedTab) {
+                SourceTab.BOOK -> bookGroups
+                SourceTab.RSS -> rssGroups
+                SourceTab.PY -> homeGroups[SourceTab.PY]?.names.orEmpty()
+                null -> bookGroups + rssGroups + homeGroups[SourceTab.PY]?.names.orEmpty()
+            }
+        )
         val allRows = sourceRows(selectedTab)
         // 分组栏只展示当前分类下确有源的分组，空分组不显示胶囊
         val populatedGroups = allRows.flatMap { it.groups }.toSet()
@@ -1869,6 +1885,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 name = source.bookSourceName,
                 detail = source.bookSourceUrl,
                 groups = source.bookSourceGroup.groups(),
+                rawGroups = source.bookSourceGroup.rawGroups(),
                 enabled = source.enabled,
                 hasLogin = source.hasLoginUrl,
                 updatedTime = source.lastUpdateTime,
@@ -1888,6 +1905,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 name = source.sourceName,
                 detail = source.sourceUrl,
                 groups = source.sourceGroup.groups(),
+                rawGroups = source.sourceGroup.rawGroups(),
                 enabled = source.enabled,
                 hasLogin = !source.loginUrl.isNullOrBlank(),
                 updatedTime = source.lastUpdateTime,
@@ -1904,6 +1922,7 @@ class SourceManageActivity : BaseComposeActivity() {
                 name = source.name,
                 detail = source.type,
                 groups = listOfNotNull(homeGroups[tab]?.assignments?.get(source.key)),
+                rawGroups = listOfNotNull(homeGroups[tab]?.assignments?.get(source.key)),
                 enabled = source.enabled,
                 homeSource = source,
             )
@@ -1911,10 +1930,15 @@ class SourceManageActivity : BaseComposeActivity() {
         null -> SourceTab.entries.flatMap { sourceRows(it) }
     }
 
-    private fun String?.groups(): List<String> =
-        this?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+    /** 源的分组字段 → 分类栏使用的分组名（去除装饰符号与无意义名称） */
+    private fun String?.groups(): List<String> = SourceGroupName.parse(this)
+
+    /** 源的分组字段 → 原始分组名，仅用于写回数据库 */
+    private fun String?.rawGroups(): List<String> =
+        this?.splitNotBlank(AppPattern.splitGroupRegex).orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** 原始分组名按清洗后的名称归类，用于重命名 / 移除分组时匹配 */
+    private fun String.matchesGroup(group: String): Boolean = SourceGroupName.clean(this) == group
 }
 
 @Composable

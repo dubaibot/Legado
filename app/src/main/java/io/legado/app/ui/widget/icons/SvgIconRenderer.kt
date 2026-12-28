@@ -16,7 +16,7 @@ import com.caverock.androidsvg.SVG
  * 支持根标签继承属性、<text> 与 transform、viewBox、注释、多段 path 等完整 SVG 语法。
  * 线条粗细：描边型按「全局粗细 / 基准线宽」等比缩放 stroke-width；
  * 填充型以原图为基准做保形偏移（加粗同色膨胀、变细离屏 CLEAR 腐蚀），不出现中空双线。
- * 描绘方式（[filled]）始终以用户选择为准，会覆盖 SVG 自身的 fill / stroke 声明。
+ * 裸 path 的描绘方式由 [filled] 决定；完整 SVG 内部显式声明的 fill / stroke 会被保留。
  */
 object SvgIconRenderer {
 
@@ -34,6 +34,9 @@ object SvgIconRenderer {
     private val numberRegex = Regex("""^\s*(\d+(?:\.\d+)?)(.*)$""")
     private val svgOpenTagRegex = Regex("""<svg\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val xmlnsRegex = Regex("""\bxmlns\s*=""", RegexOption.IGNORE_CASE)
+    private val pathDataRegex = Regex("""\bd\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val transformAttrRegex = Regex("""\btransform\s*=""", RegexOption.IGNORE_CASE)
+    private val viewBoxAttrRegex = Regex("""\bviewBox\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE)
 
     /** 解析输入中的首个 stroke-width（用于 Spec.baseStroke） */
     fun parseStrokeWidth(input: String): Float? {
@@ -107,10 +110,10 @@ object SvgIconRenderer {
             "</svg>"
     }
 
-    /** 根标签注入绘制属性 */
+    /** 根标签注入绘制属性（仅重置线宽与端点，保留根标签上的颜色声明供子元素继承） */
     private fun injectRootAttrs(tag: String, attrs: String): String {
         var out = tag.replace(
-            Regex("""\s(fill|stroke|stroke-width|stroke-linecap|stroke-linejoin)\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE),
+            Regex("""\s(stroke-width|stroke-linecap|stroke-linejoin)\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE),
             "",
         )
         if (out.endsWith("/>")) out = out.dropLast(2) + attrs + "/>"
@@ -166,22 +169,8 @@ object SvgIconRenderer {
         }
 
         if (hasSvgRoot) {
-            // 描绘方式以用户选择为准，覆盖 SVG 自身的 fill / stroke 声明
-            if (!filled && !clearMask) {
-                out = colorAttrRegex.replace(out) { m ->
-                    val v = m.groupValues[2].trim()
-                    if (m.groupValues[1].equals("fill", true) &&
-                        !v.equals("none", true) && !v.equals("transparent", true) && !v.startsWith("url(")
-                    ) "fill=\"none\"" else m.value
-                }
-            } else if (filled && !clearMask) {
-                out = colorAttrRegex.replace(out) { m ->
-                    val v = m.groupValues[2].trim()
-                    if (m.groupValues[1].equals("stroke", true) &&
-                        !v.equals("none", true) && !v.equals("transparent", true)
-                    ) "stroke=\"none\"" else m.value
-                }
-            }
+            // 完整 SVG 内部显式声明的 fill / stroke 会被保留（例如经典刷新图标 = 描边弧 + 实心箭头），
+            // 不再用统一的「填充 / 描边」覆盖；只有未声明绘制方式的元素才按 [filled] 补齐
 
             val strokeAttrs = colorAttrRegex.findAll(out).filter { it.groupValues[1].equals("stroke", true) }
             val hasStroke = strokeAttrs.any {
@@ -211,7 +200,53 @@ object SvgIconRenderer {
                 m.value.replace("<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"", ignoreCase = true)
             }
         }
+        if (hasSvgRoot && normalize && !clearMask) {
+            out = normalizeSvgRoot(out)
+        }
         return out
+    }
+
+    /**
+     * 完整 SVG 的归一化：把所有 <path> 的联合包围盒等比缩放到 [AppIcons.BASE_SPAN] 并居中。
+     * 文档内含 transform 时包围盒无法可靠计算，此时保持原样。
+     */
+    private fun normalizeSvgRoot(doc: String): String {
+        if (transformAttrRegex.containsMatchIn(doc)) return doc
+        val data = pathDataRegex.findAll(doc).map { it.groupValues[1] }.toList()
+        if (data.isEmpty()) return doc
+        val union = RectF()
+        val tmp = RectF()
+        var any = false
+        data.forEach { d ->
+            val parsed = runCatching { AndroidPathParser.createPathFromPathData(d) }.getOrNull() ?: return@forEach
+            parsed.computeBounds(tmp, false)
+            if (tmp.isEmpty.not()) {
+                if (any) union.union(tmp) else union.set(tmp)
+                any = true
+            }
+        }
+        val span = maxOf(union.width(), union.height())
+        if (!any || span <= 0f) return doc
+        val vb = span * AppIcons.VIEWPORT / AppIcons.BASE_SPAN
+        val scale = vb / AppIcons.VIEWPORT
+        // viewBox 放大后按比例补偿 stroke-width，保证屏幕上的视觉线宽不变
+        val scaled = strokeWidthAttrRegex.replace(doc) { m ->
+            val match = numberRegex.find(m.groupValues[2].trim()) ?: return@replace m.value
+            val num = match.groupValues[1].toFloatOrNull() ?: return@replace m.value
+            val unit = match.groupValues[2].trim()
+            "${m.groupValues[1]}=\"${"%.3f".format(num * scale)}$unit\""
+        }
+        val viewBox = "%.3f %.3f %.3f %.3f".format(
+            union.centerX() - vb / 2f, union.centerY() - vb / 2f, vb, vb,
+        )
+        return svgOpenTagRegex.replace(scaled) { m ->
+            val tag = if (viewBoxAttrRegex.containsMatchIn(m.value)) {
+                m.value.replace(viewBoxAttrRegex, "viewBox=\"$viewBox\"")
+            } else {
+                m.value.dropLast(1) + " viewBox=\"$viewBox\">"
+            }
+            tag
+        }
     }
 
     private fun getSvg(key: String, document: String): SVG? {

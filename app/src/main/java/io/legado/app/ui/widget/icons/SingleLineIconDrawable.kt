@@ -1,7 +1,9 @@
 package io.legado.app.ui.widget.icons
 
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.PorterDuff
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
@@ -21,7 +23,11 @@ import splitties.init.appCtx
  */
 class SingleLineIconDrawable(private val iconId: String) : Drawable() {
 
-    private var tintArgb: Int = 0xFFFFFFFF.toInt()
+    private companion object {
+        const val DEFAULT_TINT = 0xFFFFFFFF.toInt()
+    }
+
+    private var tintArgb: Int = DEFAULT_TINT
     private var currentRevision: Int = -1
     private var cachedSource: String? = null
     private var cachedBaseStroke: Float = SingleLineIcons.BASE_STROKE_DP
@@ -91,6 +97,16 @@ class SingleLineIconDrawable(private val iconId: String) : Drawable() {
         invalidateSelf()
     }
 
+    /**
+     * Android 7.0+ 的 ImageView 通过 setTintList 应用 app:tint / imageTintList，
+     * 且基类 setTint 会反向委托给本方法，因此必须在这里同步颜色，否则图标会回退成默认白色。
+     */
+    override fun setTintList(tint: ColorStateList?) {
+        setTint(tint?.defaultColor ?: DEFAULT_TINT)
+    }
+
+    override fun setTintMode(tintMode: PorterDuff.Mode?) = Unit
+
     override fun getIntrinsicWidth(): Int {
         refresh(notify = false)
         return intrinsicPx
@@ -146,6 +162,8 @@ private fun bind(view: View, iconId: String) {
             }
             drawable.onIntrinsicChanged = { view.post { relayoutImage(view, drawable) } }
             view.setImageDrawable(drawable)
+            // 立即应用宿主已有的着色（如播放详情页底部三个黑色图标），不依赖系统对 setTintList 的调用时机
+            view.imageTintList?.defaultColor?.let { drawable.setTint(it) }
             fitImagePadding(view, drawable)
             if (layoutHooked.put(view, true) == null) {
                 view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->

@@ -191,6 +191,23 @@ fun Uri.writeBytes(
     return false
 }
 
+/**
+ * 把图片写入 [this] 所指向的目录（file:// 或 content:// 目录树）。
+ * file:// 目录位于公共存储标准目录（如 Pictures/xxx）时优先走 MediaStore，
+ * 以兼容未授予「所有文件访问」时无法直接在公共子目录建文件的系统限制。
+ */
+fun Uri.writeImageToDir(
+    context: Context,
+    fileName: String,
+    byteArray: ByteArray
+): Boolean {
+    if (isContentScheme()) return writeBytes(context, fileName, byteArray)
+    val path = path ?: return false
+    val dir = File(path)
+    if (PublicMediaDir.writeImage(context, dir, fileName, byteArray)) return true
+    return writeBytes(context, fileName, byteArray)
+}
+
 fun Uri.inputStream(context: Context): Result<InputStream> {
     val uri = this
     return kotlin.runCatching {

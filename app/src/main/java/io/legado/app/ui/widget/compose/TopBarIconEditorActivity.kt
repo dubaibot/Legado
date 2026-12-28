@@ -66,7 +66,7 @@ import io.legado.app.ui.widget.icons.SvgIconRenderer
 /**
  * 图标管理页：全应用唯一图标库的管理与编辑入口。
  *
- * 顶栏：分组切换文字（首页图标 / 发现页图标 / 播放页图标）+ 发现页切换图标；保存 / 帮助。
+ * 顶栏：分组切换文字（首页图标 / 发现页图标 / 播放页图标）+ 切换箭头；保存 / 帮助。
  * 内容：图标切换栏（自动换行、左右间距 12dp、实时反映大小与线条）→ path / SVG 输入 →
  * 大小与线条拉伸条 → 恢复此图默认 / 恢复本页默认。
  */
@@ -178,7 +178,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                     id = "ic_topbar_arrow_back",
                     contentDescription = "返回",
                     tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(iconSizeDp),
+                    size = iconSizeDp,
                 )
             }
             Box(Modifier.weight(1f)) {
@@ -202,7 +202,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                         id = "ic_topbar_arrow_drop",
                         contentDescription = "切换分组",
                         tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(iconSizeDp),
+                        size = iconSizeDp,
                     )
                 }
                 DropdownMenu(
@@ -268,12 +268,13 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // 与各页面实际绘制完全一致：容器 = iconSize，按 18.2 包围盒归一化
                             AppIcons.Icon(
                                 id = spec.id,
                                 contentDescription = spec.nameZh,
                                 tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
                                 else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(iconSizeDp),
+                                size = iconSizeDp,
                                 specOverride = spec,
                                 strokeWidthOverride = strokeWidth,
                             )
@@ -430,30 +431,42 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "本页管理三组图标：首页 8 个（含与发现页共用的搜索、更多）、发现页 8 个、播放页 33 个。首页、发现页、播放页的图标共用同一套大小、线条与 path 设置，管理页切换栏里的预览就是各页面的实际效果。已收藏等表示状态的图标保持填充。",
+                        "图标管理说明",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "管理范围：首页 8 个（含与发现页共用的搜索、更多）、发现页 8 个、播放页 33 个。其余界面的图标不受本页影响。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "首页、发现页、播放页共 47 个图标统一采用单线 stroke SVG（24×24 viewport、fill=none、基准 1.5dp），全部走同一渲染函数，不存在填充/描边双轨与保形偏移。切换栏自动换行、左右间距 12dp，修改 path 或拖动「大小」「线条」拉伸条时即时显示效果。「线条」默认 1.5dp（0.5~3.5dp），仅作用于这三页图标，其余界面图标保持原样。path 输入框支持完整 <svg> 或裸 path d 数据（含 viewBox、transform、<text>），统一按单线描边渲染，解析失败时会给出提示。",
+                        "切换栏：按各页面真实大小显示（容器 = 「大小」数值，并按统一基准归一化），点选任意图标即可编辑；修改 path 或拖动「大小」「线条」后立即反映。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "JSON 字段结构示例：",
+                        "大小：控制这三页图标的显示尺寸（12~48dp），默认 24dp；图标变大时按钮会自动让出空间。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "线条：控制这三页图标的笔画粗细（0.5~3.5dp），默认 1.5dp。所有图标已归一化到同一视觉大小，线宽会随图标比例自动补偿，因此不同图标之间粗细一致。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "path / SVG 代码：可粘贴完整 <svg>（支持 viewBox、transform、<text> 等）或裸 path 的 d 数据。裸 path 按单线描边绘制；完整 SVG 内部写明的 fill / stroke 会被原样保留（例如经典刷新图标 = 描边弧线 + 实心箭头），「线条」会同步作用于其中的描边部分。已收藏等状态图标保持填充。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "恢复此图默认：把当前图标还原为内置外形。恢复本页默认：把当前分组内所有图标还原。离开本页时修改会自动保存。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "示例（经典刷新）：",
                         style = MaterialTheme.typography.labelMedium,
                     )
                     Text(
-                        """
-{
-  "id": "ic_topbar_arrow_back",
-  "name_zh": "返回",
-  "name_en": "Back",
-  "group": "top_bar",
-  "viewBox": "0 0 24 24",
-  "path": "M20,12H5m0,0l6,-6m-6,6l6,6",
-  "stroke": "#fff",
-  "stroke_width": 1.5
-}
-                        """.trimIndent(),
+                        """<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M11,2.5A9.5,9.5 0 1 0,19.5,19.5"/>
+  <path d="M16.5,9L18.5,7H21.5V10.5H16.5Z" fill="#fff" stroke="none"/>
+</svg>""",
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     )
                 }

@@ -28,7 +28,7 @@ import io.legado.app.constant.AppLog
 import io.legado.app.model.debug.ToastContext
 import io.legado.app.model.debug.ToastSourceType
 import io.legado.app.utils.toastOnUi
-import io.legado.app.utils.writeBytes
+import io.legado.app.utils.writeImageToDir
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -286,7 +286,7 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
         execute {
             val fileName = "${AppConst.fileNameFormat.format(Date(System.currentTimeMillis()))}.jpg"
             val byteArray = webData2bitmap(webPic) ?: throw NoStackTraceException("NULL")
-            uri.writeBytes(context, fileName, byteArray)
+            check(uri.writeImageToDir(context, fileName, byteArray)) { "目录不可写" }
         }.onError {
             ACache.get().remove(imagePathKey)
             context.toastOnUi("保存图片失败:${it.localizedMessage}")
@@ -299,18 +299,27 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
     fun saveImages(urls: List<String>, uri: Uri) {
         if (urls.isEmpty()) return
         execute {
-            var index = 1
-            for (url in urls) {
+            val stamp = AppConst.fileNameFormat.format(Date(System.currentTimeMillis()))
+            var saved = 0
+            var writeFailed = 0
+            for ((index, url) in urls.withIndex()) {
                 val byteArray = webData2bitmap(url) ?: continue
-                val fileName = "${AppConst.fileNameFormat.format(Date(System.currentTimeMillis()))}_$index.jpg"
-                uri.writeBytes(context, fileName, byteArray)
-                index++
+                val fileName = "${stamp}_${index + 1}.jpg"
+                if (uri.writeImageToDir(context, fileName, byteArray)) saved++ else writeFailed++
             }
+            saved to writeFailed
         }.onError {
             ACache.get().remove(imagePathKey)
             context.toastOnUi("保存图片失败:${it.localizedMessage}")
-        }.onSuccess {
-            context.toastOnUi("保存成功 ${urls.size} 张")
+        }.onSuccess { (saved, writeFailed) ->
+            when {
+                saved == 0 && writeFailed > 0 -> {
+                    ACache.get().remove(imagePathKey)
+                    context.toastOnUi("保存图片失败：目录不可写，请重新选择保存路径")
+                }
+                writeFailed > 0 -> context.toastOnUi("保存成功 $saved 张，${writeFailed} 张写入失败")
+                else -> context.toastOnUi("保存成功 $saved 张")
+            }
         }
     }
 

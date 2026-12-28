@@ -3,9 +3,9 @@ package io.legado.app.ui.widget.icons
 /**
  * 首页 / 发现页 / 播放页三页图标的唯一单线 SVG 规格。
  *
- * 所有 47 个图标均为 24x24 viewport、fill="none"、stroke="#fff"、
- * 基准线宽 [BASE_STROKE_DP] = 1.5dp 的单线路径；因此粗细只由唯一
- * 的 strokeWidth 决定，不存在填充/描边双轨与保形偏移。
+ * 图标以 24x24 viewport、fill="none"、stroke="#fff"、基准线宽 [BASE_STROKE_DP] = 1.5dp
+ * 的单线路径为主，粗细只由唯一的 strokeWidth 决定；个别图标（如经典刷新的实心箭头）
+ * 以完整 SVG 保留内部显式声明的填充部分。
  */
 object SingleLineIcons {
     const val VIEWPORT = 24f
@@ -69,9 +69,10 @@ object SingleLineIcons {
 
     val ALL_IDS: List<String> = (HOME_IDS + DISCOVER_IDS + PLAYER_IDS).distinct()
 
-    /** 完整 SVG 文本，供编辑器与自定义 path 解析保持同一口径 */
+    /** 完整 SVG 文本，供编辑器与自定义 path 解析保持同一口径；本身已是完整 SVG 的图标原样返回 */
     fun svg(id: String): String? = PATHS[id]?.let {
-        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="$it"/></svg>"""
+        if (it.trimStart().startsWith("<")) it
+        else """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="$it"/></svg>"""
     }
 
     fun path(id: String): String? = PATHS[id]
@@ -85,7 +86,10 @@ object SingleLineIcons {
         "ic_m_add" to "M12,3V21M3,12H21",
         "ic_topbar_arrow_back" to "M20,12H5m0,0l6,-6m-6,6l6,6",
         "ic_topbar_arrow_drop" to "M3,7.5L12,16.5L21,7.5",
-        "ic_topbar_refresh" to "M19.5,12a7.5,7.5 0 1,1-2.2-5.3M20,3.5v4.5h-4.5",
+        // 经典刷新图标：描边大弧 + 实心箭头（完整 SVG，保留自身的填充 / 描边声明）
+        "ic_topbar_refresh" to "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
+            "<path d=\"M11,2.5A9.5,9.5 0 1 0,19.5,19.5\"/>" +
+            "<path d=\"M16.5,9L18.5,7H21.5V10.5H16.5Z\" fill=\"#fff\" stroke=\"none\"/></svg>",
         "ic_topbar_search" to "M9,1.5a7.5,7.5 0,1 1,0 15a7.5,7.5 0,1 1,0 -15M14.5,14.5L21,21",
         "ic_topbar_person" to "M12,6.8m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0M5,21V17.5A4.5,4.5 0 0 1,9.5 13H14.5A4.5,4.5 0 0 1,19 17.5V21",
         "ic_topbar_tune" to "M2,4H13M19,4H22M16,1V7M2,12H4.5M9,12H22M6.5,9V15M2,19.5H9.5M14.5,19.5H22M12,16.5V22.5",

@@ -331,6 +331,10 @@ class RssSortActivity : VMBaseActivity<ActivityRssArtivlesBinding, RssSortViewMo
                     sourceName = titleText.ifBlank { viewModel.sourceName ?: "订阅源" },
                     loginVisible = !viewModel.rssSource?.loginUrl.isNullOrBlank(),
                     onPickSource = { showSourcePicker = true },
+                    onRefresh = {
+                        sortUrls = null
+                        viewModel.clearSortCache { upFragments() }
+                    },
                     onFavorite = { startActivity<RssFavoritesActivity>() },
                     onLogin = {
                         startActivity<SourceLoginActivity> {

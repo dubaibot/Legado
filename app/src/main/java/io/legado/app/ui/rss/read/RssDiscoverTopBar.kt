@@ -46,6 +46,8 @@ fun RssDiscoverTopBar(
     favoriteVisible: Boolean = true,
     favoriteActive: Boolean = false,
     onSearch: (() -> Unit)? = null,
+    /** 非空时在顶栏显示刷新按钮（经典刷新样式） */
+    onRefresh: (() -> Unit)? = null,
 ) {
     val iconSize = TopBarCustomIcons.iconSize.dp
     val actionContainerSize = maxOf(TopBarConfig.actionContainerSize(LocalContext.current), TopBarCustomIcons.iconSize + 8f).dp
@@ -78,6 +80,17 @@ fun RssDiscoverTopBar(
                     tint = colors.contentColor,
                     scope = TopBarIconScope.DISCOVER,
                 )
+            }
+            if (onRefresh != null) {
+                IconButton(onClick = onRefresh, modifier = Modifier.size(actionContainerSize)) {
+                    TopBarIcon(
+                        kind = TopBarIconKind.REFRESH,
+                        contentDescription = "刷新",
+                        modifier = Modifier.size(iconSize),
+                        tint = colors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
+                    )
+                }
             }
             if (onSearch != null) {
                 IconButton(onClick = onSearch, modifier = Modifier.size(actionContainerSize)) {

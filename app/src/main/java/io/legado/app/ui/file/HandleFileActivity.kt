@@ -32,6 +32,7 @@ import io.legado.app.utils.checkWrite
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getJsonArray
 import io.legado.app.utils.isContentScheme
+import io.legado.app.utils.PublicMediaDir
 import io.legado.app.utils.launch
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -340,13 +341,19 @@ class HandleFileActivity :
         }
     }
 
-    /** 校验并创建手动输入目录，成功时缓存输入路径并返回 Uri */
+    /**
+     * 校验并创建手动输入目录，成功时缓存输入路径并返回 Uri。
+     *
+     * 位于公共存储标准目录（Pictures、DCIM、Download 等）下的路径不再要求 File 可直接写入：
+     * Android 11+ 未授予「所有文件访问」时，其它应用创建的子目录无法直接建文件，
+     * 这类目录统一交给 MediaStore 写入（见 PublicMediaDir.writeImage），目录不存在时由系统自动创建。
+     */
     private fun applyManualDirectory(inputPath: String): Boolean {
         if (inputPath.isBlank()) {
             toastOnUi(getString(R.string.empty_directory_input))
             return false
         }
-        val file = File(inputPath)
+        val file = File(inputPath.trim())
         var ancestor = file.parentFile
         while (ancestor != null && !ancestor.exists()) {
             ancestor = ancestor.parentFile
@@ -355,10 +362,17 @@ class HandleFileActivity :
             toastOnUi(getString(R.string.invalid_directory))
             return false
         }
-        if ((!file.exists() && !file.mkdirs()) ||
-            !file.isDirectory ||
-            !file.checkWrite()
-        ) {
+        val inPublicMediaDir = PublicMediaDir.relativePath(file) != null
+        if (file.exists() && !file.isDirectory) {
+            toastOnUi(getString(R.string.invalid_directory))
+            return false
+        }
+        if (!file.exists() && !file.mkdirs() && !inPublicMediaDir) {
+            toastOnUi(getString(R.string.invalid_directory))
+            return false
+        }
+        // 公共标准目录下允许暂不可直接写入；其它目录必须可写
+        if (!inPublicMediaDir && !file.checkWrite()) {
             toastOnUi(getString(R.string.invalid_directory))
             return false
         }
