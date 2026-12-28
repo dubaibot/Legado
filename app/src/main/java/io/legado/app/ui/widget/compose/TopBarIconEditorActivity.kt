@@ -1,15 +1,22 @@
 package io.legado.app.ui.widget.compose
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -48,12 +59,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.ui.widget.icons.AppIcons
+import io.legado.app.ui.widget.icons.SvgIconRenderer
 
 /**
  * 图标管理页：全应用唯一图标库的管理与编辑入口。
  *
  * 顶栏：分组切换文字（首页图标 / 发现页图标 / 播放页图标）+ 发现页切换图标；保存 / 帮助。
- * 内容：图标预览切换栏（每行最多 11 个，实时反映大小与线条）→ SVG / path 输入 → 大小与线条拉伸条 → 恢复默认。
+ * 内容：图标切换栏（自动换行、左右间距 12dp、实时反映大小与线条）→ path / SVG 输入 →
+ * 大小与线条拉伸条 → 恢复此图默认 / 恢复本页默认。
  */
 class TopBarIconEditorActivity : BaseComposeActivity() {
 
@@ -259,26 +272,27 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. 图标切换栏：每行最多 11 个，代码与大小/线条变化时实时显示
-            visible.chunked(11).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    row.forEach { spec ->
-                        val active = spec.id == selectedId
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                )
-                                .clickable { selectedId = spec.id }
-                                .padding(horizontal = 2.dp, vertical = 6.dp),
-                        ) {
+            // 1. 图标切换栏：左右间距 12dp、自动换行，实时反映大小与线条
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                visible.forEach { spec ->
+                    val active = spec.id == selectedId
+                    Box(
+                        modifier = Modifier
+                            .width(iconSizeDp + 16.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            )
+                            .clickable { selectedId = spec.id }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             AppIcons.Icon(
                                 id = spec.id,
                                 contentDescription = spec.nameZh,
@@ -332,10 +346,13 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                     }
                 }
                 Text(
-                    text = "${selected.nameZh}（${selected.id}）· 基准线宽 ${selected.baseStroke}dp；SVG stroke-width 会作为基准线宽",
+                    text = "${selected.nameZh}（${selected.id}）· 基准线宽 ${formatNum(selected.baseStroke)}dp",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val pathError = remember(selected.path, selected.isFill, strokeWidth, selected.baseStroke) {
+                    SvgIconRenderer.validate(selected.path, strokeWidth, selected.baseStroke, selected.isFill)
+                }
                 OutlinedTextField(
                     value = selected.path,
                     onValueChange = { value ->
@@ -347,11 +364,50 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                             )
                         }
                     },
-                    label = { Text("SVG 代码或 path（支持 <svg>、stroke-width、fill / stroke、多段 path）") },
-                    minLines = 4,
+                    label = { Text("path / SVG 代码") },
+                    placeholder = { Text("粘贴完整 <svg> 或 path d 数据，支持 text / transform / stroke-width") },
+                    minLines = 5,
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = pathError?.let { "解析失败：$it" }
+                            ?: "已识别 ${selected.nameZh} · 修改即时生效到上方切换栏",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (pathError != null) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = {
+                        val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val text = clip?.primaryClip?.getItemAt(0)?.text?.toString()
+                        if (!text.isNullOrBlank()) {
+                            updateCurrent {
+                                it.copy(
+                                    path = text,
+                                    baseStroke = AppIcons.svgStrokeWidth(text) ?: it.baseStroke,
+                                    isFill = AppIcons.svgFillMode(text) ?: it.isFill,
+                                )
+                            }
+                        } else {
+                            Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Text("粘贴")
+                    }
+                    TextButton(onClick = {
+                        updateCurrent { it.copy(path = "") }
+                    }) {
+                        Text("清空")
+                    }
+                }
 
                 // 3. 大小 + 拉伸条、线条 + 拉伸条（两个放一行）
                 Row(
@@ -363,7 +419,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                             text = "大小 ${iconSize.toInt()}dp",
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        Slider(
+                        CompactSlider(
                             value = iconSize,
                             onValueChange = { iconSize = it },
                             valueRange = 12f..48f,
@@ -375,7 +431,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                             text = "线条 ${formatNum(strokeWidth)}dp",
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        Slider(
+                        CompactSlider(
                             value = strokeWidth,
                             onValueChange = { strokeWidth = it },
                             valueRange = AppIcons.MIN_STROKE_DP..AppIcons.MAX_STROKE_DP,
@@ -429,7 +485,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "顶部图标切换栏每行最多 11 个，修改 path 或拖动「大小」「线条」拉伸条时即时显示效果。「大小」控制全应用图标尺寸（12~48dp）；「线条」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。SVG 代码中的 stroke-width 会自动识别为该图标的基准线宽，fill=\"none\" + stroke 会自动识别为描边型；完整支持 <svg viewBox>、根标签属性继承、<text> 透视文字、transform、注释及多段 path。",
+                        "顶部图标切换栏自动换行、左右间距 12dp，修改 path 或拖动「大小」「线条」拉伸条时即时显示效果（含大小与线条）。「大小」控制全应用图标尺寸（12~48dp）；「线条」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。path 输入框支持完整 <svg viewBox>、根标签继承、<text> 透视文字、transform、注释、多段 path 与裸 path，自带 stroke-width 会作为基准线宽；描绘方式以手动选择为准，可覆盖 SVG 内 fill / stroke 声明，解析失败时会给出提示。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -455,5 +511,68 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } },
         )
+    }
+}
+
+/** 短手柄滑块：轨道 4dp、竖线手柄 14dp，拖动与点击定位均与标准 Slider 一致 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+) {
+    val active = MaterialTheme.colorScheme.primary
+    val inactive = MaterialTheme.colorScheme.surfaceVariant
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    Box(
+        modifier
+            .height(26.dp)
+            .pointerInput(valueRange) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    fun update(x: Float) {
+                        val width = size.width.toFloat()
+                        if (width <= 0f) return
+                        val f = (x / width).coerceIn(0f, 1f)
+                        onValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
+                    }
+                    update(down.position.x)
+                    drag(down.id) { change ->
+                        update(change.position.x)
+                        change.consume()
+                    }
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val cy = size.height / 2f
+            val trackH = 4.dp.toPx()
+            val thumbW = 4.dp.toPx()
+            val thumbH = 14.dp.toPx()
+            val end = w * fraction
+            drawRoundRect(
+                color = inactive,
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(w, trackH),
+                cornerRadius = CornerRadius(trackH / 2f),
+            )
+            drawRoundRect(
+                color = active,
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(end, trackH),
+                cornerRadius = CornerRadius(trackH / 2f),
+            )
+            val cx = end.coerceIn(thumbW / 2f, (w - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+            drawRoundRect(
+                color = active,
+                topLeft = Offset(cx - thumbW / 2f, cy - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f),
+            )
+        }
     }
 }

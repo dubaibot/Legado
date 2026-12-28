@@ -514,7 +514,8 @@ object AppIcons {
     /** 从 SVG 代码提取绘制方式：true=填充、false=描边，无明确声明则返回 null */
     fun svgFillMode(input: String): Boolean? = parseSvg(input).isFill
 
-    private fun effectiveFill(spec: Spec, parsed: ParsedSvg): Boolean = parsed.isFill ?: spec.isFill
+    /** 描绘方式以用户/编辑页保存的 Spec.isFill 为准，不被 SVG 内 fill / stroke 覆盖 */
+    private fun effectiveFill(spec: Spec): Boolean = spec.isFill
 
     private fun effectiveBaseStroke(spec: Spec, parsed: ParsedSvg): Float =
         (parsed.baseStroke ?: spec.baseStroke).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
@@ -592,7 +593,7 @@ object AppIcons {
             ).build()
         // 应用启动器图标保持实心；其余由 SVG / Spec 决定填充或描边
         val isLauncher = id.startsWith("ic_launcher") || spec.id.startsWith("ic_launcher")
-        val filled = isLauncher || effectiveFill(spec, parsed)
+        val filled = isLauncher || effectiveFill(spec)
         val lineWidth = effectiveStroke * VIEWPORT / iconSize
         val baseLineWidth = effectiveBaseStroke(spec, parsed) * VIEWPORT / iconSize
         val delta = (lineWidth - baseLineWidth) / 2f
@@ -654,7 +655,7 @@ object AppIcons {
                 baseStroke = effectiveBaseStroke(spec, parsed),
                 colorArgb = fallbackColor,
                 sizePx = sizePx,
-                filled = effectiveFill(spec, parsed),
+                filled = effectiveFill(spec),
                 normalize = false,
             )
         }
@@ -681,7 +682,7 @@ object AppIcons {
             if (spec == null || currentRevision < 0) return@Canvas
             val parsed = parseSvg(spec.path)
             val filled = id.startsWith("ic_launcher") || spec.id.startsWith("ic_launcher") ||
-                effectiveFill(spec, parsed)
+                effectiveFill(spec)
             val targetStroke = (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
             SvgIconRenderer.draw(
                 canvas = drawContext.canvas.nativeCanvas,

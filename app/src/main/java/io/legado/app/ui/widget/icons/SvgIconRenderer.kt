@@ -13,16 +13,10 @@ import com.caverock.androidsvg.SVG
 /**
  * 完整 SVG 渲染后端（基于项目已有的 androidsvg）。
  *
- * 相比只提取 <path d> 的简易解析，支持：
- * - 根 <svg> 的 fill / stroke / stroke-width / stroke-linecap / stroke-linejoin 继承
- * - <text> 元素（含 font-size / font-weight / transform 透视变换）
- * - <path> / <circle> / <rect> / <line> / <polyline> / <polygon> / <ellipse> / <g>
- * - viewBox、注释、CSS 类以外的内联属性与 transform
- *
- * 线条粗细控制：
- * - 描边型：把 SVG 内所有 stroke-width 按「全局粗细 / 基准线宽」等比缩放；
- * - 填充型：以基准线宽为原图外观，加粗时给根元素注入同色描边膨胀，
- *   变细时用离屏 CLEAR 蒙版腐蚀，保持原图标外形，不出现中空双线。
+ * 支持根标签继承属性、<text> 与 transform、viewBox、注释、多段 path 等完整 SVG 语法。
+ * 线条粗细：描边型按「全局粗细 / 基准线宽」等比缩放 stroke-width；
+ * 填充型以原图为基准做保形偏移（加粗同色膨胀、变细离屏 CLEAR 腐蚀），不出现中空双线。
+ * 描绘方式（[filled]）始终以用户选择为准，会覆盖 SVG 自身的 fill / stroke 声明。
  */
 object SvgIconRenderer {
 
@@ -64,9 +58,24 @@ object SvgIconRenderer {
         }
     }
 
+    /** 校验 SVG / 裸 path 是否可解析；返回 null 表示有效，否则返回错误说明 */
+    fun validate(
+        source: String,
+        targetStroke: Float,
+        baseStroke: Float,
+        filled: Boolean,
+    ): String? {
+        if (source.isBlank()) return "内容为空"
+        val error = runCatching {
+            val doc = buildDocument(source, targetStroke, baseStroke, "#000000", false, filled)
+            SVG.getFromString(doc)
+        }.exceptionOrNull() ?: return null
+        return error.message?.take(120) ?: "无法解析该 SVG / path"
+    }
+
     private fun colorHex(colorArgb: Int): String = "#%06X".format(0xFFFFFF and colorArgb)
 
-    /** 裸 path 包成 SVG；normalize=true 时按 18.2 包围盒等比居中，与图标库既有视觉尺寸一致 */
+    /** 裸 path 包成 SVG；normalize=true 时按 18.2 包围盒等比居中 */
     private fun barePathSvg(pathData: String, paintAttr: String, normalize: Boolean): String {
         var viewBox = "0 0 24 24"
         if (normalize) {
@@ -88,13 +97,25 @@ object SvgIconRenderer {
             "</svg>"
     }
 
-    /** 构造可直接交给 androidsvg 解析的 SVG 文档，并应用颜色与线宽 */
+    /** 根标签注入绘制属性 */
+    private fun injectRootAttrs(tag: String, attrs: String): String {
+        var out = tag.replace(
+            Regex("""\s(fill|stroke|stroke-width|stroke-linecap|stroke-linejoin)\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE),
+            "",
+        )
+        if (out.endsWith("/>")) out = out.dropLast(2) + attrs + "/>"
+        else if (out.endsWith(">")) out = out.dropLast(1) + attrs + ">"
+        return out
+    }
+
+    /** 构造可直接交给 androidsvg 解析的 SVG 文档，并应用颜色、描绘方式与线宽 */
     private fun buildDocument(
         source: String,
         targetStroke: Float,
         baseStroke: Float,
         colorHex: String,
         normalize: Boolean,
+        filled: Boolean,
         clearMask: Boolean = false,
         clearWidth: Float = 0f,
     ): String {
@@ -104,20 +125,20 @@ object SvgIconRenderer {
 
         val hasSvgRoot = svgOpenTagRegex.containsMatchIn(input)
         val doc = if (hasSvgRoot) {
-            // 完整 SVG 尊重用户自己的 viewBox 与构图（含 text / transform / 注释）
             input
         } else {
+            // 裸 path 以 baseStroke 写入，随后统一按 ratio 缩放到 targetStroke
             val paintAttr = if (clearMask) {
                 "fill=\"none\" stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(clearWidth.coerceAtLeast(0.05f))}\""
-            } else {
+            } else if (filled) {
                 "fill=\"$colorHex\" stroke=\"none\""
+            } else {
+                "fill=\"none\" stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(baseStroke.coerceAtLeast(0.05f))}\""
             }
             barePathSvg(input, paintAttr, normalize)
         }
 
-        // 腐蚀蒙版按实际缩减量绘制，不参与全局等比缩放
         val ratio = if (clearMask) 1f else (targetStroke / baseStroke).coerceIn(0.2f, 3f)
-        // 统一着色：保留 none / transparent，其余颜色替换为当前 tint（或黑色供 ColorFilter 着色）
         var out = colorAttrRegex.replace(doc) { m ->
             val value = m.groupValues[2].trim()
             if (value.equals("none", true) || value.equals("transparent", true) || value.startsWith("url(")) {
@@ -126,7 +147,6 @@ object SvgIconRenderer {
                 "${m.groupValues[1]}=\"$colorHex\""
             }
         }
-        // 等比缩放所有 stroke-width
         out = strokeWidthAttrRegex.replace(out) { m ->
             val match = numberRegex.find(m.groupValues[2].trim()) ?: return@replace m.value
             val num = match.groupValues[1].toFloatOrNull() ?: return@replace m.value
@@ -135,20 +155,45 @@ object SvgIconRenderer {
             "${m.groupValues[1]}=\"${"%.3f".format(scaled)}$unit\""
         }
 
-        if (hasSvgRoot && !strokeWidthAttrRegex.containsMatchIn(out)) {
-            // 纯填充型 SVG：通过根元素继承注入描边，实现保形加粗或变细腐蚀蒙版
-            val delta = (targetStroke - baseStroke) / 2f
-            val width = if (clearMask) maxOf(0.05f, -delta * 2f) else maxOf(0f, delta * 2f)
-            if (width > 0.01f) {
-                out = svgOpenTagRegex.replace(out) { m ->
-                    val tag = m.value.replace(
-                        Regex("""\s(stroke|stroke-width|stroke-linecap|stroke-linejoin)\s*=\s*["'][^"']*["']""", RegexOption.IGNORE_CASE),
-                        "",
-                    )
-                    val inject = " stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(width)}\"" +
-                        " stroke-linecap=\"round\" stroke-linejoin=\"round\""
-                    if (tag.endsWith("/>")) tag.dropLast(2) + inject + "/>" else tag.dropLast(1) + inject + ">"
+        if (hasSvgRoot) {
+            // 描绘方式以用户选择为准，覆盖 SVG 自身的 fill / stroke 声明
+            if (!filled && !clearMask) {
+                out = colorAttrRegex.replace(out) { m ->
+                    val v = m.groupValues[2].trim()
+                    if (m.groupValues[1].equals("fill", true) &&
+                        !v.equals("none", true) && !v.equals("transparent", true) && !v.startsWith("url(")
+                    ) "fill=\"none\"" else m.value
                 }
+            } else if (filled && !clearMask) {
+                out = colorAttrRegex.replace(out) { m ->
+                    val v = m.groupValues[2].trim()
+                    if (m.groupValues[1].equals("stroke", true) &&
+                        !v.equals("none", true) && !v.equals("transparent", true)
+                    ) "stroke=\"none\"" else m.value
+                }
+            }
+
+            val strokeAttrs = colorAttrRegex.findAll(out).filter { it.groupValues[1].equals("stroke", true) }
+            val hasStroke = strokeAttrs.any {
+                val v = it.groupValues[2].trim()
+                !v.equals("none", true) && !v.equals("transparent", true)
+            }
+            val hasFill = colorAttrRegex.findAll(out).any { it.groupValues[1].equals("fill", true) }
+            val delta = (targetStroke - baseStroke) / 2f
+            val injectAttrs = when {
+                clearMask -> " stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(maxOf(0.05f, clearWidth))}\"" +
+                    " stroke-linecap=\"round\" stroke-linejoin=\"round\""
+                !filled && !hasStroke -> " stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(targetStroke)}\"" +
+                    " stroke-linecap=\"round\" stroke-linejoin=\"round\""
+                !filled -> " stroke-width=\"${"%.3f".format(targetStroke)}\"" +
+                    " stroke-linecap=\"round\" stroke-linejoin=\"round\""
+                !hasFill -> " fill=\"$colorHex\" stroke=\"none\""
+                delta > 0.05f -> " stroke=\"$colorHex\" stroke-width=\"${"%.3f".format(delta * 2f)}\"" +
+                    " stroke-linecap=\"round\" stroke-linejoin=\"round\""
+                else -> ""
+            }
+            if (injectAttrs.isNotBlank()) {
+                out = svgOpenTagRegex.replace(out) { m -> injectRootAttrs(m.value, injectAttrs) }
             }
         }
         if (hasSvgRoot && !xmlnsRegex.containsMatchIn(out)) {
@@ -181,11 +226,12 @@ object SvgIconRenderer {
         colorHex: String,
         sizePx: Float,
         normalize: Boolean,
+        filled: Boolean,
         clearMask: Boolean = false,
         clearWidth: Float = 0f,
     ): Boolean {
-        val key = "${source.hashCode()}#$targetStroke#$baseStroke#$colorHex#$normalize#$clearMask"
-        val doc = buildDocument(source, targetStroke, baseStroke, colorHex, normalize, clearMask, clearWidth)
+        val key = "${source.hashCode()}#$targetStroke#$baseStroke#$colorHex#$normalize#$filled#$clearMask"
+        val doc = buildDocument(source, targetStroke, baseStroke, colorHex, normalize, filled, clearMask, clearWidth)
         val svg = getSvg(key, doc) ?: return false
         runCatching {
             svg.setDocumentWidth(sizePx)
@@ -197,8 +243,8 @@ object SvgIconRenderer {
 
     /**
      * 将 SVG / 裸 path 绘制到 [canvas]。
-     * @param normalize 裸 path 是否按 18.2 包围盒归一化（与图标库既有视觉尺寸一致）
-     * @param colorArgb 目标着色；外部若再套 ColorFilter.tint，可传 Color.Black
+     * @param normalize 裸 path 是否按 18.2 包围盒归一化
+     * @param colorArgb 目标着色
      */
     fun draw(
         canvas: Canvas,
@@ -215,19 +261,18 @@ object SvgIconRenderer {
         val delta = (targetStroke - baseStroke) / 2f
         val erode = filled && delta < -0.05f && !strokeWidthAttrRegex.containsMatchIn(source)
         if (!erode) {
-            return renderSvg(canvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize)
+            return renderSvg(canvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize, filled)
         }
 
-        // 纯填充型图标变细：离屏渲染填充体 + CLEAR 腐蚀蒙版
         val width = sizePx.toInt().coerceAtLeast(1)
         val body = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888)
         val mask = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888)
         return runCatching {
             val bodyCanvas = Canvas(body)
             val maskCanvas = Canvas(mask)
-            val okBody = renderSvg(bodyCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize)
+            val okBody = renderSvg(bodyCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize, filled)
             val okMask = renderSvg(
-                maskCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize,
+                maskCanvas, source, targetStroke, baseStroke, colorHex, sizePx, normalize, filled,
                 clearMask = true, clearWidth = (baseStroke - targetStroke).coerceAtLeast(0.05f),
             )
             if (okBody && okMask) {
