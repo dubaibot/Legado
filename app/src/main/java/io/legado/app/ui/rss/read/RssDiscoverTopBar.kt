@@ -27,8 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.help.config.TopBarConfig
+import io.legado.app.ui.widget.compose.TopBarCustomIcons
 import io.legado.app.ui.widget.compose.TopBarIcon
 import io.legado.app.ui.widget.compose.TopBarIconKind
+import io.legado.app.ui.widget.compose.TopBarIconScope
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
 
@@ -45,7 +47,7 @@ fun RssDiscoverTopBar(
     favoriteActive: Boolean = false,
     onSearch: (() -> Unit)? = null,
 ) {
-    val iconSize = 24.dp
+    val iconSize = TopBarCustomIcons.iconSize.dp
     val actionContainerSize = TopBarConfig.actionContainerSize(LocalContext.current).dp
     var showMore by remember { mutableStateOf(false) }
     val colors = pageTopBarColors()
@@ -74,6 +76,7 @@ fun RssDiscoverTopBar(
                     contentDescription = "切换源",
                     modifier = Modifier.size(20.dp),
                     tint = colors.contentColor,
+                    scope = TopBarIconScope.DISCOVER,
                 )
             }
             if (onSearch != null) {
@@ -83,6 +86,7 @@ fun RssDiscoverTopBar(
                         contentDescription = "搜索",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
                     )
                 }
             }
@@ -93,6 +97,7 @@ fun RssDiscoverTopBar(
                         contentDescription = "登录",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
                     )
                 }
             }
@@ -103,6 +108,7 @@ fun RssDiscoverTopBar(
                         contentDescription = "收藏",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
                     )
                 }
             }
@@ -113,6 +119,7 @@ fun RssDiscoverTopBar(
                         contentDescription = "更多",
                         modifier = Modifier.size(iconSize),
                         tint = colors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
                     )
                 }
                 DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {

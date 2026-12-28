@@ -173,7 +173,9 @@ import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.widget.compose.TopBarCustomIcons
 import io.legado.app.ui.widget.compose.TopBarIcon
+import io.legado.app.ui.widget.compose.TopBarIconEditorActivity
 import io.legado.app.ui.widget.compose.TopBarIconKind
+import io.legado.app.ui.widget.compose.TopBarIconScope
 import io.legado.app.ui.widget.components.dialog.AppAdaptiveDialog
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -509,7 +511,7 @@ private fun HomepageHomeContent(
         // ---- 顶栏：源管理 + 搜索框 + 三点菜单 ----
         val topBarColors = pageTopBarColors()
         val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
-        val actionIconSize = 24.dp
+        val actionIconSize = TopBarCustomIcons.iconSize.dp
         Box(
             modifier = Modifier
                 .pageTopBarBackground(topBarColors)
@@ -565,11 +567,16 @@ private fun HomepageHomeContent(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(if (isNight) R.drawable.ic_daytime else R.drawable.ic_moon),
+                    TopBarIcon(
+                        kind = if (isNight) TopBarIconKind.THEME_DAY else TopBarIconKind.THEME_NIGHT,
                         contentDescription = if (isNight) "切换到日间" else "切换到夜间",
                         tint = topBarColors.contentColor,
                         modifier = Modifier.size(actionIconSize),
+                        scope = TopBarIconScope.HOME,
+                        specOverride = TopBarCustomIcons.spec(
+                            TopBarIconScope.HOME,
+                            if (isNight) "theme_day" else "theme_night",
+                        ),
                     )
                 }
                 IconButton(
@@ -642,15 +649,10 @@ private fun HomepageHomeContent(
                             },
                         )
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (TopBarCustomIcons.enabled) "自定义组件（已开启）"
-                                    else "自定义组件（已关闭）"
-                                )
-                            },
+                            text = { Text("自定义组件") },
                             onClick = {
                                 showMoreMenu = false
-                                TopBarCustomIcons.toggle()
+                                TopBarIconEditorActivity.start(context)
                             },
                         )
                     }

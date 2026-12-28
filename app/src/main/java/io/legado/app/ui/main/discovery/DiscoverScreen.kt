@@ -146,7 +146,9 @@ import io.legado.app.ui.main.homepage.ImportedSourceNotice
 import io.legado.app.ui.rss.favorites.RssFavoritesActivity
 import io.legado.app.ui.widget.compose.TopBarCustomIcons
 import io.legado.app.ui.widget.compose.TopBarIcon
+import io.legado.app.ui.widget.compose.TopBarIconEditorActivity
 import io.legado.app.ui.widget.compose.TopBarIconKind
+import io.legado.app.ui.widget.compose.TopBarIconScope
 import io.legado.app.ui.widget.components.AppBookCover
 import io.legado.app.ui.widget.components.AppImage
 import io.legado.app.ui.widget.components.FlexWrapItemSpec
@@ -377,7 +379,7 @@ fun DiscoverScreen(
         if (inlineStartHtmlSelected) Color.Transparent else pageContentBackgroundColor(),
     )) {
         val actionContainerSize = TopBarConfig.actionContainerSize(context).dp
-        val actionIconSize = 24.dp
+        val actionIconSize = TopBarCustomIcons.iconSize.dp
         val refreshCurrentSource: () -> Unit = {
             val source = selected
             when (source?.type) {
@@ -413,6 +415,7 @@ fun DiscoverScreen(
                             contentDescription = "返回",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
+                            scope = TopBarIconScope.DISCOVER,
                         )
                     }
                 }
@@ -434,6 +437,7 @@ fun DiscoverScreen(
                             contentDescription = "切换源",
                             modifier = Modifier.size(20.dp),
                             tint = topBarColors.contentColor,
+                            scope = TopBarIconScope.DISCOVER,
                         )
                 }
                 IconButton(
@@ -445,6 +449,7 @@ fun DiscoverScreen(
                         contentDescription = "刷新",
                         modifier = Modifier.size(actionIconSize),
                         tint = topBarColors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
                     )
                 }
                 IconButton(
@@ -456,6 +461,7 @@ fun DiscoverScreen(
                         contentDescription = "搜索",
                         modifier = Modifier.size(actionIconSize),
                         tint = topBarColors.contentColor,
+                        scope = TopBarIconScope.DISCOVER,
                     )
                 }
                 if (loginVisible) {
@@ -468,6 +474,7 @@ fun DiscoverScreen(
                             contentDescription = "登录",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
+                            scope = TopBarIconScope.DISCOVER,
                         )
                     }
                 }
@@ -498,6 +505,7 @@ fun DiscoverScreen(
                             contentDescription = stringResource(R.string.favorite),
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
+                            scope = TopBarIconScope.DISCOVER,
                         )
                     }
                 }
@@ -511,6 +519,7 @@ fun DiscoverScreen(
                             contentDescription = "设置",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
+                            scope = TopBarIconScope.DISCOVER,
                         )
                     }
                 }
@@ -524,6 +533,7 @@ fun DiscoverScreen(
                             contentDescription = "更多",
                             modifier = Modifier.size(actionIconSize),
                             tint = topBarColors.contentColor,
+                            scope = TopBarIconScope.DISCOVER,
                         )
                     }
                     DropdownMenu(
@@ -592,15 +602,10 @@ fun DiscoverScreen(
                             pyViewModel.showDanmakuApiDialog = true
                         })
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (TopBarCustomIcons.enabled) "自定义组件（已开启）"
-                                    else "自定义组件（已关闭）"
-                                )
-                            },
+                            text = { Text("自定义组件") },
                             onClick = {
                                 showSettingsMenu = false
-                                TopBarCustomIcons.toggle()
+                                TopBarIconEditorActivity.start(context)
                             },
                         )
                     }
