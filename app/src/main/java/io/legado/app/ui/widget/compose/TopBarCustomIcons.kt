@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.PathParser
 import io.legado.app.R
 import io.legado.app.ui.widget.icons.AppIcons
+import io.legado.app.ui.widget.icons.SvgIconRenderer
 
 /**
  * 顶栏按钮图标的「一套」规格配置。
@@ -105,6 +106,7 @@ object TopBarCustomIcons {
                 nameEn = spec.nameEn,
                 path = spec.path,
                 isFill = spec.isFill,
+                baseStroke = spec.baseStroke,
             )
         }
         AppIcons.saveSettings(iconSize, strokeWidth, overrides)
@@ -339,29 +341,21 @@ fun TopBarIcon(
         )
         return
     }
-    val density = LocalDensity.current
     val semanticsModifier = if (contentDescription != null) {
         modifier.semantics { this.contentDescription = contentDescription }
     } else {
         modifier
     }
     Canvas(modifier = semanticsModifier) {
-        val scale = size.width / 24f
-        val (strokePath, fillPath) = buildNormalizedPaths(spec, kind.normalize)
-        val targetPath = AndroidPath().apply {
-            addPath(if (spec.isFill) fillPath else strokePath)
-            transform(Matrix().apply { setScale(scale, scale) })
-        }
-        val targetPx = with(density) {
-            strokeWidth.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP).dp.toPx()
-        }
-        val basePx = with(density) {
-            spec.baseStroke.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP).dp.toPx()
-        }
-        drawIntoCanvas { canvas ->
-            AppIcons.drawAdjustedPath(
-                canvas.nativeCanvas, targetPath, tint.toArgb(), spec.isFill, targetPx, basePx,
-            )
-        }
+        SvgIconRenderer.draw(
+            canvas = drawContext.canvas.nativeCanvas,
+            source = spec.path,
+            targetStroke = strokeWidth.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP),
+            baseStroke = spec.baseStroke.coerceIn(AppIcons.MIN_STROKE_DP, AppIcons.MAX_STROKE_DP),
+            colorArgb = tint.toArgb(),
+            sizePx = size.width,
+            filled = spec.isFill,
+            normalize = !spec.path.trim().startsWith("<"),
+        )
     }
 }

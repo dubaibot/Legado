@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,11 +27,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.LocalContentColor
 import androidx.core.graphics.PathParser as AndroidPathParser
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
@@ -489,39 +490,20 @@ object AppIcons {
         val isFill: Boolean? = null,
     )
 
-    private val svgPathNodeRegex = Regex("""<path\b([^>]*)>""", RegexOption.IGNORE_CASE)
-    private val svgAttrRegex = Regex("""([\w:-]+)\s*=\s*["']([^"']*)["']""")
-    private val svgNumberRegex = Regex("""^\s*(\d+(?:\.\d+)?)""")
+    private val svgPathNodeRegex = Regex("""<path\b[^>]*?\bd\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
     /**
-     * 放宽 SVG 输入：完整 <svg> 代码（提取全部 path d、stroke-width、fill / stroke）
-     * 或裸 path 字符串。SVG 中的 stroke-width 作为该图标的基准线宽参与全局粗细调节。
+     * 完整 SVG 由 [SvgIconRenderer] 原生渲染（支持 text / transform / viewBox / 继承属性），
+     * 这里仅提取供 vector() 兼容使用的 path 数据以及 stroke-width / 绘制方式。
      */
     private fun parseSvg(input: String): ParsedSvg {
         val trimmed = input.trim()
         if (!trimmed.startsWith("<")) return ParsedSvg(trimmed)
-        val ds = mutableListOf<String>()
-        var baseStroke: Float? = null
-        var fillMode: Boolean? = null
-        svgPathNodeRegex.findAll(trimmed).forEach { match ->
-            val attrs = svgAttrRegex.findAll(match.groupValues[1]).associate { a ->
-                a.groupValues[1].lowercase() to a.groupValues[2].trim()
-            }
-            val d = attrs["d"] ?: return@forEach
-            ds.add(d)
-            attrs["stroke-width"]?.let { raw ->
-                svgNumberRegex.find(raw)?.groupValues?.get(1)?.toFloatOrNull()?.let { w ->
-                    if (w > 0f) baseStroke = maxOf(baseStroke ?: 0f, w)
-                }
-            }
-            val stroke = attrs["stroke"]
-            val fill = attrs["fill"]
-            val hasStroke = !stroke.isNullOrBlank() && stroke != "none" && stroke != "transparent"
-            val hasFill = !fill.isNullOrBlank() && fill != "none" && fill != "transparent"
-            if (hasStroke && !hasFill) fillMode = false
-            else if (hasFill) fillMode = true
-        }
-        return ParsedSvg(ds.joinToString(" "), baseStroke, fillMode)
+        return ParsedSvg(
+            pathData = svgPathNodeRegex.findAll(trimmed).joinToString(" ") { it.groupValues[1] },
+            baseStroke = SvgIconRenderer.parseStrokeWidth(trimmed),
+            isFill = SvgIconRenderer.parseIsFill(trimmed),
+        )
     }
 
     /** 从 SVG 代码提取 stroke-width（dp），无则返回 null */
@@ -641,8 +623,40 @@ object AppIcons {
         return d
     }
 
+    /** 供 Image / Icon(painter=...) 使用的完整 SVG Painter（支持 text、transform、viewBox 等） */
     @Composable
-    fun painter(id: String): Painter = rememberVectorPainter(vector(id))
+    fun painter(id: String): Painter {
+        val currentRevision = revision
+        val contentColor = LocalContentColor.current.toArgb()
+        val spec = spec(id) ?: byId["ic_m_help"] ?: return rememberVectorPainter(vector(id))
+        return remember(id, currentRevision, spec.path, spec.baseStroke, spec.isFill, contentColor) {
+            SvgIconPainter(spec, contentColor)
+        }
+    }
+
+    private class SvgIconPainter(
+        private val spec: Spec,
+        private val fallbackColor: Int,
+    ) : Painter() {
+        private val parsed = parseSvg(spec.path)
+        override val intrinsicSize: androidx.compose.ui.geometry.Size =
+            androidx.compose.ui.geometry.Size(DEFAULT_SIZE_DP, DEFAULT_SIZE_DP)
+
+        override fun DrawScope.onDraw() {
+            val sizePx = minOf(size.width, size.height)
+            if (sizePx <= 0f) return
+            SvgIconRenderer.draw(
+                canvas = drawContext.canvas.nativeCanvas,
+                source = spec.path,
+                targetStroke = strokeWidth,
+                baseStroke = effectiveBaseStroke(spec, parsed),
+                colorArgb = fallbackColor,
+                sizePx = sizePx,
+                filled = effectiveFill(spec, parsed),
+                normalize = false,
+            )
+        }
+    }
 
     @Composable
     fun Icon(
@@ -656,7 +670,6 @@ object AppIcons {
     ) {
         // 订阅 revision，保存后所有 Icon 自动重组
         val currentRevision = revision
-        val density = LocalDensity.current
         var m = Modifier.size(size ?: DEFAULT_SIZE_DP.dp).then(modifier)
         if (contentDescription != null) {
             m = m.semantics { this.contentDescription = contentDescription }
@@ -665,22 +678,19 @@ object AppIcons {
             val spec = specOverride ?: spec(id)
             if (spec == null || currentRevision < 0) return@Canvas
             val parsed = parseSvg(spec.path)
-            val path = runCatching { AndroidPathParser.createPathFromPathData(parsed.pathData) }.getOrNull()
-                ?: return@Canvas
-            val scale = this.size.width / VIEWPORT
-            val scaled = AndroidPath().apply {
-                addPath(path)
-                transform(Matrix().apply { setScale(scale, scale) })
-            }
             val filled = id.startsWith("ic_launcher") || spec.id.startsWith("ic_launcher") ||
                 effectiveFill(spec, parsed)
-            val targetPx = with(density) {
-                (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP).dp.toPx()
-            }
-            val basePx = with(density) { effectiveBaseStroke(spec, parsed).dp.toPx() }
-            drawIntoCanvas { canvas ->
-                drawAdjustedPath(canvas.nativeCanvas, scaled, tint.toArgb(), filled, targetPx, basePx)
-            }
+            val targetStroke = (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
+            SvgIconRenderer.draw(
+                canvas = drawContext.canvas.nativeCanvas,
+                source = spec.path,
+                targetStroke = targetStroke,
+                baseStroke = effectiveBaseStroke(spec, parsed),
+                colorArgb = tint.toArgb(),
+                sizePx = this.size.width,
+                filled = filled,
+                normalize = false,
+            )
         }
     }
 

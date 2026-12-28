@@ -457,7 +457,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。SVG 代码中的 stroke-width 会自动识别为该图标的基准线宽，fill=\"none\" + stroke 会自动识别为描边型；全局粗细在此基础上统一调节。顶部下拉切换三组，修改后可点预览，点保存立即生效。",
+                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。SVG 代码中的 stroke-width 会自动识别为该图标的基准线宽，fill=\"none\" + stroke 会自动识别为描边型；完整支持 <svg viewBox>、根标签属性继承、<text> 透视文字、transform、注释及多段 path；全局粗细在此基础上统一调节。顶部下拉切换三组，修改后可点预览，点保存立即生效。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
