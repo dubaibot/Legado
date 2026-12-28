@@ -1497,9 +1497,12 @@ class VideoFragment : Fragment() {
      * 全屏中显示"退出全屏"图标，非全屏显示"进入全屏"图标
      */
     private fun updateFullscreenButtonIcon(isInFullScreen: Boolean) {
-        btnFullscreen?.setImageResource(
-            if (isInFullScreen) R.drawable.ic_player_fullscreen_exit else R.drawable.ic_player_fullscreen
-        )
+        btnFullscreen?.let {
+            setSingleLineIcon(
+                it,
+                if (isInFullScreen) "ic_player_fullscreen_exit" else "ic_player_fullscreen",
+            )
+        }
     }
 
     /**

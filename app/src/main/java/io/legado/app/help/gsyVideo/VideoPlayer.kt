@@ -796,9 +796,30 @@ class VideoPlayer: StandardGSYVideoPlayer {
         syncCenterControls()
     }
 
+    /**
+     * GSY 在全屏切换时会用 setImageResource(getEnlargeImageRes/getShrinkImageRes)
+     * 把全屏按钮覆盖回静态 drawable，导致它与同排「比例」「声音」的动态单线图标
+     * 不同源（调节线条粗细时不会同步变化）。这里在 GSY 处理后重新绑定动态图标。
+     */
+    override fun onClick(v: View) {
+        val wasFull = isIfCurrentIsFullscreen
+        super.onClick(v)
+        if (v.id == R.id.fullscreen) {
+            getFullscreenButton()?.let { btn ->
+                setSingleLineIcon(
+                    btn,
+                    if (wasFull) "ic_player_fullscreen" else "ic_player_fullscreen_exit",
+                )
+            }
+        }
+    }
+
     override fun init(context: Context) {
         super.init(context)
         applySingleLineIcons(this)
+        if (isIfCurrentIsFullscreen) {
+            getFullscreenButton()?.let { setSingleLineIcon(it, "ic_player_fullscreen_exit") }
+        }
         initView()
         // video-player-theme-unify：初始化即应用主题高亮（控制条深色悬浮层保持）
         applyThemeColors()
