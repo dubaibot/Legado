@@ -248,7 +248,7 @@
                 android:contentDescription="@string/full_screen"
                 android:src="@drawable/ic_player_fullscreen"
                 android:scaleType="centerInside"
-                android:padding="12dp"
+                android:padding="10dp"
                 android:tint="#FFFFFF" />
 
             <!-- 弹幕开关（沉浸式悬浮层补弹幕入口：与传统模式 GSY 控制条 toggle_danmaku 共用

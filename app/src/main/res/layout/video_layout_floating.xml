@@ -48,7 +48,7 @@
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:paddingEnd="10dp"
-            android:scaleType="center"
+            android:scaleType="centerInside"
             android:src="@drawable/ic_player_fullscreen"
             tools:ignore="RtlSymmetry" />
     </LinearLayout>
