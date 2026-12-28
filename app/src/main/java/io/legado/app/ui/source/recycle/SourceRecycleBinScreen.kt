@@ -1,5 +1,7 @@
 package io.legado.app.ui.source.recycle
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -139,7 +140,7 @@ fun SourceRecycleBinScreen(
                         onBackClick()
                     }
                 },
-                backIcon = if (isSelectionMode) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                backIcon = if (isSelectionMode) AppIcons.Close else AppIcons.ArrowBack,
                 backContentDescription = stringResource(
                     if (isSelectionMode) R.string.cancel else R.string.back
                 )
@@ -162,7 +163,7 @@ fun SourceRecycleBinScreen(
                             }
                         ) {
                             Icon(
-                                Icons.Default.RestoreFromTrash,
+                                AppIcons.RestoreFromTrash,
                                 contentDescription = stringResource(R.string.restore)
                             )
                         }
@@ -175,14 +176,14 @@ fun SourceRecycleBinScreen(
                             }
                         ) {
                             Icon(
-                                Icons.Default.DeleteForever,
+                                AppIcons.DeleteForever,
                                 contentDescription = stringResource(R.string.delete_forever)
                             )
                         }
                         Box {
                             IconButton(onClick = { actionMenuExpanded = true }) {
                                 Icon(
-                                    Icons.Default.MoreVert,
+                                    AppIcons.MoreVert,
                                     contentDescription = stringResource(R.string.more)
                                 )
                             }
@@ -218,7 +219,7 @@ fun SourceRecycleBinScreen(
                                 onClick = { activity.showHelp("sourceRecycleBinHelp") }
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_help),
+                                    painter = AppIcons.painter("ic_help"),
                                     contentDescription = stringResource(R.string.help)
                                 )
                             }
@@ -229,14 +230,14 @@ fun SourceRecycleBinScreen(
                             }
                         ) {
                             Icon(
-                                Icons.Default.Search,
+                                AppIcons.Search,
                                 contentDescription = stringResource(R.string.search)
                             )
                         }
                         Box {
                             IconButton(onClick = { filterMenuExpanded = true }) {
                                 Icon(
-                                    Icons.Default.FilterList,
+                                    AppIcons.FilterList,
                                     contentDescription = stringResource(R.string.filter)
                                 )
                             }
@@ -259,7 +260,7 @@ fun SourceRecycleBinScreen(
                         Box {
                             IconButton(onClick = { actionMenuExpanded = true }) {
                                 Icon(
-                                    Icons.Default.MoreVert,
+                                    AppIcons.MoreVert,
                                     contentDescription = stringResource(R.string.more)
                                 )
                             }
@@ -295,7 +296,7 @@ fun SourceRecycleBinScreen(
                                     text = stringResource(R.string.clear),
                                     leadingIcon = {
                                         Icon(
-                                            Icons.Default.DeleteSweep,
+                                            AppIcons.DeleteSweep,
                                             contentDescription = null
                                         )
                                     },
@@ -325,12 +326,12 @@ fun SourceRecycleBinScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     placeholder = { Text(stringResource(R.string.search)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (!searchQuery.isNullOrEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
-                                    Icons.Default.Clear,
+                                    AppIcons.Clear,
                                     contentDescription = stringResource(R.string.clear)
                                 )
                             }

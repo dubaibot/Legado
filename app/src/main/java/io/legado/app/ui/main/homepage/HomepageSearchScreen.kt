@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.Icon
@@ -7,7 +9,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -176,7 +177,7 @@ fun HomepageSearchScreen(
     val leadingContent: @Composable () -> Unit = if (showBack) {
         {
             IconButton(onClick = navigateBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回首页")
+                Icon(AppIcons.ArrowBack, contentDescription = "返回首页")
             }
         }
     } else {

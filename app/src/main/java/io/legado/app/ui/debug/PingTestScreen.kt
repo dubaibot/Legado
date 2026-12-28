@@ -1,11 +1,12 @@
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,7 +81,7 @@ fun PingTestScreen(
                             context.toastOnUi(R.string.debug_clipboard_empty)
                         }
                     }) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = stringResource(R.string.paste))
+                        Icon(AppIcons.ContentPaste, contentDescription = stringResource(R.string.paste))
                     }
                     IconButton(onClick = {
                         host = ""
@@ -90,7 +91,7 @@ fun PingTestScreen(
                         resolvedIp = ""
                         currentProgress = 0
                     }) {
-                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear))
+                        Icon(AppIcons.Clear, contentDescription = stringResource(R.string.clear))
                     }
                 }
             )
@@ -131,7 +132,7 @@ fun PingTestScreen(
                         trailingIcon = {
                             if (host.isNotEmpty()) {
                                 IconButton(onClick = { host = "" }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "清除", modifier = Modifier.size(18.dp))
+                                    Icon(AppIcons.Clear, contentDescription = "清除", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -285,7 +286,7 @@ fun PingTestScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.debug_ping_running))
                         } else {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Icon(AppIcons.PlayArrow, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.debug_ping_start))
                         }
@@ -309,7 +310,7 @@ fun PingTestScreen(
                             onClick = { isPinging = false },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Stop, contentDescription = null)
+                            Icon(AppIcons.Stop, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.debug_ping_stop))
                         }
@@ -333,7 +334,7 @@ fun PingTestScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.Dns,
+                                    imageVector = AppIcons.Dns,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -346,7 +347,7 @@ fun PingTestScreen(
                                 )
                             }
                             IconButton(onClick = { context.sendToClip(resolvedIp) }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                                Icon(AppIcons.ContentCopy, contentDescription = "复制")
                             }
                         }
                         
@@ -410,20 +411,20 @@ fun PingTestScreen(
                                 val avgTime = pingResults.filter { it.success }.map { it.time }.average().toLong()
                                 
                                 StatChip(
-                                    icon = Icons.Default.CheckCircle,
+                                    icon = AppIcons.CheckCircle,
                                     label = stringResource(R.string.debug_ping_success),
                                     value = successCount.toString(),
                                     color = Color(0xFF4CAF50)
                                 )
                                 StatChip(
-                                    icon = Icons.Default.Cancel,
+                                    icon = AppIcons.Cancel,
                                     label = stringResource(R.string.debug_ping_failed),
                                     value = failCount.toString(),
                                     color = MaterialTheme.colorScheme.error
                                 )
                                 if (successCount > 0) {
                                     StatChip(
-                                        icon = Icons.Default.Speed,
+                                        icon = AppIcons.Speed,
                                         label = stringResource(R.string.debug_ping_avg_time),
                                         value = "${avgTime}ms",
                                         color = MaterialTheme.colorScheme.primary
@@ -536,7 +537,7 @@ fun PingTestScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             IconButton(onClick = { context.sendToClip(pingOutput) }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                                Icon(AppIcons.ContentCopy, contentDescription = "复制")
                             }
                         }
                         
@@ -573,7 +574,7 @@ private fun PingResultItem(result: PingResult) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = if (result.success) Icons.Default.CheckCircle else Icons.Default.Cancel,
+                    imageVector = if (result.success) AppIcons.CheckCircle else AppIcons.Cancel,
                     contentDescription = null,
                     tint = if (result.success) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp)

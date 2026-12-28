@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.widget.Toast
@@ -25,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -281,7 +282,7 @@ fun BookBottomSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Add,
+                                imageVector = AppIcons.Add,
                                 contentDescription = addToFavoritesText,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -301,7 +302,7 @@ fun BookBottomSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Info,
+                                imageVector = AppIcons.Info,
                                 contentDescription = viewContentText,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -330,7 +331,7 @@ fun BookBottomSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Add,
+                                imageVector = AppIcons.Add,
                                 contentDescription = addToBookshelfText,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -354,7 +355,7 @@ fun BookBottomSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Info,
+                                imageVector = AppIcons.Info,
                                 contentDescription = viewDetailsText,
                                 tint = MaterialTheme.colorScheme.primary,
                             )

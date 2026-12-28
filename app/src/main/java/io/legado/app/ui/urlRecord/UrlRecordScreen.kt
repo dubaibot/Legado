@@ -10,6 +10,8 @@
  */
 package io.legado.app.ui.urlRecord
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 // ==================== 导入部分 ====================
@@ -27,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 // 图标
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 
 // Material3 UI组件库
@@ -126,7 +127,7 @@ fun UrlRecordScreen(
                 scrollBehavior = scrollBehavior,
                 actions = {
                     IconButton(onClick = { showSearch = !showSearch }) {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                        Icon(AppIcons.Search, contentDescription = stringResource(R.string.search))
                     }
                     IconButton(onClick = { showFilterPanel = !showFilterPanel }) {
                         val hasFilters = viewModel.hasActiveFilters()
@@ -139,12 +140,12 @@ fun UrlRecordScreen(
                                 }
                             },
                         ) {
-                            Icon(Icons.Default.FilterList, contentDescription = stringResource(R.string.filter))
+                            Icon(AppIcons.FilterList, contentDescription = stringResource(R.string.filter))
                         }
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
+                            Icon(AppIcons.MoreVert, contentDescription = stringResource(R.string.more))
                         }
                         DropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
@@ -159,7 +160,7 @@ fun UrlRecordScreen(
                                         Spacer(Modifier.weight(1f))
                                         if (isRecordEnabled) {
                                             Icon(
-                                                Icons.Default.Check,
+                                                AppIcons.Check,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
@@ -179,9 +180,9 @@ fun UrlRecordScreen(
                                 leadingIcon = {
                                     Icon(
                                         if (isRecordEnabled) {
-                                            Icons.Default.ToggleOn
+                                            AppIcons.ToggleOn
                                         } else {
-                                            Icons.Default.ToggleOff
+                                            AppIcons.ToggleOff
                                         },
                                         contentDescription = null,
                                     )
@@ -195,7 +196,7 @@ fun UrlRecordScreen(
                                     showMenu = false
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                                    Icon(AppIcons.DeleteSweep, contentDescription = null)
                                 },
                             )
                             DropdownMenuItem(
@@ -205,7 +206,7 @@ fun UrlRecordScreen(
                                     showMenu = false
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                                    Icon(AppIcons.DeleteSweep, contentDescription = null)
                                 },
                             )
                             DropdownMenuItem(
@@ -218,7 +219,7 @@ fun UrlRecordScreen(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Default.DeleteForever,
+                                        AppIcons.DeleteForever,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.error,
                                     )
@@ -243,11 +244,11 @@ fun UrlRecordScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     placeholder = { Text("搜索URL/域名/来源") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "清除")
+                                Icon(AppIcons.Clear, contentDescription = "清除")
                             }
                         }
                     },
@@ -289,7 +290,7 @@ fun UrlRecordScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Default.Link,
+                                imageVector = AppIcons.Link,
                                 contentDescription = null,
                                 modifier = Modifier.size(64.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -316,7 +317,7 @@ fun UrlRecordScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Default.Error,
+                                imageVector = AppIcons.Error,
                                 contentDescription = null,
                                 modifier = Modifier.size(64.dp),
                                 tint = MaterialTheme.colorScheme.error,
@@ -543,7 +544,7 @@ private fun ActiveFilterChips(viewModel: UrlRecordViewModel) {
                         label = { Text("域名: ${domain.take(20)}") },
                         trailingIcon = {
                             Icon(
-                                Icons.Default.Close,
+                                AppIcons.Close,
                                 contentDescription = "清除",
                                 modifier = Modifier.size(16.dp),
                             )
@@ -557,7 +558,7 @@ private fun ActiveFilterChips(viewModel: UrlRecordViewModel) {
                         label = { Text("来源: ${source.take(15)}") },
                         trailingIcon = {
                             Icon(
-                                Icons.Default.Close,
+                                AppIcons.Close,
                                 contentDescription = "清除",
                                 modifier = Modifier.size(16.dp),
                             )
@@ -571,7 +572,7 @@ private fun ActiveFilterChips(viewModel: UrlRecordViewModel) {
                         label = { Text("方法: $method") },
                         trailingIcon = {
                             Icon(
-                                Icons.Default.Close,
+                                AppIcons.Close,
                                 contentDescription = "清除",
                                 modifier = Modifier.size(16.dp),
                             )
@@ -585,7 +586,7 @@ private fun ActiveFilterChips(viewModel: UrlRecordViewModel) {
                         label = { Text(if (success) "状态: 成功" else "状态: 失败") },
                         trailingIcon = {
                             Icon(
-                                Icons.Default.Close,
+                                AppIcons.Close,
                                 contentDescription = "清除",
                                 modifier = Modifier.size(16.dp),
                             )
@@ -600,7 +601,7 @@ private fun ActiveFilterChips(viewModel: UrlRecordViewModel) {
                             label = { Text("搜索: ${query.take(10)}") },
                             trailingIcon = {
                                 Icon(
-                                    Icons.Default.Close,
+                                    AppIcons.Close,
                                     contentDescription = "清除",
                                     modifier = Modifier.size(16.dp),
                                 )

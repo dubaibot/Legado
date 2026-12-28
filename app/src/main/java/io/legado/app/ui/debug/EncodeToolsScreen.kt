@@ -1,10 +1,11 @@
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -208,7 +209,7 @@ fun EncodeToolsScreen(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.SwapHoriz, contentDescription = null)
+                    Icon(AppIcons.SwapHoriz, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.debug_swap))
                 }
@@ -225,7 +226,7 @@ fun EncodeToolsScreen(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.Clear, contentDescription = null)
+                    Icon(AppIcons.Clear, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("清空")
                 }
@@ -238,7 +239,7 @@ fun EncodeToolsScreen(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                    Icon(AppIcons.ContentCopy, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("复制")
                 }

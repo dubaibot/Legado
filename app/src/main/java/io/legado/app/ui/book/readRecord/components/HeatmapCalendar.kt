@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.readRecord.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.background
@@ -11,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,7 +68,7 @@ fun HeatmapCalendarEndAction(
     onClearDate: () -> Unit,
 ) {
     TextButton(onClick = onClearDate) {
-        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+        Icon(AppIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
         Spacer(modifier = Modifier.width(4.dp))
         Text(stringResource(R.string.rr_heatmap_clear_filter), color = MaterialTheme.colorScheme.error)
     }
@@ -133,7 +134,7 @@ fun HeatmapCalendarSection(
                     IconButton(
                         onClick = { currentYearMonth = currentYearMonth.minusMonths(1) },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = prevMonthStr)
+                        Icon(AppIcons.KeyboardArrowLeft, contentDescription = prevMonthStr)
                     }
 
                     Column(
@@ -154,7 +155,7 @@ fun HeatmapCalendarSection(
                     IconButton(
                         onClick = { currentYearMonth = currentYearMonth.plusMonths(1) },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = nextMonthStr)
+                        Icon(AppIcons.KeyboardArrowRight, contentDescription = nextMonthStr)
                     }
                 }
 

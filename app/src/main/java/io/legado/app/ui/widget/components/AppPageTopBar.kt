@@ -1,8 +1,9 @@
 package io.legado.app.ui.widget.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,7 +53,7 @@ fun AppPageTopBar(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    backIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    backIcon: ImageVector = AppIcons.ArrowBack,
     backContentDescription: String? = null,
     containerColor: Color = Color.Transparent,
     showBackground: Boolean = true,
@@ -134,7 +135,7 @@ private fun AppPageTopBarWithActionsPreview() {
             actions = {
                 IconButton(onClick = {}) {
                     Icon(
-                        Icons.Default.MoreVert,
+                        AppIcons.MoreVert,
                         contentDescription = null
                     )
                 }

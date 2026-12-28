@@ -1,10 +1,11 @@
 package io.legado.app.ui.config.backup
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
@@ -119,7 +120,7 @@ class RestoreFileSelectorDialogFragment : BaseComposeDialogFragment() {
             headerAction = {
                 FilledTonalButton(onClick = { viewModel.validateFiles(backupPath) }) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
+                        imageVector = AppIcons.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -167,7 +168,7 @@ private fun ValidationStatusTrailing(
 ) {
     when (result?.state) {
         ValidationState.VALID -> Icon(
-            imageVector = Icons.Default.CheckCircle,
+            imageVector = AppIcons.CheckCircle,
             contentDescription = stringResource(R.string.fvd_valid),
             tint = Color(0xFF4CAF50),
             modifier = Modifier.size(24.dp),
@@ -179,14 +180,14 @@ private fun ValidationStatusTrailing(
                 modifier = Modifier.size(32.dp),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Help,
+                    imageVector = AppIcons.Help,
                     contentDescription = stringResource(R.string.fvd_view_details),
                     tint = Color(0xFFFF9800),
                     modifier = Modifier.size(20.dp),
                 )
             }
             Icon(
-                imageVector = Icons.Default.Warning,
+                imageVector = AppIcons.Warning,
                 contentDescription = stringResource(R.string.fvd_warning),
                 tint = Color(0xFFFF9800),
                 modifier = Modifier.size(24.dp),
@@ -199,14 +200,14 @@ private fun ValidationStatusTrailing(
                 modifier = Modifier.size(32.dp),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Help,
+                    imageVector = AppIcons.Help,
                     contentDescription = stringResource(R.string.fvd_view_details),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(20.dp),
                 )
             }
             Icon(
-                imageVector = Icons.Default.Error,
+                imageVector = AppIcons.Error,
                 contentDescription = stringResource(R.string.fvd_invalid),
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(24.dp),
@@ -214,7 +215,7 @@ private fun ValidationStatusTrailing(
         }
 
         ValidationState.VALIDATING -> Icon(
-            imageVector = Icons.Default.HourglassEmpty,
+            imageVector = AppIcons.HourglassEmpty,
             contentDescription = stringResource(R.string.fvd_validating),
             tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.size(24.dp),

@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.compose
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.os.Build
 import android.widget.ImageView
 import androidx.compose.animation.core.animateFloatAsState
@@ -845,7 +847,7 @@ fun <T> LegadoMiuixSelectField(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_expand_more),
+                        painter = AppIcons.painter("ic_expand_more"),
                         contentDescription = null,
                         tint = palette.secondaryText,
                         modifier = Modifier

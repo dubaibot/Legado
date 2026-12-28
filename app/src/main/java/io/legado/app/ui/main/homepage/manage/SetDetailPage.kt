@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage.manage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
@@ -254,7 +255,7 @@ private fun ModuleItem(
         ) {
             // 拖拽手柄图标
             Icon(
-                imageVector = Icons.Default.DragHandle,
+                imageVector = AppIcons.DragHandle,
                 contentDescription = stringResource(R.string.homepage_drag_sort),
                 tint = pageSecondaryTextColor(),
                 modifier = Modifier.size(24.dp)
@@ -290,7 +291,7 @@ private fun ModuleItem(
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Edit,
+                    imageVector = AppIcons.Edit,
                     contentDescription = stringResource(R.string.homepage_edit)
                 )
             }
@@ -300,7 +301,7 @@ private fun ModuleItem(
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = AppIcons.Delete,
                     contentDescription = stringResource(R.string.homepage_delete)
                 )
             }

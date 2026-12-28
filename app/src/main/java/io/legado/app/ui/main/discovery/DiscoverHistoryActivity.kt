@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.discovery
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -144,7 +145,7 @@ class DiscoverHistoryActivity : BaseComposeActivity() {
                                 )
                             }
                             IconButton(enabled = !busy, onClick = { target = entry; confirm = true }) {
-                                Icon(Icons.Default.Delete, stringResource(R.string.delete))
+                                Icon(AppIcons.Delete, stringResource(R.string.delete))
                             }
                         }
                         HorizontalDivider()

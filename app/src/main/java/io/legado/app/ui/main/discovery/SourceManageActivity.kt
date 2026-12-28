@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.discovery
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -24,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -1381,20 +1382,20 @@ class SourceManageActivity : BaseComposeActivity() {
                                                 }
                                             }) {
                                                 Icon(
-                                                    painterResource(R.drawable.ic_edit),
+                                                    AppIcons.painter("ic_edit"),
                                                     "编辑 ${row.name}",
                                                     tint = MaterialTheme.colorScheme.onSurface,
                                                 )
                                             }
                                         } else {
                                             IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { deletion = listOf(row) }) {
-                                                Icon(Icons.Default.Delete, "删除 ${row.name}", tint = MaterialTheme.colorScheme.error)
+                                                Icon(AppIcons.Delete, "删除 ${row.name}", tint = MaterialTheme.colorScheme.error)
                                             }
                                         }
                                         Box {
                                             IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { menuExpanded = true }) {
                                                 Icon(
-                                                    painterResource(R.drawable.ic_more_vert),
+                                                    AppIcons.painter("ic_more_vert"),
                                                     stringResource(R.string.more_menu),
                                                     tint = MaterialTheme.colorScheme.onSurface,
                                                 )
@@ -1948,7 +1949,7 @@ private fun ChoiceBar(
                     onClick = { menuExpanded = true },
                 ) {
                     Icon(
-                        painterResource(R.drawable.ic_more_vert),
+                        AppIcons.painter("ic_more_vert"),
                         stringResource(R.string.more_menu),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )

@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.os.Bundle
 import android.util.Base64
 import android.view.Gravity
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
@@ -150,16 +151,16 @@ fun GalleryTemplateEditorDialog(
                     )
                     IconButton(onClick = { previewEnabled = !previewEnabled }) {
                         Icon(
-                            if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            if (previewEnabled) AppIcons.Visibility else AppIcons.VisibilityOff,
                             contentDescription = "预览",
                         )
                     }
                     IconButton(onClick = { save() }) {
-                        Icon(Icons.Default.Save, contentDescription = "保存")
+                        Icon(AppIcons.Save, contentDescription = "保存")
                     }
                     Box {
                         IconButton(onClick = { showMore = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            Icon(AppIcons.MoreVert, contentDescription = "更多")
                         }
                         DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                             DropdownMenuItem(

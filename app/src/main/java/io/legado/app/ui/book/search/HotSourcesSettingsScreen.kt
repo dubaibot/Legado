@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.search
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,7 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -287,7 +288,7 @@ fun HotSourcesSettingsScreen(
                 if (settingKinds.isNotEmpty()) {
                     IconButton(onClick = { showExploreSettings = true }) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_topbar_tune),
+                            painter = AppIcons.painter("ic_topbar_tune"),
                             contentDescription = "筛选设置",
                         )
                     }
@@ -325,7 +326,7 @@ fun HotSourcesSettingsScreen(
             ) {
                 if (sourceQuery.isEmpty()) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_search_hint),
+                        painter = AppIcons.painter("ic_search_hint"),
                         contentDescription = null,
                         tint = Color.Unspecified,
                         modifier = Modifier.size(8.dp),
@@ -364,7 +365,7 @@ fun HotSourcesSettingsScreen(
                         modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
-                            Icons.Default.Close,
+                            AppIcons.Close,
                             contentDescription = "清空搜索",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(16.dp),
@@ -629,7 +630,7 @@ private fun HotSourceCard(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Icon(
-                                    Icons.Default.Close,
+                                    AppIcons.Close,
                                     contentDescription = "移除",
                                     modifier = Modifier.padding(start = 2.dp).size(14.dp),
                                 )

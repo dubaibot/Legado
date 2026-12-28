@@ -12,6 +12,8 @@
  */
 package io.legado.app.ui.main.homepage.modules
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -30,7 +32,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
@@ -183,8 +184,8 @@ private fun GridRankingItem(
             // 新版样式：显示图标
             if (AppConfig.bookshelfIconStyle == 0) {
                 val shelfIcon = when (item.shelfState) {
-                    BookShelfState.IN_SHELF -> Icons.Default.Check
-                    BookShelfState.SAME_NAME_AUTHOR -> Icons.Default.Shuffle
+                    BookShelfState.IN_SHELF -> AppIcons.Check
+                    BookShelfState.SAME_NAME_AUTHOR -> AppIcons.Shuffle
                     else -> null
                 }
                 if (shelfIcon != null) {

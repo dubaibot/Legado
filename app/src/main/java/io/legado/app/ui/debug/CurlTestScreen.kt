@@ -1,5 +1,7 @@
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.horizontalScroll
@@ -8,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -169,7 +170,7 @@ fun CurlTestScreen(
                             context.toastOnUi(R.string.debug_clipboard_empty)
                         }
                     }) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = stringResource(R.string.paste))
+                        Icon(AppIcons.ContentPaste, contentDescription = stringResource(R.string.paste))
                     }
                     IconButton(onClick = {
                         curlCommand = ""
@@ -181,7 +182,7 @@ fun CurlTestScreen(
                         responseHeaders = ""
                         responseBody = ""
                     }) {
-                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear))
+                        Icon(AppIcons.Clear, contentDescription = stringResource(R.string.clear))
                     }
                 },
             )
@@ -302,7 +303,7 @@ fun CurlTestScreen(
                                 showParsedDialog = true
                             },
                         ) {
-                            Icon(Icons.Default.Visibility, contentDescription = null)
+                            Icon(AppIcons.Visibility, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(stringResource(R.string.debug_curl_preview))
                         }
@@ -331,7 +332,7 @@ fun CurlTestScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             IconButton(onClick = { showResponseHeadersDialog = true }) {
-                                Icon(Icons.Default.Info, contentDescription = "查看响应头")
+                                Icon(AppIcons.Info, contentDescription = "查看响应头")
                             }
                         }
 
@@ -385,7 +386,7 @@ fun CurlTestScreen(
                             )
                             Box {
                                 IconButton(onClick = { expanded = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                                    Icon(AppIcons.MoreVert, contentDescription = "更多")
                                 }
                                 DropdownMenu(
                                     modifier = Modifier.eInkGrayscale(),
@@ -398,7 +399,7 @@ fun CurlTestScreen(
                                             expanded = false
                                             context.sendToClip(responseBody)
                                         },
-                                        leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.ContentCopy, contentDescription = null) },
                                     )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.debug_format_json)) },
@@ -406,7 +407,7 @@ fun CurlTestScreen(
                                             expanded = false
                                             responseBody = tryFormatJson(responseBody)
                                         },
-                                        leadingIcon = { Icon(Icons.Default.FormatAlignLeft, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.FormatAlignLeft, contentDescription = null) },
                                     )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.debug_view_source)) },
@@ -418,7 +419,7 @@ fun CurlTestScreen(
                                             }
                                             context.startActivity(intent)
                                         },
-                                        leadingIcon = { Icon(Icons.Default.Code, contentDescription = null) },
+                                        leadingIcon = { Icon(AppIcons.Code, contentDescription = null) },
                                     )
                                 }
                             }

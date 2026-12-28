@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.storage.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -118,7 +119,7 @@ fun CacheItemCard(
                                     label = "arrowRotation"
                                 )
                                 Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    imageVector = AppIcons.KeyboardArrowDown,
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(18.dp)
@@ -186,7 +187,7 @@ fun CacheItemCard(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Delete,
+                                imageVector = AppIcons.Delete,
                                 contentDescription = stringResource(R.string.storage_clear_action),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -198,7 +199,7 @@ fun CacheItemCard(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.FolderOpen,
+                                    imageVector = AppIcons.FolderOpen,
                                     contentDescription = stringResource(R.string.storage_open_path),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -256,7 +257,7 @@ private fun CacheDetailItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = AppIcons.Delete,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
@@ -312,7 +313,7 @@ private fun CacheDetailItem(
                     modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        imageVector = AppIcons.Delete,
                         contentDescription = stringResource(R.string.storage_clear_action),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
@@ -324,7 +325,7 @@ private fun CacheDetailItem(
                         modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.FolderOpen,
+                            imageVector = AppIcons.FolderOpen,
                             contentDescription = stringResource(R.string.storage_open_path),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)

@@ -1,5 +1,7 @@
 package io.legado.app.ui.image
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
@@ -328,7 +329,7 @@ class ImageGalleryActivity : VMBaseActivity<ViewBinding, ImageCanvasViewModel>()
                             LegadoTheme {
                                 GlassTopAppBar(
                                     title = title,
-                                    navIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                                    navIcon = AppIcons.ArrowBack,
                                     onNavClick = {
                                         if (isHorizontalMode) {
                                             exitHorizontalMode()
@@ -339,20 +340,20 @@ class ImageGalleryActivity : VMBaseActivity<ViewBinding, ImageCanvasViewModel>()
                                     actions = {
                                         IconButton(onClick = { starCurrentArticle() }) {
                                             Icon(
-                                                imageVector = Icons.Filled.Star,
+                                                imageVector = AppIcons.Star,
                                                 contentDescription = getString(R.string.favorite)
                                             )
                                         }
                                         IconButton(onClick = { refreshImages() }) {
                                             Icon(
-                                                imageVector = Icons.Filled.Refresh,
+                                                imageVector = AppIcons.Refresh,
                                                 contentDescription = getString(R.string.refresh)
                                             )
                                         }
                                         Box {
                                             IconButton(onClick = { menuExpanded = true }) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.MoreVert,
+                                                    imageVector = AppIcons.MoreVert,
                                                     contentDescription = getString(R.string.more)
                                                 )
                                             }
@@ -555,7 +556,7 @@ class ImageGalleryActivity : VMBaseActivity<ViewBinding, ImageCanvasViewModel>()
         val actions = mutableListOf<MenuAction>()
         // 浏览器打开原始详情页
         actions += MenuAction(
-            icon = Icons.Filled.OpenInBrowser,
+            icon = AppIcons.OpenInBrowser,
             title = getString(R.string.open_in_browser),
             onClick = {
                 val article = ImagePlay.rssArticles?.getOrNull(ImagePlay.rssArticleIndex)
@@ -569,7 +570,7 @@ class ImageGalleryActivity : VMBaseActivity<ViewBinding, ImageCanvasViewModel>()
         )
         // 查看日志
         actions += MenuAction(
-            icon = Icons.Filled.Info,
+            icon = AppIcons.Info,
             title = getString(R.string.log),
             onClick = {
                 io.legado.app.ui.about.AppLogDialog().show(supportFragmentManager, "appLogDialog")

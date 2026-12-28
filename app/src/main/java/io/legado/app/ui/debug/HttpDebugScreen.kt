@@ -22,13 +22,14 @@
  */
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -202,7 +203,7 @@ fun HttpDebugScreen(
                 actions = {
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            Icon(AppIcons.MoreVert, contentDescription = "更多")
                         }
                         DropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
@@ -235,7 +236,7 @@ fun HttpDebugScreen(
                                 },
                                 enabled = lastResponse != null,
                                 leadingIcon = {
-                                    Icon(Icons.Default.Http, contentDescription = null)
+                                    Icon(AppIcons.Http, contentDescription = null)
                                 },
                             )
                             // 查看请求源码
@@ -247,7 +248,7 @@ fun HttpDebugScreen(
                                 },
                                 enabled = lastRequestSrc != null,
                                 leadingIcon = {
-                                    Icon(Icons.Default.Upload, contentDescription = null)
+                                    Icon(AppIcons.Upload, contentDescription = null)
                                 },
                             )
                             HorizontalDivider()
@@ -265,7 +266,7 @@ fun HttpDebugScreen(
                                     lastRequestSrc = null
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Clear, contentDescription = null)
+                                    Icon(AppIcons.Clear, contentDescription = null)
                                 },
                             )
                         }
@@ -554,7 +555,7 @@ fun HttpDebugScreen(
                             IconButton(
                                 onClick = { context.sendToClip(responseHeaders) },
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                                Icon(AppIcons.ContentCopy, contentDescription = "复制")
                             }
                         }
 
@@ -593,7 +594,7 @@ fun HttpDebugScreen(
                             IconButton(
                                 onClick = { context.sendToClip(responseBody) },
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                                Icon(AppIcons.ContentCopy, contentDescription = "复制")
                             }
                         }
 

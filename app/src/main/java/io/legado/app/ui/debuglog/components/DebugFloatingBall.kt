@@ -1,5 +1,7 @@
 package io.legado.app.ui.debuglog.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
@@ -161,7 +162,7 @@ fun DebugFloatingBall(
                 ) {}
 
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = AppIcons.Info,
                     contentDescription = "调试日志",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(28.dp)

@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -31,7 +33,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
@@ -147,7 +148,7 @@ fun PyHomepageScreen(
                             modifier = Modifier.widthIn(max = 160.dp),
                         )
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
+                            imageVector = AppIcons.KeyboardArrowDown,
                             contentDescription = "切换源",
                             modifier = Modifier.size(18.dp),
                             tint = topBarColors.contentColor,
@@ -178,7 +179,7 @@ fun PyHomepageScreen(
                 // 搜索
                 IconButton(onClick = { viewModel.toggleSearchMode() }) {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        imageVector = AppIcons.Search,
                         contentDescription = "搜索",
                         tint = topBarColors.contentColor,
                     )
@@ -186,7 +187,7 @@ fun PyHomepageScreen(
                 // 历史
                 IconButton(onClick = { showHistoryDialog = true }) {
                     Icon(
-                        imageVector = Icons.Default.History,
+                        imageVector = AppIcons.History,
                         contentDescription = "历史",
                         tint = topBarColors.contentColor,
                     )
@@ -194,7 +195,7 @@ fun PyHomepageScreen(
                 // 收藏
                 IconButton(onClick = { showFavoritesDialog = true }) {
                     Icon(
-                        imageVector = Icons.Default.Star,
+                        imageVector = AppIcons.Star,
                         contentDescription = "收藏",
                         tint = topBarColors.contentColor,
                     )
@@ -202,7 +203,7 @@ fun PyHomepageScreen(
                 // 分组（源选择）
                 IconButton(onClick = { showGroupDialog = true }) {
                     Icon(
-                        imageVector = Icons.Default.Folder,
+                        imageVector = AppIcons.Folder,
                         contentDescription = "分组",
                         tint = topBarColors.contentColor,
                     )
@@ -211,7 +212,7 @@ fun PyHomepageScreen(
                 Box {
                     IconButton(onClick = { showSettingsMenu = true }) {
                         Icon(
-                            imageVector = Icons.Default.Settings,
+                            imageVector = AppIcons.Settings,
                             contentDescription = "设置",
                             tint = topBarColors.contentColor,
                         )
@@ -448,7 +449,7 @@ private fun SearchInputRow(viewModel: PyHomepageViewModel) {
                     if (viewModel.searchKeyword.isNotEmpty()) {
                         IconButton(onClick = { viewModel.onSearchKeywordChange("") }) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = AppIcons.Close,
                                 contentDescription = null,
                             )
                         }
@@ -538,7 +539,7 @@ private fun SearchResultList(
                 }
                 if (viewModel.isFavorite(viewModel.selectedSourceId, item.id)) {
                     Icon(
-                        imageVector = Icons.Default.Star,
+                        imageVector = AppIcons.Star,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
@@ -554,9 +555,9 @@ private fun SearchResultList(
                 }) {
                     Icon(
                         imageVector = if (viewModel.isFavorite(viewModel.selectedSourceId, item.id)) {
-                            Icons.Default.Star
+                            AppIcons.Star
                         } else {
-                            Icons.Default.StarBorder
+                            AppIcons.StarBorder
                         },
                         contentDescription = null,
                         tint = if (viewModel.isFavorite(viewModel.selectedSourceId, item.id)) {
@@ -746,7 +747,7 @@ private fun VideoCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.OndemandVideo,
+                        imageVector = AppIcons.OndemandVideo,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
                         tint = pageSecondaryTextColor(),
@@ -885,7 +886,7 @@ private fun GroupDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = Icons.Default.OndemandVideo,
+                                imageVector = AppIcons.OndemandVideo,
                                 contentDescription = null,
                                 tint = if (selected) MaterialTheme.colorScheme.primary
                                 else pageSecondaryTextColor(),
@@ -902,7 +903,7 @@ private fun GroupDialog(
                             )
                             if (selected) {
                                 Icon(
-                                    imageVector = Icons.Default.CheckBox,
+                                    imageVector = AppIcons.CheckBox,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
@@ -954,7 +955,7 @@ private fun ManageScreen(
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = "关闭",
                         tint = topBarColors.contentColor,
                     )
@@ -1004,9 +1005,9 @@ private fun ManageScreen(
                     ) {
                         Icon(
                             imageVector = if (source.type == "web") {
-                                Icons.Default.Code
+                                AppIcons.Code
                             } else {
-                                Icons.Default.OndemandVideo
+                                AppIcons.OndemandVideo
                             },
                             contentDescription = null,
                             tint = if (selected) MaterialTheme.colorScheme.primary
@@ -1039,7 +1040,7 @@ private fun ManageScreen(
                         }
                         if (selected) {
                             Icon(
-                                imageVector = Icons.Default.CheckBox,
+                                imageVector = AppIcons.CheckBox,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -1047,7 +1048,7 @@ private fun ManageScreen(
                         }
                         IconButton(onClick = { viewModel.deleteSource(source) }) {
                             Icon(
-                                imageVector = Icons.Default.Delete,
+                                imageVector = AppIcons.Delete,
                                 contentDescription = "删除",
                                 tint = MaterialTheme.colorScheme.error,
                             )

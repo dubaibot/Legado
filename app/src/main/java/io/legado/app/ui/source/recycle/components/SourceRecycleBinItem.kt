@@ -1,5 +1,7 @@
 package io.legado.app.ui.source.recycle.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RestoreFromTrash
@@ -102,7 +103,7 @@ fun SourceRecycleBinItem(
             }
             Box {
                 IconButton(onClick = onMenuOpen) {
-                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
+                    Icon(AppIcons.MoreVert, contentDescription = stringResource(R.string.more))
                 }
                 SourceRecycleDropdownMenu(
                     expanded = menuExpanded,
@@ -111,14 +112,14 @@ fun SourceRecycleBinItem(
                     SourceRecycleDropdownMenuItem(
                         text = stringResource(R.string.restore),
                         leadingIcon = {
-                            Icon(Icons.Default.RestoreFromTrash, contentDescription = null)
+                            Icon(AppIcons.RestoreFromTrash, contentDescription = null)
                         },
                         onClick = onRestoreClick
                     )
                     SourceRecycleDropdownMenuItem(
                         text = stringResource(R.string.delete_forever),
                         leadingIcon = {
-                            Icon(Icons.Default.DeleteForever, contentDescription = null)
+                            Icon(AppIcons.DeleteForever, contentDescription = null)
                         },
                         destructive = true,
                         onClick = onDeleteClick

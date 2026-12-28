@@ -1,6 +1,7 @@
 ﻿package io.legado.app.ui.book.storage
 
-import androidx.compose.material.icons.Icons
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
@@ -252,15 +253,15 @@ class StorageManageViewModel(
 
     private fun getCacheIcon(type: CacheType): ImageVector {
         return when (type) {
-            CacheType.BOOK_CACHE -> Icons.Filled.Book
-            CacheType.EPUB_CACHE -> Icons.Filled.Description
-            CacheType.TEMP_CACHE -> Icons.Filled.Folder
-            CacheType.TTS_CACHE -> Icons.Filled.Settings
-            CacheType.ACACHE_DISK -> Icons.Filled.Save
-            CacheType.INTERNAL_CACHE -> Icons.Filled.PhoneAndroid
-            CacheType.DB_CACHE -> Icons.Filled.List
-            CacheType.LOG_CACHE -> Icons.Filled.Info
-            CacheType.WEBVIEW_CACHE -> Icons.Filled.Description
+            CacheType.BOOK_CACHE -> AppIcons.Book
+            CacheType.EPUB_CACHE -> AppIcons.Description
+            CacheType.TEMP_CACHE -> AppIcons.Folder
+            CacheType.TTS_CACHE -> AppIcons.Settings
+            CacheType.ACACHE_DISK -> AppIcons.Save
+            CacheType.INTERNAL_CACHE -> AppIcons.PhoneAndroid
+            CacheType.DB_CACHE -> AppIcons.List
+            CacheType.LOG_CACHE -> AppIcons.Info
+            CacheType.WEBVIEW_CACHE -> AppIcons.Description
         }
     }
 

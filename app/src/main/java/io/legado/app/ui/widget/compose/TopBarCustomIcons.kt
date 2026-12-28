@@ -1,6 +1,5 @@
 package io.legado.app.ui.widget.compose
 
-import android.content.Context
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
@@ -10,11 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -26,14 +20,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.PathParser
-import com.google.gson.Gson
 import io.legado.app.R
-import splitties.init.appCtx
+import io.legado.app.ui.widget.icons.AppIcons
 
 /**
  * 顶栏按钮图标的「一套」规格配置。
  *
- * 字段与自定义组件编辑页使用的 JSON 结构保持一致：
+ * 字段与图标管理页使用的 JSON 结构保持一致：
  * ```json
  * {
  *   "order": 1, "id": "back", "name_zh": "返回", "name_en": "Back",
@@ -68,58 +61,23 @@ enum class TopBarIconScope(val key: String, val title: String) {
     DISCOVER("discover", "发现页"),
 }
 
-private data class TopBarIconConfig(
-    val enabled: Boolean = true,
-    val iconSize: Float = 24f,
-    val strokeWidth: Float = 1.5f,
-    val home: List<TopBarIconSpec> = emptyList(),
-    val discover: List<TopBarIconSpec> = emptyList(),
-)
-
 /**
  * 顶栏图标唯一配置源。
  *
  * 首页 / 发现页 / 订阅正文顶栏共用一套 [iconSize] 与 [strokeWidth]，
  * 所有图标按发现页「登录」图标的包围盒（[BASE_SPAN]）等比归一化，
- * 不再为单个图标单独设置尺寸或粗细。「自定义组件」编辑页负责修改并持久化本配置。
+ * 不再为单个图标单独设置尺寸或粗细。「图标管理」页负责修改并持久化本配置。
  */
 object TopBarCustomIcons {
-    private const val PREF_NAME = "topbar_custom_icons_v2"
-    private const val PREF_CONFIG = "config_json"
-    private const val BASELINE_SPAN = 18.2f
-
-    private val gson = Gson()
-    private val prefs get() = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-
     /** 以发现页登录图标的 18.2/24 包围盒为基准：所有图标等比归一到此尺寸并居中 */
-    const val BASE_SPAN: Float = BASELINE_SPAN
+    const val BASE_SPAN: Float = AppIcons.BASE_SPAN
 
-    var enabled by mutableStateOf(true)
-        private set
+    val enabled: Boolean get() = true
+    val iconSize: Float get() = AppIcons.iconSize
+    val strokeWidth: Float get() = AppIcons.strokeWidth
+    val revision: Int get() = AppIcons.revision
 
-    /** 统一图标尺寸（dp），单一设置 */
-    var iconSize by mutableFloatStateOf(24f)
-        private set
-
-    /** 统一线条粗细（dp），单一设置 */
-    var strokeWidth by mutableFloatStateOf(1.5f)
-        private set
-
-    var revision by mutableIntStateOf(0)
-        private set
-
-    private var homeSpecs by mutableStateOf(defaultSpecs(TopBarIconScope.HOME))
-    private var discoverSpecs by mutableStateOf(defaultSpecs(TopBarIconScope.DISCOVER))
-
-    init {
-        load()
-    }
-
-    fun specs(scope: TopBarIconScope): List<TopBarIconSpec> =
-        when (scope) {
-            TopBarIconScope.HOME -> homeSpecs
-            TopBarIconScope.DISCOVER -> discoverSpecs
-        }
+    fun specs(scope: TopBarIconScope): List<TopBarIconSpec> = defaultSpecs(scope)
 
     fun spec(scope: TopBarIconScope, id: String): TopBarIconSpec? =
         specs(scope).firstOrNull { it.id == id }
@@ -127,12 +85,8 @@ object TopBarCustomIcons {
     fun findKind(id: String): TopBarIconKind? =
         TopBarIconKind.entries.firstOrNull { it.id == id }
 
-    fun updateEnabled(value: Boolean) {
-        enabled = value
-        persist()
-    }
-
-    fun toggle() = updateEnabled(!enabled)
+    fun updateEnabled(value: Boolean) = Unit
+    fun toggle() = Unit
 
     fun save(
         scope: TopBarIconScope,
@@ -141,51 +95,20 @@ object TopBarCustomIcons {
         strokeWidth: Float,
         enabled: Boolean = this.enabled,
     ) {
-        this.iconSize = iconSize.coerceIn(12f, 48f)
-        this.strokeWidth = strokeWidth.coerceIn(0.5f, 6f)
-        this.enabled = enabled
-        val normalized = specs.mapIndexed { index, spec -> spec.copy(order = index + 1) }
-        if (scope == TopBarIconScope.HOME) homeSpecs = normalized
-        else discoverSpecs = normalized
-        persist()
+        val overrides = specs.mapNotNull { spec ->
+            val appId = TopBarIconKind.entries.firstOrNull { it.id == spec.id }?.appIconId()
+                ?: return@mapNotNull null
+            AppIcons.spec(appId)?.copy(
+                nameZh = spec.nameZh,
+                nameEn = spec.nameEn,
+                path = spec.path,
+                isFill = spec.isFill,
+            )
+        }
+        AppIcons.saveSettings(iconSize, strokeWidth, overrides)
     }
 
-    fun reset(scope: TopBarIconScope? = null) {
-        if (scope == null || scope == TopBarIconScope.HOME) {
-            homeSpecs = defaultSpecs(TopBarIconScope.HOME)
-        }
-        if (scope == null || scope == TopBarIconScope.DISCOVER) {
-            discoverSpecs = defaultSpecs(TopBarIconScope.DISCOVER)
-        }
-        iconSize = 24f
-        strokeWidth = 1.5f
-        enabled = true
-        persist()
-    }
-
-    private fun load() {
-        val raw = prefs.getString(PREF_CONFIG, null) ?: return
-        runCatching {
-            val config = gson.fromJson(raw, TopBarIconConfig::class.java) ?: return@runCatching
-            enabled = config.enabled
-            iconSize = config.iconSize.coerceIn(12f, 48f)
-            strokeWidth = config.strokeWidth.coerceIn(0.5f, 6f)
-            if (config.home.isNotEmpty()) homeSpecs = config.home
-            if (config.discover.isNotEmpty()) discoverSpecs = config.discover
-        }
-    }
-
-    private fun persist() {
-        val config = TopBarIconConfig(
-            enabled = enabled,
-            iconSize = iconSize,
-            strokeWidth = strokeWidth,
-            home = homeSpecs,
-            discover = discoverSpecs,
-        )
-        prefs.edit().putString(PREF_CONFIG, gson.toJson(config)).apply()
-        revision += 1
-    }
+    fun reset(scope: TopBarIconScope? = null) = AppIcons.resetAll()
 
     fun defaultSpecs(scope: TopBarIconScope): List<TopBarIconSpec> {
         val kinds = when (scope) {
@@ -285,8 +208,8 @@ enum class TopBarIconKind(
     ),
     ARROW_BACK(
         "back", "返回", "Back", R.drawable.ic_topbar_arrow_back,
-        defaultPath = "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
-        defaultFill = "#fff",
+        defaultPath = "M20,12H5m0,0l6,-6m-6,6l6,6",
+        defaultStroke = "#fff",
     ),
     ARROW_DROP(
         "arrow_drop", "切换源", "Switch Source", R.drawable.ic_topbar_arrow_drop,
@@ -301,21 +224,42 @@ enum class TopBarIconKind(
     ),
 }
 
-fun TopBarIconKind.toSpec(order: Int) = TopBarIconSpec(
-    order = order,
-    id = id,
-    nameZh = nameZh,
-    nameEn = nameEn,
-    group = "top",
-    groupLabel = "顶部栏",
-    elementId = null,
-    viewBox = "0 0 24 24",
-    path = defaultPath,
-    fill = defaultFill,
-    stroke = defaultStroke,
-    strokeWidth = null,
-    source = "TopBarCustomIcons",
-)
+fun TopBarIconKind.appIconId(): String = when (this) {
+    TopBarIconKind.SOURCE_MANAGE -> "ic_topbar_source_manage"
+    TopBarIconKind.SEARCH -> "ic_topbar_search"
+    TopBarIconKind.THEME_NIGHT -> "ic_moon"
+    TopBarIconKind.THEME_DAY -> "ic_daytime"
+    TopBarIconKind.IMPORT -> "ic_topbar_import"
+    TopBarIconKind.REFRESH -> "ic_topbar_refresh"
+    TopBarIconKind.PERSON -> "ic_topbar_person"
+    TopBarIconKind.TUNE -> "ic_topbar_tune"
+    TopBarIconKind.STAR -> "ic_star_border"
+    TopBarIconKind.STAR_FILLED -> "ic_topbar_star_filled"
+    TopBarIconKind.SHARE -> "ic_topbar_share"
+    TopBarIconKind.VOLUME_UP -> "ic_topbar_volume_up"
+    TopBarIconKind.ARROW_BACK -> "ic_topbar_arrow_back"
+    TopBarIconKind.ARROW_DROP -> "ic_topbar_arrow_drop"
+    TopBarIconKind.MORE -> "ic_topbar_more"
+}
+
+fun TopBarIconKind.toSpec(order: Int): TopBarIconSpec {
+    val appSpec = AppIcons.spec(appIconId())
+    return TopBarIconSpec(
+        order = order,
+        id = id,
+        nameZh = appSpec?.nameZh ?: nameZh,
+        nameEn = appSpec?.nameEn ?: nameEn,
+        group = "top",
+        groupLabel = "顶部栏",
+        elementId = null,
+        viewBox = "0 0 24 24",
+        path = appSpec?.path ?: defaultPath,
+        fill = if (appSpec?.isFill != false) "#fff" else null,
+        stroke = if (appSpec?.isFill == false) "#fff" else null,
+        strokeWidth = null,
+        source = "AppIcons",
+    )
+}
 
 /** 按登录图标基准归一化 path 集合，使所有按钮视觉大小完全一致 */
 internal fun buildNormalizedPaths(

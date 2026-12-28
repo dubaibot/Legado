@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.storage.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,7 @@ fun CacheSummaryCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Save,
+                        imageVector = AppIcons.Save,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.8f)
                     )
@@ -101,7 +102,7 @@ fun CacheSummaryCard(
 
                 Column(horizontalAlignment = Alignment.End) {
                     Icon(
-                        imageVector = Icons.Default.Save,
+                        imageVector = AppIcons.Save,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.padding(bottom = 4.dp)

@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage.manage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FilterList
@@ -124,7 +125,7 @@ fun BrowseSourcesPage(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text(stringResource(R.string.homepage_search_source)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -134,7 +135,7 @@ fun BrowseSourcesPage(
             Box {
                 IconButton(onClick = { showGroupMenu = true }) {
                     Icon(
-                        imageVector = Icons.Default.FilterList,
+                        imageVector = AppIcons.FilterList,
                         contentDescription = stringResource(R.string.homepage_group_filter),
                     )
                 }
@@ -151,7 +152,7 @@ fun BrowseSourcesPage(
                             showGroupMenu = false
                         },
                         leadingIcon = {
-                            if (groupFilter == null) Icon(Icons.Default.Check, null)
+                            if (groupFilter == null) Icon(AppIcons.Check, null)
                         },
                     )
                     // 各分组选项
@@ -163,7 +164,7 @@ fun BrowseSourcesPage(
                                 showGroupMenu = false
                             },
                             leadingIcon = {
-                                if (groupFilter == group) Icon(Icons.Default.Check, null)
+                                if (groupFilter == group) Icon(AppIcons.Check, null)
                             },
                         )
                     }
@@ -221,7 +222,7 @@ fun BrowseSourcesPage(
                             }
                             // 右侧箭头图标
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                imageVector = AppIcons.ArrowForward,
                                 contentDescription = stringResource(R.string.homepage_view),
                                 tint = pageSecondaryTextColor(),
                             )

@@ -1,5 +1,7 @@
 package io.legado.app.ui.debuglog
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.content.Intent
@@ -16,7 +18,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
@@ -158,7 +159,7 @@ fun DebugLogScreen(
                 // 顶部工具栏
                 AppPageTopBar(
                     title = stringResource(R.string.debug_log),
-                    backIcon = Icons.Default.Close,
+                    backIcon = AppIcons.Close,
                     backContentDescription = stringResource(R.string.close),
                     onBackClick = onDismiss,
                     actions = {
@@ -169,21 +170,21 @@ fun DebugLogScreen(
                             viewModel.refreshRssExecutionRecords()
                         }) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
+                                imageVector = AppIcons.Refresh,
                                 contentDescription = stringResource(R.string.refresh),
                             )
                         }
                         // 搜索按钮：切换搜索框显示
                         IconButton(onClick = { showSearch = !showSearch }) {
                             Icon(
-                                imageVector = Icons.Default.Search,
+                                imageVector = AppIcons.Search,
                                 contentDescription = stringResource(R.string.search),
                             )
                         }
                         // 暂停/继续按钮：控制日志采集
                         IconButton(onClick = { viewModel.togglePause() }) {
                             Icon(
-                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                imageVector = if (isPaused) AppIcons.PlayArrow else AppIcons.Pause,
                                 contentDescription = if (isPaused) stringResource(R.string.resume) else stringResource(R.string.pause),
                             )
                         }
@@ -191,7 +192,7 @@ fun DebugLogScreen(
                         // 清空按钮：清除所有日志
                         IconButton(onClick = { viewModel.clearLogs() }) {
                             Icon(
-                                imageVector = Icons.Default.Delete,
+                                imageVector = AppIcons.Delete,
                                 contentDescription = stringResource(R.string.clear),
                                 tint = MaterialTheme.colorScheme.error,
                             )
@@ -202,7 +203,7 @@ fun DebugLogScreen(
                             context.sendToClip(viewModel.exportFilteredLogs())
                         }) {
                             Icon(
-                                imageVector = Icons.Default.ContentCopy,
+                                imageVector = AppIcons.ContentCopy,
                                 contentDescription = stringResource(R.string.copy),
                             )
                         }
@@ -212,7 +213,7 @@ fun DebugLogScreen(
                         Box {
                             IconButton(onClick = { showOverflowMenu = true }) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreVert,
+                                    imageVector = AppIcons.MoreVert,
                                     contentDescription = stringResource(R.string.more),
                                 )
                             }
@@ -230,7 +231,7 @@ fun DebugLogScreen(
                                         context.share(exportedText, "导出调试日志")
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Save, contentDescription = null)
+                                        Icon(AppIcons.Save, contentDescription = null)
                                     },
                                     colors = menuItemColors,
                                 )
@@ -244,7 +245,7 @@ fun DebugLogScreen(
                                         )
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.BugReport, contentDescription = null)
+                                        Icon(AppIcons.BugReport, contentDescription = null)
                                     },
                                     colors = menuItemColors,
                                 )
@@ -258,7 +259,7 @@ fun DebugLogScreen(
                                         context.startActivity(intent)
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Settings, contentDescription = null)
+                                        Icon(AppIcons.Settings, contentDescription = null)
                                     },
                                     colors = menuItemColors,
                                 )
@@ -272,7 +273,7 @@ fun DebugLogScreen(
                                         context.startActivity(intent)
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Tune, contentDescription = null)
+                                        Icon(AppIcons.Tune, contentDescription = null)
                                     },
                                     colors = menuItemColors,
                                 )
@@ -284,7 +285,7 @@ fun DebugLogScreen(
                                         showCategoryVisibilityDialog = true
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Visibility, contentDescription = null)
+                                        Icon(AppIcons.Visibility, contentDescription = null)
                                     },
                                     colors = menuItemColors,
                                 )
@@ -300,7 +301,7 @@ fun DebugLogScreen(
                                         onDismiss()
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Cancel, contentDescription = null)
+                                        Icon(AppIcons.Cancel, contentDescription = null)
                                     },
                                     colors = menuItemColors,
                                 )
@@ -323,12 +324,12 @@ fun DebugLogScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         placeholder = { Text("搜索日志内容...") },
                         leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null)
+                            Icon(AppIcons.Search, contentDescription = null)
                         },
                         trailingIcon = {
                             if (!searchQuery.isNullOrBlank()) {
                                 IconButton(onClick = { viewModel.setSearchQuery(null) }) {
-                                    Icon(Icons.Default.Close, contentDescription = "清除")
+                                    Icon(AppIcons.Close, contentDescription = "清除")
                                 }
                             }
                         },

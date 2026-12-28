@@ -1,5 +1,7 @@
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.Schedule
@@ -46,37 +47,37 @@ fun DebugToolsScreen(
         DebugTool(
             titleRes = R.string.debug_encode_tools,
             descRes = R.string.debug_encode_tools_desc,
-            icon = Icons.Default.Code,
+            icon = AppIcons.Code,
             activityClass = EncodeToolsActivity::class.java
         ),
         DebugTool(
             titleRes = R.string.debug_http_request,
             descRes = R.string.debug_http_request_desc,
-            icon = Icons.Default.Http,
+            icon = AppIcons.Http,
             activityClass = HttpDebugActivity::class.java
         ),
         DebugTool(
             titleRes = R.string.debug_curl_test,
             descRes = R.string.debug_curl_test_desc,
-            icon = Icons.Default.Terminal,
+            icon = AppIcons.Terminal,
             activityClass = CurlTestActivity::class.java
         ),
         DebugTool(
             titleRes = R.string.debug_ping_test,
             descRes = R.string.debug_ping_test_desc,
-            icon = Icons.Default.Wifi,
+            icon = AppIcons.Wifi,
             activityClass = PingTestActivity::class.java
         ),
         DebugTool(
             titleRes = R.string.debug_regex_test,
             descRes = R.string.debug_regex_test_desc,
-            icon = Icons.Default.TextFields,
+            icon = AppIcons.TextFields,
             activityClass = RegexTestActivity::class.java
         ),
         DebugTool(
             titleRes = R.string.debug_timestamp,
             descRes = R.string.debug_timestamp_desc,
-            icon = Icons.Default.Schedule,
+            icon = AppIcons.Schedule,
             activityClass = TimestampConvertActivity::class.java
         )
     )

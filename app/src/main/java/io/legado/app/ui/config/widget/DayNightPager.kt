@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.widget
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.Icon
@@ -112,8 +113,8 @@ fun DayNightPager(
             iconContent = { tab ->
                 Icon(
                     imageVector = when (tab) {
-                        ConfigTab.DAY -> Icons.Default.LightMode
-                        ConfigTab.NIGHT -> Icons.Default.DarkMode
+                        ConfigTab.DAY -> AppIcons.LightMode
+                        ConfigTab.NIGHT -> AppIcons.DarkMode
                     },
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)

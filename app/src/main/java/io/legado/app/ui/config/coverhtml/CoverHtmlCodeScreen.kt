@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.coverhtml
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -217,11 +218,11 @@ val containerColor = coverHtmlCardContainerColor()
             AppPageTopBar(
                 title = stringResource(R.string.cover_html_code),
                 onBackClick = onBackClick,
-                backIcon = Icons.Default.Close,
+                backIcon = AppIcons.Close,
                 backContentDescription = stringResource(R.string.close),
                 actions = {
                     IconButton(onClick = onShowTemplateList) {
-                        Icon(Icons.Default.Sort, contentDescription = stringResource(R.string.cover_html_template))
+                        Icon(AppIcons.Sort, contentDescription = stringResource(R.string.cover_html_template))
                     }
                 }
             )

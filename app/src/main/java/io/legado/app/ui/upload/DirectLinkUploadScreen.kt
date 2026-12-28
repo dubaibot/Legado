@@ -16,6 +16,8 @@
  */
 package io.legado.app.ui.upload
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.content.ClipData
@@ -29,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,13 +107,13 @@ fun DirectLinkUploadScreen(
                 actions = {
                     // 添加规则按钮
                     IconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add))
+                        Icon(AppIcons.Add, contentDescription = stringResource(R.string.add))
                     }
                     // 更多操作菜单
                     var showMenu by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
+                            Icon(AppIcons.MoreVert, contentDescription = stringResource(R.string.more))
                         }
                         // 下拉菜单
                         DropdownMenu(
@@ -133,7 +134,7 @@ fun DirectLinkUploadScreen(
                                         }
                                     }
                                 },
-                                leadingIcon = { Icon(Icons.Default.ContentPaste, null) },
+                                leadingIcon = { Icon(AppIcons.ContentPaste, null) },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.import_default_rule)) },
@@ -141,7 +142,7 @@ fun DirectLinkUploadScreen(
                                     showImportDialog = true
                                     showMenu = false
                                 },
-                                leadingIcon = { Icon(Icons.Default.CloudDownload, null) },
+                                leadingIcon = { Icon(AppIcons.CloudDownload, null) },
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -150,7 +151,7 @@ fun DirectLinkUploadScreen(
                                     showClearDialog = true
                                     showMenu = false
                                 },
-                                leadingIcon = { Icon(Icons.Default.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(AppIcons.DeleteSweep, null, tint = MaterialTheme.colorScheme.error) },
                             )
                         }
                     }
@@ -395,7 +396,7 @@ fun RuleListTab(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = Icons.Default.CloudOff,
+                    imageVector = AppIcons.CloudOff,
                     contentDescription = null,
                     modifier = Modifier.size(64.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -495,7 +496,7 @@ fun RuleCard(
                         onClick = { showMenu = true },
                         modifier = Modifier.size(40.dp),
                     ) {
-                        Icon(Icons.Default.MoreVert, "更多")
+                        Icon(AppIcons.MoreVert, "更多")
                     }
 
                     DropdownMenu(
@@ -510,7 +511,7 @@ fun RuleCard(
                                 onSetDefault()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.Star, null) },
+                            leadingIcon = { Icon(AppIcons.Star, null) },
                         )
                         DropdownMenuItem(
                             text = { Text("编辑") },
@@ -518,7 +519,7 @@ fun RuleCard(
                                 onEdit()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.Edit, null) },
+                            leadingIcon = { Icon(AppIcons.Edit, null) },
                         )
                         DropdownMenuItem(
                             text = { Text("测试") },
@@ -526,7 +527,7 @@ fun RuleCard(
                                 onTest()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.PlayArrow, null) },
+                            leadingIcon = { Icon(AppIcons.PlayArrow, null) },
                         )
                         DropdownMenuItem(
                             text = { Text("拷贝规则") },
@@ -534,7 +535,7 @@ fun RuleCard(
                                 onCopy()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                            leadingIcon = { Icon(AppIcons.ContentCopy, null) },
                         )
                         HorizontalDivider()
                         DropdownMenuItem(
@@ -543,7 +544,7 @@ fun RuleCard(
                                 onDelete()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(AppIcons.Delete, null, tint = MaterialTheme.colorScheme.error) },
                         )
                     }
                 }
@@ -596,7 +597,7 @@ fun HistoryListTab(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = Icons.Default.History,
+                    imageVector = AppIcons.History,
                     contentDescription = null,
                     modifier = Modifier.size(64.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -735,9 +736,9 @@ fun HistoryCard(
                     // 成功/失败图标
                     Icon(
                         imageVector = if (history.success) {
-                            Icons.Default.CheckCircle
+                            AppIcons.CheckCircle
                         } else {
-                            Icons.Default.Error
+                            AppIcons.Error
                         },
                         contentDescription = null,
                         tint = if (history.success) {
@@ -822,7 +823,7 @@ fun HistoryCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Schedule,
+                    imageVector = AppIcons.Schedule,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -849,7 +850,7 @@ fun HistoryCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Link,
+                            imageVector = AppIcons.Link,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.primary,
@@ -880,7 +881,7 @@ fun HistoryCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Warning,
+                            imageVector = AppIcons.Warning,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.error,
@@ -906,14 +907,14 @@ fun HistoryCard(
                 // 复制链接按钮(成功时显示)
                 if (history.success && history.downloadUrl.isNotBlank()) {
                     TextButton(onClick = onCopy) {
-                        Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(AppIcons.ContentCopy, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("复制链接", color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 // 删除按钮
                 TextButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                    Icon(AppIcons.Delete, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("删除", color = MaterialTheme.colorScheme.error)
                 }

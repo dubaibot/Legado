@@ -1,10 +1,11 @@
 package io.legado.app.ui.source.recycle.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,7 +83,7 @@ fun SourceRecycleDropdownMenuItem(
         trailingIcon = {
             if (selected) {
                 Icon(
-                    Icons.Default.Check,
+                    AppIcons.Check,
                     contentDescription = null,
                     tint = primaryColor,
                 )

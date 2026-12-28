@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.content.ClipData
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
@@ -264,7 +265,7 @@ private fun CustomHelpDocManageContent(
                             },
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = AppIcons.ArrowBack,
                                 contentDescription = if (selectedGroupPath == null) "关闭" else "返回",
                             )
                         }
@@ -283,7 +284,7 @@ private fun CustomHelpDocManageContent(
                             },
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                imageVector = AppIcons.Add,
                                 contentDescription = if (selectedGroup == null) "添加分组" else "添加文件",
                             )
                         }
@@ -342,7 +343,7 @@ private fun GroupList(
         items(groups, key = { it.folderPath }) { group ->
             ListItem(
                 leadingContent = {
-                    Icon(Icons.Filled.Folder, contentDescription = null)
+                    Icon(AppIcons.Folder, contentDescription = null)
                 },
                 headlineContent = {
                     Text(
@@ -355,13 +356,13 @@ private fun GroupList(
                 trailingContent = {
                     Row {
                         IconButton(onClick = { onRename(group) }) {
-                            Icon(Icons.Filled.Edit, contentDescription = "修改分组名")
+                            Icon(AppIcons.Edit, contentDescription = "修改分组名")
                         }
                         IconButton(onClick = { onDelete(group) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "删除分组")
+                            Icon(AppIcons.Delete, contentDescription = "删除分组")
                         }
                         IconButton(onClick = { onOpen(group) }) {
-                            Icon(Icons.Filled.ChevronRight, contentDescription = "进入分组")
+                            Icon(AppIcons.ChevronRight, contentDescription = "进入分组")
                         }
                     }
                 },
@@ -391,7 +392,7 @@ private fun DocList(
         items(group.docs, key = { it.filePath }) { doc ->
             ListItem(
                 leadingContent = {
-                    Icon(Icons.Filled.Description, contentDescription = null)
+                    Icon(AppIcons.Description, contentDescription = null)
                 },
                 headlineContent = {
                     Text(
@@ -404,10 +405,10 @@ private fun DocList(
                 trailingContent = {
                     Row {
                         IconButton(onClick = { onRename(doc) }) {
-                            Icon(Icons.Filled.Edit, contentDescription = "修改文件名")
+                            Icon(AppIcons.Edit, contentDescription = "修改文件名")
                         }
                         IconButton(onClick = { onDelete(doc) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "删除文件")
+                            Icon(AppIcons.Delete, contentDescription = "删除文件")
                         }
                     }
                 },

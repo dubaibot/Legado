@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.compose
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.ui.widget.components.AppShapes
 import android.graphics.Paint
 import android.graphics.Path
@@ -570,7 +572,7 @@ private fun AppManagementCheckbox(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(id = R.drawable.ic_check),
+            painter = AppIcons.painter("ic_check"),
             contentDescription = null,
             tint = palette.settings.onAccent,
             modifier = Modifier

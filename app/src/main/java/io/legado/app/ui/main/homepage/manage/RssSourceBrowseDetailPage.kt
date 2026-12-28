@@ -15,6 +15,8 @@
  */
 package io.legado.app.ui.main.homepage.manage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
@@ -479,7 +480,7 @@ private fun RssModuleItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.DragHandle,
+                imageVector = AppIcons.DragHandle,
                 contentDescription = stringResource(R.string.homepage_drag_sort),
                 tint = pageSecondaryTextColor(),
                 modifier = Modifier
@@ -511,10 +512,10 @@ private fun RssModuleItem(
                 }
             }
             IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.homepage_edit))
+                Icon(AppIcons.Edit, contentDescription = stringResource(R.string.homepage_edit))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.homepage_delete))
+                Icon(AppIcons.Delete, contentDescription = stringResource(R.string.homepage_delete))
             }
             Switch(checked = module.isVisible, onCheckedChange = onToggle)
         }

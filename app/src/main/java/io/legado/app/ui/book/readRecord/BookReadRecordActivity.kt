@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.readRecord
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.os.Bundle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -25,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MenuBook
@@ -134,7 +135,7 @@ fun BookReadRecordScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Filled.MenuBook,
+                            imageVector = AppIcons.MenuBook,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
@@ -212,7 +213,7 @@ private fun SummaryHeader(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         StatChip(
-            icon = Icons.Filled.Timer,
+            icon = AppIcons.Timer,
             label = formatReadDuration(context, totalReadTime),
             suffix = stringResource(R.string.rr_read_suffix)
         )
@@ -305,7 +306,7 @@ private fun DaySection(
                 )
                 Spacer(modifier = Modifier.width(2.dp))
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) AppIcons.ExpandLess else AppIcons.ExpandMore,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)

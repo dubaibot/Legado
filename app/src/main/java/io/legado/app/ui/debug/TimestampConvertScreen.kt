@@ -17,12 +17,13 @@
  */
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
@@ -127,7 +128,7 @@ fun TimestampConvertScreen(
                         IconButton(
                             onClick = { context.sendToClip(timestamp) }
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                            Icon(AppIcons.ContentCopy, contentDescription = "复制")
                         }
                     }
                     
@@ -246,7 +247,7 @@ fun TimestampConvertScreen(
                         IconButton(
                             onClick = { context.sendToClip(dateStr) }
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                            Icon(AppIcons.ContentCopy, contentDescription = "复制")
                         }
                     }
                     
@@ -301,7 +302,7 @@ fun TimestampConvertScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.Schedule, contentDescription = null)
+                Icon(AppIcons.Schedule, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.debug_now))
             }
@@ -329,7 +330,7 @@ fun TimestampConvertScreen(
                         IconButton(
                             onClick = { context.sendToClip(result) }
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                            Icon(AppIcons.ContentCopy, contentDescription = "复制")
                         }
                     }
                     

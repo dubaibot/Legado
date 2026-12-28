@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
@@ -350,7 +351,7 @@ fun HomepageWidgetEditorScreen(
         ) {
             IconButton(onClick = { requestBack() }) {
                 Icon(
-                    painter = painterResource(id = R.drawable.ic_arrow_back),
+                    painter = AppIcons.painter("ic_arrow_back"),
                     contentDescription = "返回",
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
@@ -372,7 +373,7 @@ fun HomepageWidgetEditorScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
+                        imageVector = AppIcons.KeyboardArrowDown,
                         contentDescription = "切换组件",
                         tint = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.size(22.dp),
@@ -397,14 +398,14 @@ fun HomepageWidgetEditorScreen(
             }
             IconButton(onClick = { previewEnabled = !previewEnabled }) {
                 Icon(
-                    if (previewEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    if (previewEnabled) AppIcons.Visibility else AppIcons.VisibilityOff,
                     contentDescription = "预览",
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
             IconButton(onClick = { saveDraft() }, enabled = !saving) {
                 Icon(
-                    Icons.Default.Save,
+                    AppIcons.Save,
                     contentDescription = "保存",
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
@@ -412,7 +413,7 @@ fun HomepageWidgetEditorScreen(
             Box {
                 IconButton(onClick = { showMore = true }) {
                     Icon(
-                        Icons.Default.MoreVert,
+                        AppIcons.MoreVert,
                         contentDescription = "更多",
                         tint = MaterialTheme.colorScheme.onBackground,
                     )

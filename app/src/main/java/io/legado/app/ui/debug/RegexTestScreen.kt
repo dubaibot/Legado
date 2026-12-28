@@ -34,6 +34,8 @@
  */
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -41,7 +43,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
@@ -515,7 +516,7 @@ fun RegexTestScreen(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Clear, contentDescription = null)
+                        Icon(AppIcons.Clear, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.clear))
                     }
@@ -636,7 +637,7 @@ private fun StatusCard(
         Color(0xFFF44336).copy(alpha = 0.15f)  // 红色背景
     }
     val iconColor = if (success) Color(0xFF4CAF50) else Color(0xFFF44336)
-    val icon: ImageVector = if (success) Icons.Default.Check else Icons.Default.Error
+    val icon: ImageVector = if (success) AppIcons.Check else AppIcons.Error
     
     Surface(
         color = backgroundColor,
@@ -710,7 +711,7 @@ private fun MatchInfoCard(
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onCopy) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                    Icon(AppIcons.ContentCopy, contentDescription = "复制")
                 }
             }
             
@@ -800,7 +801,7 @@ private fun ReplacePreviewCard(
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onCopy) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "复制")
+                    Icon(AppIcons.ContentCopy, contentDescription = "复制")
                 }
             }
             

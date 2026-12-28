@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.discovery.explore
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.Image
@@ -116,7 +118,7 @@ internal fun ExploreKindSelectField(
             }
             // 装饰图标：点击目标是有 semantics 的整行，图标本身不需要单独描述
             Image(
-                painter = painterResource(R.drawable.ic_arrow_drop_down),
+                painter = AppIcons.painter("ic_arrow_drop_down"),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier = Modifier.width(AppDimens.exploreTitleIconSize),

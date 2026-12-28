@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.discovery
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -53,7 +55,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material3.CircularProgressIndicator
@@ -602,7 +603,7 @@ fun DiscoverScreen(
                             pyViewModel.showDanmakuApiDialog = true
                         })
                         DropdownMenuItem(
-                            text = { Text("自定义组件") },
+                            text = { Text("图标管理") },
                             onClick = {
                                 showSettingsMenu = false
                                 TopBarIconEditorActivity.start(context)
@@ -915,7 +916,7 @@ private fun FavoriteArticleDialog(
                                 label = { Text("分组") },
                                 trailingIcon = {
                                     IconButton(onClick = { expandedGroup = true }) {
-                                        Icon(Icons.Default.ArrowDropDown, contentDescription = "选择分组")
+                                        Icon(AppIcons.ArrowDropDown, contentDescription = "选择分组")
                                     }
                                 },
                             )
@@ -1721,7 +1722,7 @@ private fun HomeContent(
                                     if (video.pic.isNotEmpty()) {
                                         SourceVideoImage(video.pic, video.title, viewModel.selectedSourceId)
                                     } else {
-                                        Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
+                                        Icon(AppIcons.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
                                     }
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -1745,7 +1746,7 @@ private fun HomeContent(
                                     if (video.pic.isNotEmpty()) {
                                         SourceVideoImage(video.pic, video.title, viewModel.selectedSourceId)
                                     } else {
-                                        Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
+                                        Icon(AppIcons.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
                                     }
                                 }
                                 Text(video.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
@@ -1761,7 +1762,7 @@ private fun HomeContent(
                                 if (video.pic.isNotEmpty()) {
                                     SourceVideoImage(video.pic, video.title, viewModel.selectedSourceId)
                                 } else {
-                                    Icon(Icons.Default.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
+                                    Icon(AppIcons.OndemandVideo, null, Modifier.align(Alignment.Center), tint = pageSecondaryTextColor())
                                 }
                             }
                             Text(video.title, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp), minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))

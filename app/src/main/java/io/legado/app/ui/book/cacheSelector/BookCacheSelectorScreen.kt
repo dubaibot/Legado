@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.cacheSelector
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -91,10 +92,10 @@ fun BookCacheSelectorScreen(
                             searchVisible = true
                         }
                     }) {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search))
+                        Icon(AppIcons.Search, contentDescription = stringResource(R.string.action_search))
                     }
                     IconButton(onClick = onHelpClick) {
-                        Icon(Icons.Default.Help, contentDescription = stringResource(R.string.help))
+                        Icon(AppIcons.Help, contentDescription = stringResource(R.string.help))
                     }
                     TextButton(onClick = {
                         if (visibleAllSelected) {
@@ -269,7 +270,7 @@ private fun BookCacheSearchField(
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
         leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search))
+            Icon(AppIcons.Search, contentDescription = stringResource(R.string.action_search))
         },
         placeholder = {
             Text(stringResource(R.string.action_search))

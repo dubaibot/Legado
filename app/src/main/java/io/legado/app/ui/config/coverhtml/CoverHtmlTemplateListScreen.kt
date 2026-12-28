@@ -1,12 +1,13 @@
 package io.legado.app.ui.config.coverhtml
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,11 +62,11 @@ fun CoverHtmlTemplateListScreen(
             AppPageTopBar(
                 title = stringResource(R.string.cover_html_template),
                 onBackClick = onBackClick,
-                backIcon = Icons.Default.Close,
+                backIcon = AppIcons.Close,
                 backContentDescription = stringResource(R.string.close),
                 actions = {
                     IconButton(onClick = { onEditTemplate(null) }) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add))
+                        Icon(AppIcons.Add, contentDescription = stringResource(R.string.add))
                     }
                 }
             )
@@ -82,7 +83,7 @@ fun CoverHtmlTemplateListScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        imageVector = Icons.Default.Description,
+                        imageVector = AppIcons.Description,
                         contentDescription = null,
                         modifier = Modifier.size(64.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -208,7 +209,7 @@ private fun TemplateItem(
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(
-                    Icons.Default.Edit,
+                    AppIcons.Edit,
                     contentDescription = "编辑",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
@@ -221,7 +222,7 @@ private fun TemplateItem(
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(
-                    Icons.Default.Delete,
+                    AppIcons.Delete,
                     contentDescription = "删除",
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(22.dp)

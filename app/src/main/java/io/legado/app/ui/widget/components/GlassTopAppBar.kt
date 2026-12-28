@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.text.TextUtils
@@ -293,18 +295,18 @@ fun GlassTopAppBar(
  * · **返回位由 `onNavClick` 驱动**——`onNavClick == null` ⇒ 不渲染返回位。与旧门槛
  *   `navIcon != null && onNavClick != null` 在现网**全部调用点等价**（实施前已机检：全仓
  *   「有 onNavClick 但无 navIcon」的宿主数 = 0）。
- * · 图标取 `navIcon`，但**「默认返回」语义（Material `Icons.AutoMirrored.Filled.ArrowBack`）归一为
- *   项目资产 `R.drawable.ic_back`**；其余图标（如选择态 `Icons.Default.Close`）按传入值渲染。
+ * · 图标取 `navIcon`，但**「默认返回」语义（Material `AppIcons.ArrowBack`）归一为
+ *   项目资产 `R.drawable.ic_back`**；其余图标（如选择态 `AppIcons.Close`）按传入值渲染。
  *
  * 为什么必须归一（而不是改成「凡传即生效」）：全仓 **52 处**调用点都传同一个 Material ArrowBack，
  * 而原实现**完全忽略 navIcon、恒渲染 `ic_back`**；若改成「凡传即生效」，这 52 处会统一切到 Material
  * 粗线资产 ⇒ 直接违反「顶栏图标资产统一（细线 `ic_back`）」铁律。归一后收益：
- * ①这 52 处像素零变化；②`LogManageScreen` 选择态的 `Icons.Default.Close` **首次真正生效**
+ * ①这 52 处像素零变化；②`LogManageScreen` 选择态的 `AppIcons.Close` **首次真正生效**
  * （原实现属「传了也不显示」的真缺陷）；③`onNavClick` 成为返回位的唯一驱动，语义单源。
  */
 @Composable
 private fun NavIconSlot(navIcon: ImageVector?, size: androidx.compose.ui.unit.Dp) {
-    if (navIcon != null && navIcon !== Icons.AutoMirrored.Filled.ArrowBack) {
+    if (navIcon != null && navIcon !== AppIcons.ArrowBack) {
         Icon(
             imageVector = navIcon,
             contentDescription = null,

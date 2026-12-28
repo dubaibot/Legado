@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -272,7 +274,7 @@ fun ComponentActivity.installGlassTopBar(
                 io.legado.app.ui.widget.compose.LegadoComposeTheme {
                     GlassTopAppBar(
                         title = titleProvider(),
-                        navIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                        navIcon = AppIcons.ArrowBack,
                         onNavClick = onBack,
                         actions = { TopBarActionRow(actionsProvider()) }
                     )

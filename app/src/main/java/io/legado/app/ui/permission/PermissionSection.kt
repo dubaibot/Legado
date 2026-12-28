@@ -1,6 +1,7 @@
 package io.legado.app.ui.permission
 
-import androidx.compose.material.icons.Icons
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Code
@@ -43,17 +44,17 @@ internal val permissionSections: List<PermissionSection> = listOf(
             PermissionItem(
                 titleRes = R.string.perm_cookie_read,
                 descRes = R.string.perm_cookie_read_desc,
-                icon = Icons.Default.Visibility
+                icon = AppIcons.Visibility
             ),
             PermissionItem(
                 titleRes = R.string.perm_cookie_write,
                 descRes = R.string.perm_cookie_write_desc,
-                icon = Icons.Default.Edit
+                icon = AppIcons.Edit
             ),
             PermissionItem(
                 titleRes = R.string.perm_cookie_delete,
                 descRes = R.string.perm_cookie_delete_desc,
-                icon = Icons.Default.Delete
+                icon = AppIcons.Delete
             )
         )
     ),
@@ -63,17 +64,17 @@ internal val permissionSections: List<PermissionSection> = listOf(
             PermissionItem(
                 titleRes = R.string.perm_book_read,
                 descRes = R.string.perm_book_read_desc,
-                icon = Icons.Default.Visibility
+                icon = AppIcons.Visibility
             ),
             PermissionItem(
                 titleRes = R.string.perm_book_modify,
                 descRes = R.string.perm_book_modify_desc,
-                icon = Icons.Default.Edit
+                icon = AppIcons.Edit
             ),
             PermissionItem(
                 titleRes = R.string.perm_book_delete,
                 descRes = R.string.perm_book_delete_desc,
-                icon = Icons.Default.Delete
+                icon = AppIcons.Delete
             )
         )
     ),
@@ -83,17 +84,17 @@ internal val permissionSections: List<PermissionSection> = listOf(
             PermissionItem(
                 titleRes = R.string.perm_java_lang,
                 descRes = R.string.perm_java_lang_desc,
-                icon = Icons.Default.Code
+                icon = AppIcons.Code
             ),
             PermissionItem(
                 titleRes = R.string.perm_java_io,
                 descRes = R.string.perm_java_io_desc,
-                icon = Icons.Default.Description
+                icon = AppIcons.Description
             ),
             PermissionItem(
                 titleRes = R.string.perm_java_net,
                 descRes = R.string.perm_java_net_desc,
-                icon = Icons.Default.Public
+                icon = AppIcons.Public
             )
         )
     ),
@@ -103,17 +104,17 @@ internal val permissionSections: List<PermissionSection> = listOf(
             PermissionItem(
                 titleRes = R.string.perm_android_content,
                 descRes = R.string.perm_android_content_desc,
-                icon = Icons.Default.Folder
+                icon = AppIcons.Folder
             ),
             PermissionItem(
                 titleRes = R.string.perm_android_net,
                 descRes = R.string.perm_android_net_desc,
-                icon = Icons.Default.Wifi
+                icon = AppIcons.Wifi
             ),
             PermissionItem(
                 titleRes = R.string.perm_android_system,
                 descRes = R.string.perm_android_system_desc,
-                icon = Icons.Default.Info
+                icon = AppIcons.Info
             )
         )
     ),
@@ -123,12 +124,12 @@ internal val permissionSections: List<PermissionSection> = listOf(
             PermissionItem(
                 titleRes = R.string.perm_toast_enabled,
                 descRes = R.string.perm_toast_enabled_desc,
-                icon = Icons.Default.ToggleOn
+                icon = AppIcons.ToggleOn
             ),
             PermissionItem(
                 titleRes = R.string.perm_toast_duration,
                 descRes = R.string.perm_toast_duration_desc,
-                icon = Icons.Default.Schedule
+                icon = AppIcons.Schedule
             )
         )
     )

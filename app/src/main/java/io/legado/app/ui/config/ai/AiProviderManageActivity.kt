@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.ai
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -102,7 +103,7 @@ class AiProviderManageActivity : BaseComposeActivity() {
                         editingProviderState.value = null
                         showEditDialogState.value = true
                     },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    icon = { Icon(AppIcons.Add, contentDescription = null) },
                     text = { Text(getString(R.string.ai_provider_add)) }
                 )
             }
@@ -344,7 +345,7 @@ class AiProviderManageActivity : BaseComposeActivity() {
                     )
                     if (isActive) {
                         Icon(
-                            Icons.Filled.Check,
+                            AppIcons.Check,
                             contentDescription = getString(R.string.ai_provider_active),
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -381,7 +382,7 @@ class AiProviderManageActivity : BaseComposeActivity() {
                     if (!provider.builtIn) {
                         IconButton(onClick = onDelete) {
                             Icon(
-                                Icons.Filled.Delete,
+                                AppIcons.Delete,
                                 contentDescription = getString(R.string.delete),
                                 tint = MaterialTheme.colorScheme.error
                             )

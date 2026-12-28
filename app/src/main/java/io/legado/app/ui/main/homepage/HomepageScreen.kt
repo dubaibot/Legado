@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.widget.Toast
@@ -53,7 +55,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -649,7 +650,7 @@ private fun HomepageHomeContent(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("自定义组件") },
+                            text = { Text("图标管理") },
                             onClick = {
                                 showMoreMenu = false
                                 TopBarIconEditorActivity.start(context)
@@ -823,7 +824,7 @@ private fun HomepageHotRecommendSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = AppIcons.Add,
                         contentDescription = "选择推荐分类",
                         tint = pageSecondaryTextColor(),
                         modifier = Modifier.size(18.dp),
@@ -1033,12 +1034,12 @@ private fun HomepageQuickEntries(
                             when {
                                 index >= totalCells -> Spacer(Modifier.weight(1f))
                                 hasOverflow && index == totalCells - 1 -> QuickEntryCell(
-                                    icon = Icons.Default.MoreHoriz,
+                                    icon = AppIcons.MoreHoriz,
                                     label = "更多",
                                     modifier = Modifier.weight(1f).clickable { showAllDialog = true },
                                 )
                                 showAddCell && index == quickSources.size -> QuickEntryCell(
-                                    icon = Icons.Default.Add,
+                                    icon = AppIcons.Add,
                                     label = "添加",
                                     modifier = Modifier.weight(1f).clickable { showSelectDialog = true },
                                 )
@@ -1047,9 +1048,9 @@ private fun HomepageQuickEntries(
                                     val source = quickSources[index]
                                     QuickEntryCell(
                                         icon = when (source.type) {
-                                            "rss" -> Icons.Default.RssFeed
-                                            "py" -> Icons.Default.SwapHoriz
-                                            else -> Icons.Default.ViewModule
+                                            "rss" -> AppIcons.RssFeed
+                                            "py" -> AppIcons.SwapHoriz
+                                            else -> AppIcons.ViewModule
                                         },
                                         label = source.name,
                                         imageUri = source.iconUri,
@@ -1184,7 +1185,7 @@ private fun HomepageQuickEntries(
                         }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(AppIcons.Image, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("  从本地选择图片", style = MaterialTheme.typography.bodyMedium)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1219,7 +1220,7 @@ private fun HomepageQuickEntries(
                             }.padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Icon(AppIcons.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
                             Text("  恢复默认图标", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -1558,7 +1559,7 @@ fun HomepageImportDialog(
                             enabled = !loading,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_import),
+                                painter = AppIcons.painter("ic_import"),
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -1639,7 +1640,7 @@ fun HomepageImportDialog(
                                         label = { Text("分组") },
                                         trailingIcon = {
                                             IconButton(onClick = { expandedGroupKey = draft.key }) {
-                                                Icon(Icons.Default.ArrowDropDown, contentDescription = "选择分组")
+                                                Icon(AppIcons.ArrowDropDown, contentDescription = "选择分组")
                                             }
                                         },
                                     )
@@ -1711,7 +1712,7 @@ private fun ImportCheckCircle(
     ) {
         if (checked) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = AppIcons.Check,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
                 tint = MaterialTheme.colorScheme.onPrimary,

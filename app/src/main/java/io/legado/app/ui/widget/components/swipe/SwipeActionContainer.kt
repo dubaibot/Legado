@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components.swipe
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -151,7 +152,7 @@ fun rememberSwipeDeleteAction(onDelete: () -> Unit): SwipeAction {
         SwipeAction(
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = AppIcons.Delete,
                     contentDescription = "删除",
                     tint = errorColor,
                     modifier = Modifier.size(22.dp)

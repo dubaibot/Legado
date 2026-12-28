@@ -1,12 +1,13 @@
 package io.legado.app.ui.config.theme.manage.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -83,7 +84,7 @@ fun ThemePreview(
 
             if (isCurrent && !isMultiSelectMode) {
                 Icon(
-                    Icons.Default.Check,
+                    AppIcons.Check,
                     contentDescription = null,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

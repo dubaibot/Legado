@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.theme.manage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.BorderStroke
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerticalAlignTop
@@ -124,7 +125,7 @@ fun ThemeManageScreen(
                     selectedCount = state.selectedCount,
                     actions = listOf(
                         MultiSelectAction(
-                            icon = Icons.Default.VerticalAlignTop,
+                            icon = AppIcons.VerticalAlignTop,
                             contentDescription = stringResource(R.string.to_top),
                             onClick = {
                                 viewModel.toTopSelected(state.multiSelect.selectedKeys.toSet())
@@ -132,7 +133,7 @@ fun ThemeManageScreen(
                             },
                         ),
                         MultiSelectAction(
-                            icon = Icons.Default.Share,
+                            icon = AppIcons.Share,
                             contentDescription = stringResource(R.string.export),
                             onClick = {
                                 viewModel.exportSelected(state.multiSelect.selectedKeys.toSet())
@@ -140,7 +141,7 @@ fun ThemeManageScreen(
                             },
                         ),
                         MultiSelectAction(
-                            icon = Icons.Default.Delete,
+                            icon = AppIcons.Delete,
                             contentDescription = stringResource(R.string.delete),
                             tint = MaterialTheme.colorScheme.error,
                             onClick = {

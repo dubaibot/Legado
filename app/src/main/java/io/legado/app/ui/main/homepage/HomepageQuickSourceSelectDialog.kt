@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.homepage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
@@ -324,7 +326,7 @@ fun HomepageQuickSourceSelectDialog(
                         ) {
                             IconButton(onClick = { requestExit(rawItems) }) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_arrow_back),
+                                    painter = AppIcons.painter("ic_arrow_back"),
                                     contentDescription = "返回",
                                     tint = topBarContentColor,
                                 )
@@ -343,7 +345,7 @@ fun HomepageQuickSourceSelectDialog(
                             )
                             IconButton(onClick = { saveDraft(rawItems) }) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_save),
+                                    painter = AppIcons.painter("ic_save"),
                                     contentDescription = "保存",
                                     tint = topBarContentColor,
                                 )
@@ -356,7 +358,7 @@ fun HomepageQuickSourceSelectDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_image),
+                                painter = AppIcons.painter("ic_image"),
                                 contentDescription = null,
                                 tint = topBarContentColor.copy(alpha = 0.78f),
                                 modifier = Modifier.size(14.dp),
@@ -385,7 +387,7 @@ fun HomepageQuickSourceSelectDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_search),
+                                    painter = AppIcons.painter("ic_search"),
                                     contentDescription = null,
                                     tint = palette.settings.secondaryText,
                                     modifier = Modifier.size(18.dp),
@@ -427,7 +429,7 @@ fun HomepageQuickSourceSelectDialog(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            painter = painterResource(id = R.drawable.ic_baseline_close),
+                                            painter = AppIcons.painter("ic_baseline_close"),
                                             contentDescription = "清空搜索",
                                             tint = palette.settings.secondaryText,
                                             modifier = Modifier.size(18.dp),

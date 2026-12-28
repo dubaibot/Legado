@@ -1,5 +1,7 @@
 package io.legado.app.ui.download
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Badge
@@ -81,7 +82,7 @@ fun DownloadManageScreen(
                     showBackground = false
                 ) {
                     IconButton(onClick = { viewModel.clearCompletedTasks() }) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = stringResource(R.string.download_manage_clear_completed))
+                        Icon(AppIcons.DeleteSweep, contentDescription = stringResource(R.string.download_manage_clear_completed))
                     }
                 }
                 // TabRow（连体，承载于同一背景块）
@@ -128,7 +129,7 @@ fun DownloadManageScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Default.Schedule,
+                            imageVector = AppIcons.Schedule,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)

@@ -1,5 +1,7 @@
 package io.legado.app.ui.debuglog.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
@@ -106,9 +107,9 @@ fun DebugLogDetailDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = when (log.level) {
-                                    DebugLevel.ERROR -> Icons.Default.Error
-                                    DebugLevel.WARN -> Icons.Default.Warning
-                                    else -> Icons.Default.Info
+                                    DebugLevel.ERROR -> AppIcons.Error
+                                    DebugLevel.WARN -> AppIcons.Warning
+                                    else -> AppIcons.Info
                                 },
                                 tint = when (log.level) {
                                     DebugLevel.ERROR -> MaterialTheme.colorScheme.error
@@ -127,10 +128,10 @@ fun DebugLogDetailDialog(
 
                         Row {
                             IconButton(onClick = { showSearch = !showSearch }) {
-                                Icon(Icons.Default.Search, contentDescription = "查找")
+                                Icon(AppIcons.Search, contentDescription = "查找")
                             }
                             IconButton(onClick = onDismiss) {
-                                Icon(Icons.Default.Close, contentDescription = "关闭")
+                                Icon(AppIcons.Close, contentDescription = "关闭")
                             }
                         }
                     }
@@ -149,12 +150,12 @@ fun DebugLogDetailDialog(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             placeholder = { Text("在日志中查找...") },
                             leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null)
+                                Icon(AppIcons.Search, contentDescription = null)
                             },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
                                     IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Default.Close, contentDescription = "清除")
+                                        Icon(AppIcons.Close, contentDescription = "清除")
                                     }
                                 }
                             },
@@ -374,7 +375,7 @@ fun DebugLogDetailDialog(
                         Spacer(Modifier.width(8.dp))
 
                         Button(onClick = onCopy) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("复制全部")
                         }

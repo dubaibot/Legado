@@ -1,5 +1,7 @@
 package io.legado.app.ui.download.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.clickable
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -142,7 +143,7 @@ fun DownloadTaskCard(
                         // 取消按钮
                         IconButton(onClick = onCancelClick) {
                             Icon(
-                                Icons.Default.Pause,
+                                AppIcons.Pause,
                                 contentDescription = stringResource(R.string.cancel),
                                 tint = MaterialTheme.colorScheme.error,
                             )
@@ -152,7 +153,7 @@ fun DownloadTaskCard(
                         // 继续按钮
                         IconButton(onClick = onRetryClick) {
                             Icon(
-                                Icons.Default.PlayArrow,
+                                AppIcons.PlayArrow,
                                 contentDescription = stringResource(R.string.download_resume),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -162,7 +163,7 @@ fun DownloadTaskCard(
                         // 重试按钮
                         IconButton(onClick = onRetryClick) {
                             Icon(
-                                Icons.Default.Refresh,
+                                AppIcons.Refresh,
                                 contentDescription = stringResource(R.string.retry),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -245,7 +246,7 @@ fun DownloadTaskCard(
                         showMenu = false
                         onOpenFileClick()
                     },
-                    leadingIcon = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.OpenInNew, contentDescription = null) },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.download_open_folder)) },
@@ -253,7 +254,7 @@ fun DownloadTaskCard(
                         showMenu = false
                         onOpenFolderClick()
                     },
-                    leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.Folder, contentDescription = null) },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.download_copy_path)) },
@@ -261,7 +262,7 @@ fun DownloadTaskCard(
                         showMenu = false
                         onCopyPathClick()
                     },
-                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.ContentCopy, contentDescription = null) },
                 )
                 HorizontalDivider()
                 DropdownMenuItem(
@@ -270,7 +271,7 @@ fun DownloadTaskCard(
                         showMenu = false
                         onCancelClick()
                     },
-                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 )
             }
         }
@@ -284,11 +285,11 @@ fun DownloadTaskCard(
 @Composable
 fun StatusIcon(status: DownloadStatus, modifier: Modifier = Modifier) {
     val (icon, color) = when (status) {
-        DownloadStatus.RUNNING -> Icons.Default.Refresh to MaterialTheme.colorScheme.primary
-        DownloadStatus.PENDING -> Icons.Default.Schedule to MaterialTheme.colorScheme.onSurfaceVariant
-        DownloadStatus.PAUSED -> Icons.Default.Pause to MaterialTheme.colorScheme.onSurfaceVariant
-        DownloadStatus.SUCCESSFUL -> Icons.Default.CheckCircle to MaterialTheme.colorScheme.tertiary
-        DownloadStatus.FAILED -> Icons.Default.Error to MaterialTheme.colorScheme.error
+        DownloadStatus.RUNNING -> AppIcons.Refresh to MaterialTheme.colorScheme.primary
+        DownloadStatus.PENDING -> AppIcons.Schedule to MaterialTheme.colorScheme.onSurfaceVariant
+        DownloadStatus.PAUSED -> AppIcons.Pause to MaterialTheme.colorScheme.onSurfaceVariant
+        DownloadStatus.SUCCESSFUL -> AppIcons.CheckCircle to MaterialTheme.colorScheme.tertiary
+        DownloadStatus.FAILED -> AppIcons.Error to MaterialTheme.colorScheme.error
     }
 
     Icon(

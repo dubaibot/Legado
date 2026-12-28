@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.compose
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +80,7 @@ fun AppRuleTextField(
                 {
                     IconButton(onClick = openEditor) {
                         Icon(
-                            painter = painterResource(io.legado.app.R.drawable.ic_code),
+                            painter = AppIcons.painter("ic_code"),
                             contentDescription = label,
                             tint = style.accent
                         )

@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components.dialog
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.clickable
@@ -113,7 +115,7 @@ fun AppSearchableChoiceDialog(
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = AppIcons.Close,
                                     contentDescription = stringResource(R.string.clear),
                                 )
                             }

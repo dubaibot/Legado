@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.theme.manage.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Checkbox
@@ -163,7 +164,7 @@ fun ThemeCard(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(onClick = onShare, modifier = Modifier.size(32.dp)) {
                         Icon(
-                            Icons.Default.Share,
+                            AppIcons.Share,
                             contentDescription = stringResource(R.string.share),
                             modifier = Modifier.size(18.dp),
                             tint = iconTint
@@ -171,7 +172,7 @@ fun ThemeCard(
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                         Icon(
-                            Icons.Default.Delete,
+                            AppIcons.Delete,
                             contentDescription = stringResource(R.string.delete),
                             modifier = Modifier.size(18.dp),
                             tint = iconTint

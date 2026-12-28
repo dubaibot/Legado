@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.compose
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -223,7 +225,7 @@ private fun AppManagementSearchField(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.ic_search),
+                painter = AppIcons.painter("ic_search"),
                 contentDescription = null,
                 tint = palette.settings.secondaryText,
                 modifier = Modifier.size(18.dp)

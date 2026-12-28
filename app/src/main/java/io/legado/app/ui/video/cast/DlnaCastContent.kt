@@ -1,5 +1,7 @@
 package io.legado.app.ui.video.cast
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -370,7 +371,7 @@ private fun CastControlPanel(
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onTogglePause) {
             Icon(
-                imageVector = if (state.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                imageVector = if (state.paused) AppIcons.PlayArrow else AppIcons.Pause,
                 contentDescription = stringResource(
                     if (state.paused) R.string.dlna_resume else R.string.dlna_pause
                 ),
@@ -391,7 +392,7 @@ private fun CastControlPanel(
             colors = ButtonDefaults.textButtonColors(contentColor = settings.danger)
         ) {
             Icon(
-                Icons.Filled.Stop,
+                AppIcons.Stop,
                 contentDescription = null,
                 tint = settings.danger,
                 modifier = Modifier.size(18.dp)

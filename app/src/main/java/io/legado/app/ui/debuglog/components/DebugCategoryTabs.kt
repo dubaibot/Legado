@@ -1,9 +1,10 @@
 package io.legado.app.ui.debuglog.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
@@ -91,14 +92,14 @@ fun DebugCategoryTabs(
  */
 @Composable
 private fun getIconForCategory(category: DebugCategory) = when (category) {
-    DebugCategory.ALL -> Icons.Default.List
-    DebugCategory.APP -> Icons.Default.Info
-    DebugCategory.NETWORK -> Icons.Default.Cloud
-    DebugCategory.RULE -> Icons.Default.Code
-    DebugCategory.SOURCE -> Icons.Default.Code
-    DebugCategory.RSS -> Icons.Default.Code
-    DebugCategory.TOAST -> Icons.Default.Notifications
-    DebugCategory.CHECK -> Icons.Default.CheckCircle
-    DebugCategory.CRASH -> Icons.Default.Error
-    DebugCategory.READER -> Icons.Default.Book
+    DebugCategory.ALL -> AppIcons.List
+    DebugCategory.APP -> AppIcons.Info
+    DebugCategory.NETWORK -> AppIcons.Cloud
+    DebugCategory.RULE -> AppIcons.Code
+    DebugCategory.SOURCE -> AppIcons.Code
+    DebugCategory.RSS -> AppIcons.Code
+    DebugCategory.TOAST -> AppIcons.Notifications
+    DebugCategory.CHECK -> AppIcons.CheckCircle
+    DebugCategory.CRASH -> AppIcons.Error
+    DebugCategory.READER -> AppIcons.Book
 }

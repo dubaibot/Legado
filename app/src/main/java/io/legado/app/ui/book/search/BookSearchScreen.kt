@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.search
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewList
@@ -171,7 +172,7 @@ fun BookSearchScreen(
                         Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Search, null, Modifier.size(20.dp),
+                            Icon(AppIcons.Search, null, Modifier.size(20.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             BasicTextField(value = query, onValueChange = onQueryChange,
                                 modifier = Modifier.weight(1f).focusRequester(focusRequester).padding(vertical = 4.dp)
@@ -188,7 +189,7 @@ fun BookSearchScreen(
                                     }
                                 })
                             if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Close, "清除输入", Modifier.size(16.dp))
+                                Icon(AppIcons.Close, "清除输入", Modifier.size(16.dp))
                             }
                             Button(onClick = submit, shape = RoundedCornerShape(22.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
@@ -197,11 +198,11 @@ fun BookSearchScreen(
                         }
                     }
                     IconButton(onClick = { dialog = "groupList" }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.GridView, "指定源")
+                        Icon(AppIcons.GridView, "指定源")
                     }
                     Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.MoreVert, "更多选项")
+                            Icon(AppIcons.MoreVert, "更多选项")
                         }
                         DropdownMenu(menu, { menu = false }) {
                             listOf("书源管理", "选择推荐分类", "视图设置", "搜索日志")
@@ -335,11 +336,11 @@ fun BookSearchScreen(
                         }
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick = { showRecommendations = !showRecommendations }) {
-                            Icon(Icons.Default.AutoStories, if (showRecommendations) "切换搜索结果" else "切换推荐",
+                            Icon(AppIcons.AutoStories, if (showRecommendations) "切换搜索结果" else "切换推荐",
                                 tint = if (showRecommendations) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { onPreferences(preferences.copy(grid = !preferences.grid)) }) {
-                            Icon(if (preferences.grid) Icons.Default.ViewList else Icons.Default.GridView, "切换布局")
+                            Icon(if (preferences.grid) AppIcons.ViewList else AppIcons.GridView, "切换布局")
                         }
                     }
                 }
@@ -352,7 +353,7 @@ fun BookSearchScreen(
                             }
                              IconButton(onClick = { hotViewModel.refresh() }, enabled = !hotLoading) {
                                 if (hotLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                else Icon(Icons.Default.Refresh, "刷新热门榜单")
+                                else Icon(AppIcons.Refresh, "刷新热门榜单")
                             }
                         }
                     }
@@ -600,7 +601,7 @@ internal fun HotExtraCardView(card: HotExtraCard, onClick: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Icon(Icons.Default.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
+                Icon(AppIcons.AutoStories, null, Modifier.align(Alignment.Center).size(32.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

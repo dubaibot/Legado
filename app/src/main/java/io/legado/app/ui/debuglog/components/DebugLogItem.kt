@@ -1,5 +1,7 @@
 package io.legado.app.ui.debuglog.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
@@ -129,9 +130,9 @@ private fun getBackgroundColorByLevel(level: DebugLevel) = when (level) {
 
 @Composable
 private fun getIconByLevel(level: DebugLevel) = when (level) {
-    DebugLevel.ERROR -> Icons.Default.Error
-    DebugLevel.WARN -> Icons.Default.Warning
-    else -> Icons.Default.Info
+    DebugLevel.ERROR -> AppIcons.Error
+    DebugLevel.WARN -> AppIcons.Warning
+    else -> AppIcons.Info
 }
 
 @Composable

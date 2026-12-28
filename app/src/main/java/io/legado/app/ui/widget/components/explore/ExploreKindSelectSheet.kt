@@ -21,6 +21,8 @@
  */
 package io.legado.app.ui.widget.components.explore
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.animation.animateColorAsState
@@ -46,7 +48,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -182,7 +183,7 @@ fun ExploreKindSelectSheet(
                             onDismissRequest()
                         }) {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = AppIcons.Check,
                                 contentDescription = stringResource(R.string.confirm),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -203,7 +204,7 @@ fun ExploreKindSelectSheet(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        imageVector = AppIcons.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -1,5 +1,7 @@
 package io.legado.app.ui.debuglog.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -21,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Search
@@ -132,10 +133,10 @@ fun FlowLogDetailDialog(
 
                         Row {
                             IconButton(onClick = { showSearch = !showSearch }) {
-                                Icon(Icons.Default.Search, contentDescription = "查找")
+                                Icon(AppIcons.Search, contentDescription = "查找")
                             }
                             IconButton(onClick = onDismiss) {
-                                Icon(Icons.Default.Close, contentDescription = "关闭")
+                                Icon(AppIcons.Close, contentDescription = "关闭")
                             }
                         }
                     }
@@ -154,12 +155,12 @@ fun FlowLogDetailDialog(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             placeholder = { Text("在日志中查找...") },
                             leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = null)
+                                Icon(AppIcons.Search, contentDescription = null)
                             },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
                                     IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Default.Close, contentDescription = "清除")
+                                        Icon(AppIcons.Close, contentDescription = "清除")
                                     }
                                 }
                             },
@@ -388,7 +389,7 @@ fun FlowLogDetailDialog(
 
                         Button(onClick = onCopy) {
                             Icon(
-                                Icons.Default.ContentCopy,
+                                AppIcons.ContentCopy,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -811,12 +812,12 @@ private fun getStageColor(stage: FlowStage) = when (stage) {
 
 @Composable
 private fun getStageIcon(stage: FlowStage) = when (stage) {
-    FlowStage.NETWORK -> Icons.Default.Language
-    FlowStage.PARSE -> Icons.Default.Code
-    FlowStage.EXTRACT -> Icons.Default.DataObject
-    FlowStage.REPLACE -> Icons.Default.SwapHoriz
-    FlowStage.VARIABLE -> Icons.Default.Inventory
-    FlowStage.DATA_FLOW -> Icons.Default.DataObject
+    FlowStage.NETWORK -> AppIcons.Language
+    FlowStage.PARSE -> AppIcons.Code
+    FlowStage.EXTRACT -> AppIcons.DataObject
+    FlowStage.REPLACE -> AppIcons.SwapHoriz
+    FlowStage.VARIABLE -> AppIcons.Inventory
+    FlowStage.DATA_FLOW -> AppIcons.DataObject
 }
 
 @Composable

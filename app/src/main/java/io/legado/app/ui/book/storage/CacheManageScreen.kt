@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.storage
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Error
@@ -224,9 +225,9 @@ fun CacheManageScreen(
                     ) {
                         Icon(
                             imageVector = if (state.searching) {
-                                Icons.Default.Close
+                                AppIcons.Close
                             } else {
-                                Icons.Default.Search
+                                AppIcons.Search
                             },
                             contentDescription = stringResource(R.string.action_search)
                         )
@@ -242,7 +243,7 @@ fun CacheManageScreen(
                     }
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
+                        imageVector = AppIcons.Refresh,
                         contentDescription = stringResource(R.string.refresh)
                     )
                 }
@@ -253,7 +254,7 @@ fun CacheManageScreen(
                         enabled = state.items.any { it.cachedCount > 0 } && !state.working
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DeleteSweep,
+                            imageVector = AppIcons.DeleteSweep,
                             contentDescription = stringResource(R.string.cache_manage_delete_all)
                         )
                     }
@@ -359,7 +360,7 @@ private fun CacheBookList(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = Icons.Default.Error,
+                    imageVector = AppIcons.Error,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.error
                 )
@@ -372,7 +373,7 @@ private fun CacheBookList(
                 Spacer(Modifier.height(AppDimens.cardSpacing))
                 IconButton(onClick = onRetry) {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
+                        imageVector = AppIcons.Refresh,
                         contentDescription = stringResource(R.string.retry)
                     )
                 }
@@ -475,7 +476,7 @@ private fun StorageStatsTab(
                 Spacer(Modifier.height(AppDimens.cardSpacing))
                 IconButton(onClick = onRetry) {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
+                        imageVector = AppIcons.Refresh,
                         contentDescription = stringResource(R.string.retry)
                     )
                 }

@@ -1,10 +1,11 @@
 package io.legado.app.ui.config.widget
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material3.BottomAppBar
@@ -50,7 +51,7 @@ fun SelectAllAction(
     }
     IconButton(onClick = onSelectAll) {
         Icon(
-            imageVector = Icons.Default.DoneAll,
+            imageVector = AppIcons.DoneAll,
             contentDescription = stringResource(R.string.select_all),
             tint = tint
         )
@@ -66,7 +67,7 @@ fun ImportFromClipboardAction(
 ) {
     IconButton(onClick = onImport) {
         Icon(
-            imageVector = Icons.Default.ContentPaste,
+            imageVector = AppIcons.ContentPaste,
             contentDescription = stringResource(R.string.import_from_clipboard),
             tint = MaterialTheme.colorScheme.onSurface
         )

@@ -1,5 +1,7 @@
 package io.legado.app.ui.config.covergallery
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
@@ -260,10 +261,10 @@ fun CoverGalleryScreen(
                             }
                         },
                     ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = stringResource(R.string.import_zip))
+                        Icon(AppIcons.FileDownload, contentDescription = stringResource(R.string.import_zip))
                     }
                     IconButton(onClick = { showSearch = !showSearch }) {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                        Icon(AppIcons.Search, contentDescription = stringResource(R.string.search))
                     }
                     IconButton(
                         onClick = {
@@ -273,7 +274,7 @@ fun CoverGalleryScreen(
                             )
                         },
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_group))
+                        Icon(AppIcons.Add, contentDescription = stringResource(R.string.add_group))
                     }
                     IconButton(
                         onClick = {
@@ -290,7 +291,7 @@ fun CoverGalleryScreen(
                         },
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_help),
+                            painter = AppIcons.painter("ic_help"),
                             contentDescription = stringResource(R.string.help),
                         )
                     }
@@ -314,7 +315,7 @@ fun CoverGalleryScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     placeholder = { Text("搜索分组") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(
@@ -323,7 +324,7 @@ fun CoverGalleryScreen(
                                     viewModel.setSearchQuery("")
                                 },
                             ) {
-                                Icon(Icons.Default.Clear, contentDescription = "清除")
+                                Icon(AppIcons.Clear, contentDescription = "清除")
                             }
                         }
                     },
@@ -436,7 +437,7 @@ private fun EmptyGallery(
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                imageVector = Icons.Default.Image,
+                imageVector = AppIcons.Image,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
                 tint = pageMutedIconTint(),
@@ -449,7 +450,7 @@ private fun EmptyGallery(
             )
             Spacer(modifier = Modifier.height(12.dp))
             FilledTonalButton(onClick = onAddGroup) {
-                Icon(Icons.Default.Add, contentDescription = null)
+                Icon(AppIcons.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("添加分组")
             }
@@ -488,7 +489,7 @@ private fun CoverGalleryGroupCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (group.isDefault) Icons.Default.Star else Icons.Outlined.StarBorder,
+                    imageVector = if (group.isDefault) AppIcons.Star else AppIcons.StarBorder,
                     contentDescription = null,
                     tint = if (group.isDefault) pageAccentColor() else pageMutedIconTint(),
                 )
@@ -519,7 +520,7 @@ private fun CoverGalleryGroupCard(
                 }
                 IconButton(onClick = onAddImage) {
                     Icon(
-                        Icons.Default.AddPhotoAlternate,
+                        AppIcons.AddPhotoAlternate,
                         contentDescription = "添加图片",
                         tint = pageAccentColor(),
                     )
@@ -527,7 +528,7 @@ private fun CoverGalleryGroupCard(
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         Icon(
-                            Icons.Default.MoreVert,
+                            AppIcons.MoreVert,
                             contentDescription = "更多",
                             tint = pageMutedIconTint(),
                         )
@@ -546,7 +547,7 @@ private fun CoverGalleryGroupCard(
                             },
                             leadingIcon = {
                                 Icon(
-                                    if (group.isDefault) Icons.Default.Clear else Icons.Default.Check,
+                                    if (group.isDefault) AppIcons.Clear else AppIcons.Check,
                                     contentDescription = null,
                                 )
                             },
@@ -558,7 +559,7 @@ private fun CoverGalleryGroupCard(
                                     onRerandomize()
                                     showMenu = false
                                 },
-                                leadingIcon = { Icon(Icons.Default.Casino, contentDescription = null) },
+                                leadingIcon = { Icon(AppIcons.Casino, contentDescription = null) },
                             )
                         }
                         DropdownMenuItem(
@@ -567,7 +568,7 @@ private fun CoverGalleryGroupCard(
                                 onExportZip()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.FileUpload, contentDescription = null) },
+                            leadingIcon = { Icon(AppIcons.FileUpload, contentDescription = null) },
                         )
                         DropdownMenuItem(
                             text = { Text("上传 WebDav") },
@@ -575,7 +576,7 @@ private fun CoverGalleryGroupCard(
                                 onUploadZip()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.FileUpload, contentDescription = null) },
+                            leadingIcon = { Icon(AppIcons.FileUpload, contentDescription = null) },
                         )
                         DropdownMenuItem(
                             text = { Text("重命名") },
@@ -583,7 +584,7 @@ private fun CoverGalleryGroupCard(
                                 onRename()
                                 showMenu = false
                             },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            leadingIcon = { Icon(AppIcons.Edit, contentDescription = null) },
                         )
                         DropdownMenuItem(
                             text = { Text("删除分组", color = MaterialTheme.colorScheme.error) },
@@ -593,7 +594,7 @@ private fun CoverGalleryGroupCard(
                             },
                             leadingIcon = {
                                 Icon(
-                                    Icons.Default.Delete,
+                                    AppIcons.Delete,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error,
                                 )
@@ -607,7 +608,7 @@ private fun CoverGalleryGroupCard(
 
             if (images.isEmpty()) {
                 FilledTonalButton(onClick = onAddImage) {
-                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                    Icon(AppIcons.AddPhotoAlternate, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("添加图片")
                 }
@@ -660,7 +661,7 @@ private fun CoverImageThumb(
                 modifier = Modifier.size(24.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.Clear,
+                    imageVector = AppIcons.Clear,
                     contentDescription = "删除图片",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp),

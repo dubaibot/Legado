@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.readRecord
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.graphics.Bitmap
@@ -15,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -224,12 +225,12 @@ fun ReadRecordScreen(
                     },
                     navigationIcon = {
                         IconButton(onClick = { viewModel.exitSelectionMode() }) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.rr_cancel_selection))
+                            Icon(AppIcons.Close, contentDescription = stringResource(R.string.rr_cancel_selection))
                         }
                     },
                     actions = {
                         IconButton(onClick = { viewModel.selectAllRecords(displayMode) }) {
-                            Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.select_all))
+                            Icon(AppIcons.SelectAll, contentDescription = stringResource(R.string.select_all))
                         }
                         IconButton(onClick = {
                             if (state.selectedRecords.isNotEmpty()) {
@@ -237,7 +238,7 @@ fun ReadRecordScreen(
                                 showDeleteConfirm = true
                             }
                         }) {
-                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.rr_delete_selected))
+                            Icon(AppIcons.Delete, contentDescription = stringResource(R.string.rr_delete_selected))
                         }
                     },
                 )
@@ -254,10 +255,10 @@ fun ReadRecordScreen(
                     scrollBehavior = scrollBehavior,
                     actions = {
                         IconButton(onClick = { showSearch = !showSearch }) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                            Icon(AppIcons.Search, contentDescription = stringResource(R.string.search))
                         }
                         IconButton(onClick = { showCalendar = true }) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = stringResource(R.string.rr_calendar))
+                            Icon(AppIcons.CalendarMonth, contentDescription = stringResource(R.string.rr_calendar))
                         }
                         IconButton(onClick = {
                             viewModel.setDisplayMode(
@@ -271,17 +272,17 @@ fun ReadRecordScreen(
                         }) {
                             Icon(
                                 imageVector = when (displayMode) {
-                                    DisplayMode.AGGREGATE -> Icons.Default.Timeline
-                                    DisplayMode.TIMELINE -> Icons.Default.List
-                                    DisplayMode.LATEST -> Icons.Default.AutoAwesome
-                                    DisplayMode.READ_TIME -> Icons.Default.Schedule
+                                    DisplayMode.AGGREGATE -> AppIcons.Timeline
+                                    DisplayMode.TIMELINE -> AppIcons.List
+                                    DisplayMode.LATEST -> AppIcons.AutoAwesome
+                                    DisplayMode.READ_TIME -> AppIcons.Schedule
                                 },
                                 contentDescription = stringResource(R.string.rr_switch_view),
                             )
                         }
                         Box {
                             IconButton(onClick = { showOverflowMenu = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more_menu))
+                                Icon(AppIcons.MoreVert, contentDescription = stringResource(R.string.more_menu))
                             }
                             DropdownMenu(
                                 modifier = Modifier.eInkGrayscale(),
@@ -299,9 +300,9 @@ fun ReadRecordScreen(
                                     leadingIcon = {
                                         Icon(
                                             imageVector = if (enableReadRecord) {
-                                                Icons.Default.VisibilityOff
+                                                AppIcons.VisibilityOff
                                             } else {
-                                                Icons.Default.Visibility
+                                                AppIcons.Visibility
                                             },
                                             contentDescription = null,
                                         )
@@ -317,7 +318,7 @@ fun ReadRecordScreen(
                                     },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Default.MergeType,
+                                            imageVector = AppIcons.MergeType,
                                             contentDescription = null,
                                         )
                                     },
@@ -343,11 +344,11 @@ fun ReadRecordScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     placeholder = { Text(stringResource(R.string.rr_search_books)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.searchKey?.isNotEmpty() == true) {
                             IconButton(onClick = { viewModel.setSearchKey("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear))
+                                Icon(AppIcons.Clear, contentDescription = stringResource(R.string.clear))
                             }
                         }
                     },
@@ -387,7 +388,7 @@ fun ReadRecordScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Default.MenuBook,
+                            imageVector = AppIcons.MenuBook,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -514,7 +515,7 @@ private fun BookCoverImage(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Default.Book,
+                    imageVector = AppIcons.Book,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -1255,7 +1256,7 @@ private fun LatestRecordItem(
             if (!isSelectionMode) {
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = context.getString(R.string.rr_more), tint = readRecordMutedIconTint())
+                        Icon(AppIcons.MoreVert, contentDescription = context.getString(R.string.rr_more), tint = readRecordMutedIconTint())
                     }
                     DropdownMenu(
                         modifier = Modifier.eInkGrayscale(),
@@ -1270,7 +1271,7 @@ private fun LatestRecordItem(
                                 showMenu = false
                             },
                             leadingIcon = {
-                                Icon(Icons.Default.Merge, contentDescription = null, tint = readRecordMutedIconTint())
+                                Icon(AppIcons.Merge, contentDescription = null, tint = readRecordMutedIconTint())
                             },
                         )
                         DropdownMenuItem(
@@ -1280,7 +1281,7 @@ private fun LatestRecordItem(
                                 showMenu = false
                             },
                             leadingIcon = {
-                                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             },
                         )
                     }

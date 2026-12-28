@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -454,14 +456,14 @@ private fun ScrollbarHandle(
                 verticalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    imageVector = AppIcons.KeyboardArrowUp,
                     contentDescription = null,
                     modifier = Modifier.size(AppDimens.scrollbarChevronSize),
                     tint = primary.copy(alpha = AppDimens.SCROLLBAR_HANDLE_ICON_ALPHA)
                 )
                 Box(Modifier.height(AppDimens.scrollbarChevronSpacing))
                 Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    imageVector = AppIcons.KeyboardArrowDown,
                     contentDescription = null,
                     modifier = Modifier.size(AppDimens.scrollbarChevronSize),
                     tint = primary.copy(alpha = AppDimens.SCROLLBAR_HANDLE_ICON_ALPHA)

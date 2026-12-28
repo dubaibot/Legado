@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.source.usedapi
 
+import io.legado.app.ui.widget.icons.AppIcons
+
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -111,7 +112,7 @@ fun SourceUsedApiScreen(
                         )
                     }) {
                         Icon(
-                            imageVector = Icons.Default.ContentCopy,
+                            imageVector = AppIcons.ContentCopy,
                             contentDescription = stringResource(R.string.copy),
                             tint = if (copyMode) {
                                 accentColor
@@ -129,7 +130,7 @@ fun SourceUsedApiScreen(
                         }
                     }) {
                         Icon(
-                            imageVector = Icons.Default.Search,
+                            imageVector = AppIcons.Search,
                             contentDescription = stringResource(R.string.action_search)
                         )
                     }
@@ -370,7 +371,7 @@ private fun ApiUsageLocationsDialog(
                             verticalAlignment = Alignment.Top
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.KeyboardArrowRight,
+                                imageVector = AppIcons.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = accentColor,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -439,9 +440,9 @@ private fun CategoryHeader(
         Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = if (collapsed) {
-                Icons.Filled.KeyboardArrowDown
+                AppIcons.KeyboardArrowDown
             } else {
-                Icons.Filled.KeyboardArrowUp
+                AppIcons.KeyboardArrowUp
             },
             contentDescription = null,
             tint = secondaryTextColor,
@@ -469,7 +470,7 @@ private fun ApiItemRow(
     ) {
         if (item.used) {
             Icon(
-                imageVector = Icons.Filled.CheckCircle,
+                imageVector = AppIcons.CheckCircle,
                 contentDescription = null,
                 tint = accentColor,
                 modifier = Modifier.size(20.dp)
@@ -516,7 +517,7 @@ private fun SourceUsedApiSearchField(
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
         leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.action_search))
+            Icon(AppIcons.Search, contentDescription = stringResource(R.string.action_search))
         },
         placeholder = {
             Text(stringResource(R.string.action_search))
