@@ -2,7 +2,7 @@
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Keep ImageView IDs for the existing image-resource updates. -->
     <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
-        <ImageView android:id="@+id/iv_mute"
+        <ImageView android:id="@+id/iv_mute" android:tag="single_line:ic_player_mute"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:padding="12dp"
             android:background="?attr/selectableItemBackgroundBorderless"
@@ -10,7 +10,7 @@
             android:clickable="true" android:focusable="true" android:contentDescription="@string/dlna_volume" />
     </FrameLayout>
     <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
-        <ImageView android:id="@+id/fullscreen"
+        <ImageView android:id="@+id/fullscreen" android:tag="single_line:ic_player_fullscreen"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:padding="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"

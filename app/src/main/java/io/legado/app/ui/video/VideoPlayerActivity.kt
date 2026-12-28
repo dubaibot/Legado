@@ -94,6 +94,7 @@ import io.legado.app.help.video.VideoPlaylistHolder
 import io.legado.app.service.VideoPlayService
 import io.legado.app.service.DlnaCastService
 import io.legado.app.ui.video.cast.DlnaCastDialog
+import io.legado.app.ui.widget.icons.applySingleLineIcons
 import io.legado.app.ui.widget.compose.AppUiTokens
 import io.legado.app.ui.widget.compose.showComposeConfirmDialog
 import io.legado.app.ui.about.AppLogDialog
@@ -1405,6 +1406,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             return
         }
         isViewInitialized = true
+        applySingleLineIcons(binding.root)
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         binding.root.setBackgroundColor(backgroundColor)
         // 非全屏时为根布局顶部/底部留出系统栏（状态栏/导航栏）空间，避免播放器画面覆盖顶部通知栏；

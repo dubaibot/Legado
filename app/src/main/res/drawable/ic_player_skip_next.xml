@@ -9,12 +9,5 @@
         android:strokeWidth="1.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M6,5.5L15.5,12L6,18.5Z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M18,5V19" />
+        android:pathData="M6,5.5L15.5,12L6,18.5Z M18,5V19" />
 </vector>

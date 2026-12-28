@@ -32,6 +32,8 @@ import io.legado.app.model.VideoPlay
 import io.legado.app.service.DownloadTaskType
 import io.legado.app.data.PlayHistoryStore
 import io.legado.app.ui.widget.ModernActionPopup
+import io.legado.app.ui.widget.icons.applySingleLineIcons
+import io.legado.app.ui.widget.icons.setSingleLineIcon
 import io.legado.app.utils.gone
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
@@ -189,6 +191,7 @@ class VideoFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        applySingleLineIcons(view)
         _playerView = view.findViewById(R.id.playerView)
         // video-player-image-enhance A1.3: 注册播放器视图（设置面板实时刷新通道）+ 立即应用已保存的滤镜
         ImageEnhanceController.registerPlayerView(_playerView)
@@ -611,9 +614,7 @@ class VideoFragment : Fragment() {
      * 更新收藏按钮状态
      */
     fun updateStarState(isStarred: Boolean) {
-        btnStar?.setImageResource(
-            if (isStarred) R.drawable.ic_player_star else R.drawable.ic_player_star_border
-        )
+        btnStar?.let { setSingleLineIcon(it, if (isStarred) "ic_player_star" else "ic_player_star_border") }
     }
 
     /**
@@ -1480,9 +1481,7 @@ class VideoFragment : Fragment() {
 
     private fun updateStarButtonState() {
         val isStarred = VideoPlay.rssStar != null
-        btnStar?.setImageResource(
-            if (isStarred) R.drawable.ic_player_star else R.drawable.ic_player_star_border
-        )
+        btnStar?.let { setSingleLineIcon(it, if (isStarred) "ic_player_star" else "ic_player_star_border") }
         // video-live-favorite-fix AD-03：可见性与顶栏同源（`VideoPlay.canFavoriteCurrent()`）——
         // 旧口径 `book == null && !singleUrl` 与顶栏 `rssStar/rssRecord != null` 不一致，已收敛。
         if (VideoPlay.canFavoriteCurrent()) {

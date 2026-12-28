@@ -43,7 +43,7 @@
             android:singleLine="true"
             android:textColor="@android:color/white"
             android:textSize="14sp" />
-        <ImageView
+        <ImageView android:tag="single_line:ic_player_fullscreen"
             android:id="@+id/fullscreenB"
             android:layout_width="36dp"
             android:layout_height="36dp"

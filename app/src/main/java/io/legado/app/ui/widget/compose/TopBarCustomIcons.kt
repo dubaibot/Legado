@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.PathParser
 import io.legado.app.R
 import io.legado.app.ui.widget.icons.AppIcons
+import io.legado.app.ui.widget.icons.SingleLineIcons
 import io.legado.app.ui.widget.icons.SvgIconRenderer
 
 /**
@@ -258,10 +259,10 @@ fun TopBarIconKind.toSpec(order: Int): TopBarIconSpec {
         elementId = null,
         viewBox = "0 0 24 24",
         path = appSpec?.path ?: defaultPath,
-        fill = if (appSpec?.isFill == true) "#fff" else null,
-        stroke = if (appSpec?.isFill == true) null else "#fff",
+        fill = null,
+        stroke = "#fff",
         strokeWidth = null,
-        baseStroke = appSpec?.baseStroke ?: AppIcons.DEFAULT_STROKE_DP,
+        baseStroke = SingleLineIcons.BASE_STROKE_DP,
         source = "AppIcons",
     )
 }

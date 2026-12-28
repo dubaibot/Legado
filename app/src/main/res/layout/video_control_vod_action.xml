@@ -8,13 +8,13 @@
     android:paddingEnd="8dp"
     android:visibility="visible">
 
-        <TextView
+        <TextView android:tag="single_line:ic_player_episodes"
             android:id="@+id/episode_list"
             style="@style/VideoControlIconAction"
             android:drawableTop="@drawable/ic_player_episodes"
             android:contentDescription="@string/video_episode_list_btn" />
 
-        <TextView
+        <TextView android:tag="single_line:ic_player_intro"
             android:id="@+id/intro_skip"
             style="@style/VideoControlIconAction"
             android:drawableTop="@drawable/ic_player_intro"
@@ -22,7 +22,7 @@
             android:visibility="visible"
             tools:visibility="visible" />
 
-        <TextView
+        <TextView android:tag="single_line:ic_player_outro"
             android:id="@+id/outro_skip"
             style="@style/VideoControlIconAction"
             android:drawableTop="@drawable/ic_player_outro"
@@ -30,19 +30,19 @@
             android:visibility="visible"
             tools:visibility="visible" />
 
-        <TextView
+        <TextView android:tag="single_line:ic_player_route_swap"
             android:id="@+id/video_quality"
             style="@style/VideoControlIconAction"
             android:drawableTop="@drawable/ic_player_route_swap"
             android:contentDescription="@string/video_route_label" />
 
-        <TextView
+        <TextView android:tag="single_line:ic_player_ratio_auto"
             android:id="@+id/tv_ratio"
             style="@style/VideoControlIconAction"
             android:drawableTop="@drawable/ic_player_ratio_auto"
             android:contentDescription="@string/video_ratio_button" />
 
-        <TextView
+        <TextView android:tag="single_line:ic_player_speed"
             android:id="@+id/playback_speed"
             style="@style/VideoControlIconAction"
             android:drawableTop="@drawable/ic_player_speed"

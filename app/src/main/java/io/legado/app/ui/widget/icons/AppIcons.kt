@@ -416,12 +416,31 @@ object AppIcons {
         Spec("ic_home_shelf", "书架", "书架", "home", "M4.332,6.331 L7.435,6.331 A1.432,1.432 0 0 1 8.867,7.763 L8.867,18.624 A1.432,1.432 0 0 1 7.435,20.056 L4.332,20.056 A1.432,1.432 0 0 1 2.9,18.624 L2.9,7.763 A1.432,1.432 0 0 1 4.332,6.331 Z M10.598,3.944 L14.297,3.944 A1.432,1.432 0 0 1 15.73,5.376 L15.73,18.624 A1.432,1.432 0 0 1 14.297,20.056 L10.598,20.056 A1.432,1.432 0 0 1 9.166,18.624 L9.166,5.376 A1.432,1.432 0 0 1 10.598,3.944 Z M17.162,7.525 L19.668,7.525 A1.432,1.432 0 0 1 21.1,8.957 L21.1,18.624 A1.432,1.432 0 0 1 19.668,20.056 L17.162,20.056 A1.432,1.432 0 0 1 15.73,18.624 L15.73,8.957 A1.432,1.432 0 0 1 17.162,7.525 Z", true),
     )
 
-    private const val PREF_NAME = "app_icon_library_v1"
+    /** v2：三页统一为单线 stroke SVG，旧版本 fill 型覆写自然作废 */
+    private const val PREF_NAME = "app_icon_library_v2"
     private const val PREF_SIZE = "icon_size"
     private const val PREF_STROKE = "stroke_width"
     private const val PREF_OVERRIDES = "overrides_json"
 
-    private val byId: Map<String, Spec> = ALL.associateBy { it.id }
+    private val rawById: Map<String, Spec> = ALL.associateBy { it.id }
+
+    /** 首页 / 发现页 / 播放页 47 个图标的唯一单线默认，其余全库图标完全不动 */
+    private val singleLineDefaults: Map<String, Spec> = SingleLineIcons.ALL_IDS.mapNotNull { id ->
+        SingleLineIcons.path(id)?.let { path ->
+            val base = rawById[id]
+            id to Spec(
+                id = id,
+                nameZh = base?.nameZh ?: id,
+                nameEn = base?.nameEn ?: id,
+                group = base?.group ?: "top_bar",
+                path = path,
+                isFill = false,
+                baseStroke = SingleLineIcons.BASE_STROKE_DP,
+            )
+        }
+    }.toMap()
+
+    private val byId: Map<String, Spec> = rawById + singleLineDefaults
     private val vectorCache = HashMap<String, ImageVector>()
     private val gson = Gson()
     private val prefs get() = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -439,7 +458,7 @@ object AppIcons {
     fun spec(id: String): Spec? = overrides[id] ?: byId[id]
     /** 返回编译期原始默认 spec，不受用户自定义覆盖影响，用于「恢复默认」 */
     fun defaultSpec(id: String): Spec? = byId[id]
-    fun allSpecs(): List<Spec> = ALL.map { overrides[it.id] ?: it }
+    fun allSpecs(): List<Spec> = ALL.map { singleLineDefaults[it.id] ?: overrides[it.id] ?: it }
     fun ids(): List<String> = ALL.map { it.id }
     fun groups(): List<String> = ALL.map { it.group }.distinct()
 
@@ -450,7 +469,8 @@ object AppIcons {
     ) {
         this.iconSize = iconSize.coerceIn(12f, 48f)
         this.strokeWidth = strokeWidth.coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
-        overrides = customSpecs.filter { byId.containsKey(it.id) }.associateBy { it.id }
+        overrides = customSpecs.filter { byId.containsKey(it.id) }
+            .associate { it.id to it.copy(isFill = false) }
         vectorCache.clear()
         prefs.edit()
             .putFloat(PREF_SIZE, this.iconSize)
@@ -481,7 +501,8 @@ object AppIcons {
             if (!raw.isNullOrBlank()) {
                 val type = object : TypeToken<List<Spec>>() {}.type
                 val list = gson.fromJson<List<Spec>>(raw, type) ?: emptyList()
-                overrides = list.filter { byId.containsKey(it.id) }.associateBy { it.id }
+                overrides = list.filter { byId.containsKey(it.id) }
+                    .associate { it.id to it.copy(isFill = false) }
             }
         }
     }
@@ -571,12 +592,16 @@ object AppIcons {
         }
     }
 
+    /** 粗细滑杆仅作用于三页 47 个单线图标；其余全库图标保持默认 1.5dp，避免粗细被连带改动 */
+    fun strokeFor(id: String): Float =
+        if (id in SingleLineIcons.ALL_IDS) strokeWidth else DEFAULT_STROKE_DP
+
     fun vector(
         id: String,
         specOverride: Spec? = null,
         strokeWidthOverride: Float? = null,
     ): ImageVector {
-        val effectiveStroke = (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
+        val effectiveStroke = (strokeWidthOverride ?: strokeFor(id)).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
         val cacheKey = (if (specOverride == null) id else
             id + "#" + specOverride.path.hashCode() + "#" + specOverride.baseStroke + "#" + specOverride.isFill) +
             "#" + iconSize + "#" + effectiveStroke
@@ -651,7 +676,7 @@ object AppIcons {
             SvgIconRenderer.draw(
                 canvas = drawContext.canvas.nativeCanvas,
                 source = spec.path,
-                targetStroke = strokeWidth,
+                targetStroke = strokeFor(spec.id),
                 baseStroke = effectiveBaseStroke(spec, parsed),
                 colorArgb = fallbackColor,
                 sizePx = sizePx,
@@ -683,7 +708,7 @@ object AppIcons {
             val parsed = parseSvg(spec.path)
             val filled = id.startsWith("ic_launcher") || spec.id.startsWith("ic_launcher") ||
                 effectiveFill(spec)
-            val targetStroke = (strokeWidthOverride ?: strokeWidth).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
+            val targetStroke = (strokeWidthOverride ?: strokeFor(id)).coerceIn(MIN_STROKE_DP, MAX_STROKE_DP)
             SvgIconRenderer.draw(
                 canvas = drawContext.canvas.nativeCanvas,
                 source = spec.path,

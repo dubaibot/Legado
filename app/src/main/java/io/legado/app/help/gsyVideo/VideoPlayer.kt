@@ -42,6 +42,8 @@ import io.legado.app.ui.video.ImageEnhanceController
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.model.VideoPlay
+import io.legado.app.ui.widget.icons.applySingleLineIcons
+import io.legado.app.ui.widget.icons.setSingleLineIcon
 import io.legado.app.utils.postEvent
 import master.flame.danmaku.controller.DrawHandler
 import master.flame.danmaku.danmaku.loader.IllegalDataException
@@ -796,6 +798,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
 
     override fun init(context: Context) {
         super.init(context)
+        applySingleLineIcons(this)
         initView()
         // video-player-theme-unify：初始化即应用主题高亮（控制条深色悬浮层保持）
         applyThemeColors()
@@ -1389,7 +1392,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
             val activity = CommonUtil.scanForActivity(context) as? VideoPlayerActivity
             visibility = if (book || activity?.canShelfExternalVideo() == true || VideoPlay.canFavoriteCurrent()) VISIBLE else GONE
             isSelected = activity?.isPlayerFavorite() ?: (if (book) VideoPlay.inBookshelf else VideoPlay.rssStar != null)
-            setImageResource(if (isSelected) R.drawable.ic_player_star else R.drawable.ic_player_star_border)
+            setSingleLineIcon(this, if (isSelected) "ic_player_star" else "ic_player_star_border")
             imageTintList = ColorStateList.valueOf(
                 if (isSelected) ThemeStore.accentColor(context) else android.graphics.Color.WHITE
             )
@@ -1604,13 +1607,13 @@ class VideoPlayer: StandardGSYVideoPlayer {
                 val imageView = mStartButton as ImageView
                 when (mCurrentState) {
                     CURRENT_STATE_PLAYING -> {
-                        imageView.setImageResource(R.drawable.ic_player_pause)
+                        setSingleLineIcon(imageView, "ic_player_pause")
                     }
                     CURRENT_STATE_ERROR -> {
-                        imageView.setImageResource(R.drawable.ic_player_pause)
+                        setSingleLineIcon(imageView, "ic_player_pause")
                     }
                     else -> {
-                        imageView.setImageResource(R.drawable.ic_player_play)
+                        setSingleLineIcon(imageView, "ic_player_play")
                     }
                 }
             }

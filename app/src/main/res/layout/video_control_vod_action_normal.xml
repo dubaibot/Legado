@@ -11,7 +11,7 @@
         style="@style/VideoControlTime"
         android:text="00:00" />
 
-    <TextView
+    <TextView android:tag="single_line:ic_player_speed"
         android:id="@+id/playback_speed"
         style="@style/VideoControlIconAction"
         android:layout_width="48dp"
@@ -19,7 +19,7 @@
         android:contentDescription="@string/video_speed"
         android:drawableTop="@drawable/ic_player_speed" />
 
-    <TextView
+    <TextView android:tag="single_line:ic_player_ratio_auto"
         android:id="@+id/tv_ratio"
         style="@style/VideoControlIconAction"
         android:layout_width="48dp"
@@ -29,7 +29,7 @@
 
     <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
 
-    <ImageView
+    <ImageView android:tag="single_line:ic_player_mute"
         android:id="@+id/iv_mute"
         android:layout_width="48dp"
         android:layout_height="48dp"
@@ -41,7 +41,7 @@
         android:src="@drawable/ic_player_mute"
         android:contentDescription="@string/dlna_volume" />
 
-    <ImageView
+    <ImageView android:tag="single_line:ic_player_fullscreen"
         android:id="@+id/fullscreen"
         android:layout_width="48dp"
         android:layout_height="48dp"

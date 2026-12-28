@@ -32,6 +32,8 @@ import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.login.SourceLoginActivity
+import io.legado.app.ui.widget.icons.applySingleLineIcons
+import io.legado.app.ui.widget.icons.setSingleLineIcon
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
 import io.legado.app.utils.StartActivityContract
 import io.legado.app.utils.applyNavigationBarPadding
@@ -187,6 +189,7 @@ class AudioPlayActivity :
     }
 
     private fun initView() {
+        applySingleLineIcons(binding.root)
         observeEventSticky<AudioPlay.PlayMode>(EventBus.PLAY_MODE_CHANGED) {
             playMode = it
             updatePlayModeIcon()
@@ -244,7 +247,7 @@ class AudioPlayActivity :
     }
 
     private fun updatePlayModeIcon() {
-        binding.ivPlayMode.setImageResource(playMode.iconRes)
+        setSingleLineIcon(binding.ivPlayMode, playMode.iconId)
     }
 
     private fun upCover(path: String?) {

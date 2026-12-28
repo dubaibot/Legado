@@ -10,14 +10,14 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:visibility="visible">
 
-    <ImageView
+    <ImageView android:tag="single_line:ic_player_unlock"
         android:id="@+id/right_lock"
         style="@style/VideoControlCircle"
         android:layout_marginBottom="12dp"
         android:contentDescription="锁屏"
         android:src="@drawable/ic_player_unlock" />
 
-    <ImageView
+    <ImageView android:tag="single_line:ic_player_rotate"
         android:id="@+id/right_rotate"
         style="@style/VideoControlCircle"
         android:contentDescription="旋转屏幕"

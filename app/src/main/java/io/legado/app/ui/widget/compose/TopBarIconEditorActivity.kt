@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.ui.widget.icons.AppIcons
+import io.legado.app.ui.widget.icons.SingleLineIcons
 import io.legado.app.ui.widget.icons.SvgIconRenderer
 
 /**
@@ -94,46 +95,16 @@ class TopBarIconEditorActivity : BaseComposeActivity() {
     }
 }
 
-private enum class IconGroup(val title: String, val ids: List<String>) {
-    HOME(
-        "首页图标",
-        listOf(
-            "ic_cfg_source",   // 源管理（我的页面书源管理前面的图标）
-            "ic_moon",         // 日/夜间
-            "ic_daytime",
-            "ic_import",       // 导入（源管理 > 更多 > 网络导入前面的图标）
-            "ic_home_shelf",   // 书架（首页「我的书架」后面的图标）
-            "ic_m_add",        // 添加（「推荐榜单」后面的图标）
-        ),
-    ),
-    DISCOVER(
-        "发现页图标",
-        listOf(
-            "ic_topbar_arrow_back",  // 返回
-            "ic_topbar_arrow_drop",  // 切换
-            "ic_topbar_refresh",     // 刷新
-            "ic_topbar_search",      // 搜索
-            "ic_topbar_person",      // 登录
-            "ic_topbar_tune",        // 筛选设置
-            "ic_star_border",        // 收藏
-            "ic_topbar_more",        // 更多
-        ),
-    ),
-    PLAYER(
-        "播放页图标",
-        listOf(
-            "ic_player_danmaku",       // 弹幕 / 弹窗
-            "ic_player_danmaku_off",   // 弹幕关
-            "ic_player_download",      // 下载
-            "ic_player_float",         // 小屏
-        ),
-    );
+private enum class IconGroup(val title: String) {
+    HOME("首页图标"),
+    DISCOVER("发现页图标"),
+    PLAYER("播放页图标"),
 }
 
 private fun AppIcons.Spec.inGroup(group: IconGroup): Boolean = when (group) {
-    IconGroup.PLAYER -> group.ids.contains(id) || id.startsWith("ic_player_") ||
-        id.startsWith("ic_video_") || id.startsWith("ic_play_mode_")
-    else -> group.ids.contains(id)
+    IconGroup.HOME -> id in SingleLineIcons.HOME_IDS
+    IconGroup.DISCOVER -> id in SingleLineIcons.DISCOVER_IDS
+    IconGroup.PLAYER -> id in SingleLineIcons.PLAYER_IDS
 }
 
 private fun formatNum(value: Float): String =
@@ -162,9 +133,8 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
     }
 
     fun commit() {
-        val original = AppIcons.ALL.associateBy { it.id }
         val changed = specs.filter { spec ->
-            val base = original[spec.id]
+            val base = AppIcons.defaultSpec(spec.id)
             base != null && (base.path != spec.path || base.nameZh != spec.nameZh ||
                 base.nameEn != spec.nameEn || base.isFill != spec.isFill ||
                 base.baseStroke != spec.baseStroke)
@@ -318,40 +288,14 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             if (selected != null) {
                 HorizontalDivider()
 
-                // 2. 描绘方式 + path 输入框
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("描绘方式", style = MaterialTheme.typography.bodyMedium)
-                    listOf(false to "描边 stroke", true to "填充 fill").forEach { (fillMode, label) ->
-                        val active = selected.isFill == fillMode
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                                .clickable { updateCurrent { it.copy(isFill = fillMode) } }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                // 2. 三页统一单线 stroke（无填充/描边切换）+ path 输入框
                 Text(
-                    text = "${selected.nameZh}（${selected.id}）· 基准线宽 ${formatNum(selected.baseStroke)}dp",
+                    text = "${selected.nameZh}（${selected.id}）· 统一单线 stroke · 基准 ${formatNum(selected.baseStroke)}dp",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val pathError = remember(selected.path, selected.isFill, strokeWidth, selected.baseStroke) {
-                    SvgIconRenderer.validate(selected.path, strokeWidth, selected.baseStroke, selected.isFill)
+                val pathError = remember(selected.path, strokeWidth) {
+                    SvgIconRenderer.validate(selected.path, strokeWidth, SingleLineIcons.BASE_STROKE_DP, false)
                 }
                 OutlinedTextField(
                     value = selected.path,
@@ -360,7 +304,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                             it.copy(
                                 path = value,
                                 baseStroke = AppIcons.svgStrokeWidth(value) ?: it.baseStroke,
-                                isFill = AppIcons.svgFillMode(value) ?: it.isFill,
+                                isFill = false,
                             )
                         }
                     },
@@ -393,7 +337,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                                 it.copy(
                                     path = text,
                                     baseStroke = AppIcons.svgStrokeWidth(text) ?: it.baseStroke,
-                                    isFill = AppIcons.svgFillMode(text) ?: it.isFill,
+                                    isFill = false,
                                 )
                             }
                         } else {
@@ -485,7 +429,7 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "顶部图标切换栏自动换行、左右间距 12dp，修改 path 或拖动「大小」「线条」拉伸条时即时显示效果（含大小与线条）。「大小」控制全应用图标尺寸（12~48dp）；「线条」默认 1.5dp（0.5~3.5dp），对全部图标生效：描边型直接改变描边宽度，填充型以原图基准线宽做保形线宽偏移（加粗用同色膨胀、变细用离屏腐蚀），外形保持原图标，不产生中空双线。path 输入框支持完整 <svg viewBox>、根标签继承、<text> 透视文字、transform、注释、多段 path 与裸 path，自带 stroke-width 会作为基准线宽；描绘方式以手动选择为准，可覆盖 SVG 内 fill / stroke 声明，解析失败时会给出提示。",
+                        "首页、发现页、播放页共 47 个图标统一采用单线 stroke SVG（24×24 viewport、fill=none、基准 1.5dp），全部走同一渲染函数，不存在填充/描边双轨与保形偏移。切换栏自动换行、左右间距 12dp，修改 path 或拖动「大小」「线条」拉伸条时即时显示效果。「线条」默认 1.5dp（0.5~3.5dp），仅作用于这三页图标，其余界面图标保持原样。path 输入框支持完整 <svg> 或裸 path d 数据（含 viewBox、transform、<text>），统一按单线描边渲染，解析失败时会给出提示。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(

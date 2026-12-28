@@ -234,7 +234,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <io.legado.app.ui.widget.image.ImageButton
+        <io.legado.app.ui.widget.image.ImageButton android:tag="single_line:ic_play_mode_list_end_stop"
             android:id="@+id/iv_play_mode"
             android:layout_width="46dp"
             android:layout_height="46dp"

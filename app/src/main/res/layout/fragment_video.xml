@@ -239,7 +239,7 @@
 
             <!-- 全屏按钮（恒为右侧功能区的第一可见项，随整体显隐；
                  默认 visible，由 updateFullscreenButtonVisibility 保持显示；随 right_buttons 3秒自动隐藏+单击显示） -->
-            <ImageButton
+            <ImageButton android:tag="single_line:ic_player_fullscreen"
                 android:id="@+id/btn_fullscreen"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -270,7 +270,7 @@
             <!-- video-gesture-overhaul: 快退按钮已移除，改为左右滑动 seek（R2/R3） -->
 
             <!-- 收藏按钮 -->
-            <ImageButton
+            <ImageButton android:tag="single_line:ic_player_star_border"
                 android:id="@+id/btn_star"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
