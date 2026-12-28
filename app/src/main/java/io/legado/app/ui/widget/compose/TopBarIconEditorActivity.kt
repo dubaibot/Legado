@@ -381,7 +381,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                     )
                 }
                 Text(
-                    text = "绘制方式：单线笔画勾勒（一笔一条线，仅描边不填充，不做中空双线勾边）",
+                    text = "绘制方式：保形单线（带状笔画取单条中心线、面状形体保留原外轮廓，统一粗细仅描边不填充）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -441,7 +441,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "全应用按钮图标只保留一套标准：首页 / 发现页 / 我的页面 / 播放页面四组。所有图标统一用单线笔画勾勒（一笔一条线、仅描边不填充，不做中空双线勾边），以发现页登录图标包围盒归一化为统一视觉尺寸，统一线条粗细。",
+                        "全应用按钮图标只保留一套标准：首页 / 发现页 / 我的页面 / 播放页面四组。所有图标保持原图标外形，按笔画类型转为保形单线（带状笔画取单条中心线、面状形体保留原始外轮廓，不做中空双线勾边），以发现页登录图标包围盒归一化为统一视觉尺寸，统一线条粗细。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
