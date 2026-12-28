@@ -254,34 +254,31 @@ fun TopBarIconKind.toSpec(order: Int): TopBarIconSpec {
         elementId = null,
         viewBox = "0 0 24 24",
         path = appSpec?.path ?: defaultPath,
-        fill = if (appSpec?.isFill != false) "#fff" else null,
-        stroke = if (appSpec?.isFill == false) "#fff" else null,
+        fill = null,
+        stroke = "#fff",
         strokeWidth = null,
         source = "AppIcons",
     )
 }
 
-/** 按登录图标基准归一化 path 集合，使所有按钮视觉大小完全一致 */
+/**
+ * 按登录图标基准归一化 path，使所有按钮视觉大小完全一致。
+ * 全库统一线条勾勒：所有 path 一律作为描边路径，不做实心填充。
+ */
 internal fun buildNormalizedPaths(
     spec: TopBarIconSpec,
     doNormalize: Boolean,
 ): Pair<AndroidPath, AndroidPath> {
     val strokePath = AndroidPath()
-    val fillPath = AndroidPath()
+    val emptyFill = AndroidPath()
     val parsed = runCatching { PathParser.createPathFromPathData(spec.path) }.getOrNull()
-    if (parsed != null) {
-        if (spec.isFill) fillPath.addPath(parsed) else strokePath.addPath(parsed)
-    }
-    if (!doNormalize) return strokePath to fillPath
+    if (parsed != null) strokePath.addPath(parsed)
+    if (!doNormalize) return strokePath to emptyFill
 
     val bounds = RectF()
-    val check = RectF()
-    strokePath.computeBounds(check, false)
-    bounds.union(check)
-    fillPath.computeBounds(check, false)
-    bounds.union(check)
+    strokePath.computeBounds(bounds, false)
     val span = maxOf(bounds.width(), bounds.height())
-    if (span <= 0f) return strokePath to fillPath
+    if (span <= 0f) return strokePath to emptyFill
 
     val scale = TopBarCustomIcons.BASE_SPAN / span
     val tx = 12f - bounds.centerX() * scale
@@ -291,8 +288,7 @@ internal fun buildNormalizedPaths(
         postTranslate(tx, ty)
     }
     val normalizedStroke = AndroidPath().apply { addPath(strokePath); transform(matrix) }
-    val normalizedFill = AndroidPath().apply { addPath(fillPath); transform(matrix) }
-    return normalizedStroke to normalizedFill
+    return normalizedStroke to emptyFill
 }
 
 /** 顶栏图标：按唯一配置与当前页面 spec 绘制，支持编辑器直接传入草稿 spec 预览 */
@@ -330,13 +326,9 @@ fun TopBarIcon(
     }
     Canvas(modifier = semanticsModifier) {
         val scale = size.width / 24f
-        val (strokePath, fillPath) = buildNormalizedPaths(spec, kind.normalize)
+        val (strokePath, _) = buildNormalizedPaths(spec, kind.normalize)
         val scaledStroke = AndroidPath().apply {
             addPath(strokePath)
-            transform(Matrix().apply { setScale(scale, scale) })
-        }
-        val scaledFill = AndroidPath().apply {
-            addPath(fillPath)
             transform(Matrix().apply { setScale(scale, scale) })
         }
         drawIntoCanvas { canvas ->
@@ -348,15 +340,7 @@ fun TopBarIcon(
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = if (strokePx > 0f) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL
-                color = tint.toArgb()
-                this.strokeWidth = strokePx * 2f
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
             native.drawPath(scaledStroke, strokePaint)
-            native.drawPath(scaledFill, fillPaint)
         }
     }
 }

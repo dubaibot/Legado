@@ -58,7 +58,7 @@ import io.legado.app.ui.widget.icons.AppIcons
  * 图标管理页：全应用唯一图标库的管理与编辑入口。
  *
  * 顶栏：返回 + 页面分组下拉（首页 / 发现页 / 我的页面 / 播放页面）+ 预览 / 保存 / 帮助。
- * 内容：统一图标大小、统一笔画粗细、搜索、按钮名称栏（点击切换）、当前图标 path 编辑与实时预览、恢复默认。
+ * 内容：统一图标大小、统一线条粗细、搜索、按钮名称栏（点击切换）、当前图标 path 编辑与实时预览、恢复默认。
  */
 class TopBarIconEditorActivity : BaseComposeActivity() {
 
@@ -284,6 +284,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             IconGroupPreview(
                 specs = visible.take(24),
                 iconSize = iconSizeDp,
+                strokeWidth = strokeWidthText.coerceIn(0.5f, 3f),
                 specOverride = selected,
             )
         }
@@ -296,7 +297,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "全应用唯一图标库：首页 / 发现页 / 我的页面 / 播放页面四组，统一为封闭轮廓、同一尺寸与笔画粗细",
+                text = "全应用唯一图标库：首页 / 发现页 / 我的页面 / 播放页面四组，统一线条勾勒、同一尺寸与线条粗细",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -311,7 +312,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                 OutlinedTextField(
                     value = strokeWidthText.toString(),
                     onValueChange = { strokeWidthText = it.toFloatOrNull() ?: 0f },
-                    label = { Text("笔画粗细 (dp)") },
+                    label = { Text("线条粗细 (dp)") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -380,7 +381,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                     )
                 }
                 Text(
-                    text = "绘制方式：封闭轮廓（统一填充，统一笔画粗细；所有 path 均为封闭图形）",
+                    text = "绘制方式：统一粗细线条勾勒（仅描边、不填充；path 支持开放或封闭路径）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -408,6 +409,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(iconSizeDp),
                                 specOverride = selected,
+                                strokeWidthOverride = strokeWidthText.coerceIn(0.5f, 3f),
                             )
                         }
                     }
@@ -439,11 +441,11 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "全应用按钮图标只保留一套标准：首页 / 发现页 / 我的页面 / 播放页面四组。以「我的」页面 Material 实心图标为外形基准，以发现页登录图标包围盒归一化为统一尺寸；所有图标均为封闭轮廓，不存在开放线条直接填充造成的粗细不一。",
+                        "全应用按钮图标只保留一套标准：首页 / 发现页 / 我的页面 / 播放页面四组。所有图标统一用同一粗细的线条勾勒（仅描边、不填充），以发现页登录图标包围盒归一化为统一视觉尺寸，开放线条与封闭轮廓粗细完全一致。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "「图标大小」控制全应用图标尺寸；「笔画粗细」默认 0 为基准轮廓，调大后所有图标按同色外扩整体加粗，调小无效下限为 0。顶部下拉切换四组，搜索框按中文名 / 英文名 / id 过滤；点击按钮名称栏切换图标，修改 path 后可点预览，点保存立即生效。",
+                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3dp），全库所有按钮图标同步生效，且图标缩放时线宽保持恒定。顶部下拉切换四组，搜索框按中文名 / 英文名 / id 过滤；点击按钮名称栏切换图标，修改 path 后可点预览，点保存立即生效。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
@@ -458,8 +460,9 @@ private fun IconManagerScreen(onBack: () -> Unit) {
   "name_en": "Back",
   "group": "top_bar",
   "viewBox": "0 0 24 24",
-  "path": "M21.1,10.863 L7.257,10.863 L13.615,4.504 L12,2.9 L2.9,12 L12,21.1 L13.604,19.496 L7.257,13.138 L21.1,13.138 L21.1,10.863 Z",
-  "isFill": true
+  "path": "M20,12H5m0,0l6,-6m-6,6l6,6",
+  "stroke": "#fff",
+  "stroke_width": 1.5
 }
                         """.trimIndent(),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -475,6 +478,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
 private fun IconGroupPreview(
     specs: List<AppIcons.Spec>,
     iconSize: androidx.compose.ui.unit.Dp,
+    strokeWidth: Float,
     specOverride: AppIcons.Spec? = null,
 ) {
     val tint = MaterialTheme.colorScheme.onSurface
@@ -506,6 +510,7 @@ private fun IconGroupPreview(
                             tint = tint,
                             modifier = Modifier.size(iconSize),
                             specOverride = if (specOverride?.id == spec.id) specOverride else spec,
+                            strokeWidthOverride = strokeWidth,
                         )
                         Text(
                             text = spec.nameZh,

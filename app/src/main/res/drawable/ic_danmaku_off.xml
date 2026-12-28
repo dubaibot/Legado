@@ -1,13 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24.0"
-    android:viewportHeight="24.0">
-    <!-- 弹幕关闭态：弹幕图标 + 斜杠 -->
+    android:viewportWidth="24"
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M20,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM4,8h10v2H4V8zM16,8h4v2h-4V8zM4,12h4v2H4v-2zM10,12h10v2H10v-2zM4,16h7v2H4v-2zM13,16h7v2h-7v-2z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M4.2,2.8L21.2,19.8L19.8,21.2L2.8,4.2Z" />
+        android:pathData="M19.28,4.72 L4.72,4.72 C3.719,4.72 2.9,5.539 2.9,6.54 L2.9,17.46 C2.9,18.461 3.719,19.28 4.72,19.28 L19.28,19.28 C20.281,19.28 21.1,18.461 21.1,17.46 L21.1,6.54 C21.1,5.539 20.281,4.72 19.28,4.72 Z M4.72,8.36 L13.82,8.36 L13.82,10.18 L4.72,10.18 L4.72,8.36 Z M15.64,8.36 L19.28,8.36 L19.28,10.18 L15.64,10.18 L15.64,8.36 Z M4.72,12 L8.36,12 L8.36,13.82 L4.72,13.82 L4.72,12 Z M10.18,12 L19.28,12 L19.28,13.82 L10.18,13.82 L10.18,12 Z M4.72,15.64 L11.09,15.64 L11.09,17.46 L4.72,17.46 L4.72,15.64 Z M12.91,15.64 L19.28,15.64 L19.28,17.46 L12.91,17.46 L12.91,15.64 Z M4.902,3.628 L20.372,19.098 L19.098,20.372 L3.628,4.902 Z"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>
