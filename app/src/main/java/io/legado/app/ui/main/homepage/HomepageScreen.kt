@@ -653,7 +653,7 @@ private fun HomepageHomeContent(
                             text = { Text("图标管理") },
                             onClick = {
                                 showMoreMenu = false
-                                TopBarIconEditorActivity.start(context)
+                                TopBarIconEditorActivity.start(context, TopBarIconEditorActivity.GROUP_HOME)
                             },
                         )
                     }

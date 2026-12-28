@@ -437,6 +437,8 @@ object AppIcons {
     init { load() }
 
     fun spec(id: String): Spec? = overrides[id] ?: byId[id]
+    /** 返回编译期原始默认 spec，不受用户自定义覆盖影响，用于「恢复默认」 */
+    fun defaultSpec(id: String): Spec? = byId[id]
     fun allSpecs(): List<Spec> = ALL.map { overrides[it.id] ?: it }
     fun ids(): List<String> = ALL.map { it.id }
     fun groups(): List<String> = ALL.map { it.group }.distinct()

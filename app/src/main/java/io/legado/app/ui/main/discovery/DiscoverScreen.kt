@@ -606,7 +606,7 @@ fun DiscoverScreen(
                             text = { Text("图标管理") },
                             onClick = {
                                 showSettingsMenu = false
-                                TopBarIconEditorActivity.start(context)
+                                TopBarIconEditorActivity.start(context, TopBarIconEditorActivity.GROUP_DISCOVER)
                             },
                         )
                     }
