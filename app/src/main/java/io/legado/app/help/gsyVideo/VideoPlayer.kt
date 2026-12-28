@@ -802,24 +802,16 @@ class VideoPlayer: StandardGSYVideoPlayer {
      * 不同源（调节线条粗细时不会同步变化）。这里在 GSY 处理后重新绑定动态图标。
      */
     override fun onClick(v: View) {
-        val wasFull = isIfCurrentIsFullscreen
         super.onClick(v)
         if (v.id == R.id.fullscreen) {
-            getFullscreenButton()?.let { btn ->
-                setSingleLineIcon(
-                    btn,
-                    if (wasFull) "ic_player_fullscreen" else "ic_player_fullscreen_exit",
-                )
-            }
+            rebindFullscreenIcon()
         }
     }
 
     override fun init(context: Context) {
         super.init(context)
         applySingleLineIcons(this)
-        if (isIfCurrentIsFullscreen) {
-            getFullscreenButton()?.let { setSingleLineIcon(it, "ic_player_fullscreen_exit") }
-        }
+        rebindFullscreenIcon()
         initView()
         // video-player-theme-unify：初始化即应用主题高亮（控制条深色悬浮层保持）
         applyThemeColors()
@@ -902,10 +894,9 @@ class VideoPlayer: StandardGSYVideoPlayer {
     }
 
     private fun updateMuteIcon() {
-        ivMute?.setImageResource(
-            if (isMuted) R.drawable.ic_player_mute
-            else R.drawable.ic_player_unmute
-        )
+        ivMute?.let {
+            setSingleLineIcon(it, if (isMuted) "ic_player_mute" else "ic_player_unmute")
+        }
     }
 
     override fun onPrepared() {
@@ -1262,7 +1253,22 @@ class VideoPlayer: StandardGSYVideoPlayer {
         // GSY 内部会向 mapHeadData 写入/清理，传入 emptyMap() 等不可变实现会抛
         // UnsupportedOperationException（EmptyMap.clear）；统一转成可变副本再交给播放器。
         mapHeadData = mapHeadData?.toMutableMap() ?: mutableMapOf()
-        return super.setUp(url, cacheWithPlay, cachePath, title)
+        val result = super.setUp(url, cacheWithPlay, cachePath, title)
+        rebindFullscreenIcon()
+        return result
+    }
+
+    /**
+     * GSY 的 setUp 会按 getEnlargeImageRes/getShrinkImageRes 把全屏按钮重设为静态 drawable，
+     * 这里在它之后重新绑定动态单线图标，使全屏与同排的比例、声音共用同一渲染与线宽。
+     */
+    private fun rebindFullscreenIcon() {
+        getFullscreenButton()?.let { btn ->
+            setSingleLineIcon(
+                btn,
+                if (mIfCurrentIsFullscreen) "ic_player_fullscreen_exit" else "ic_player_fullscreen",
+            )
+        }
     }
 
     private fun initDanmaku() {
