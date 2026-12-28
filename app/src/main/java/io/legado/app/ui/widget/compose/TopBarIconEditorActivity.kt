@@ -57,7 +57,7 @@ import io.legado.app.ui.widget.icons.AppIcons
 /**
  * 图标管理页：全应用唯一图标库的管理与编辑入口。
  *
- * 顶栏：返回 + 页面分组下拉（首页 / 发现页 / 我的页面 / 播放页面）+ 预览 / 保存 / 帮助。
+ * 顶栏：返回 + 页面分组下拉（首页 / 发现页 / 播放页面）+ 预览 / 保存 / 帮助。
  * 内容：统一图标大小、统一线条粗细、搜索、按钮名称栏（点击切换）、当前图标 path 编辑与实时预览、恢复默认。
  */
 class TopBarIconEditorActivity : BaseComposeActivity() {
@@ -99,29 +99,6 @@ private enum class IconGroup(val title: String, val ids: List<String>) {
             "ic_topbar_tune",        // 筛选设置
             "ic_star_border",        // 收藏
             "ic_topbar_more",        // 更多
-        ),
-    ),
-    MY(
-        "我的页面",
-        listOf(
-            "ic_help",                 // 帮助
-            "ic_cfg_source",           // 书源管理
-            "ic_play_outline_24dp",    // 视频设置
-            "ic_cfg_replace",          // 替换净化
-            "ic_translate",            // 词典规则
-            "ic_timer_black_24dp",     // 定时任务
-            "ic_cfg_theme",            // 主题
-            "ic_cfg_web",              // 网络服务
-            "ic_cfg_backup",           // 备份恢复
-            "ic_cfg_other",            // 其他设置
-            "ic_storage_black_24dp",   // 存储管理
-            "ic_bookmark",             // 书签
-            "ic_history",              // 阅读记录
-            "ic_folder_outline",       // 文件管理
-            "ic_cfg_about",            // 关于
-            "ic_exit",                 // 退出
-            "ic_m_toggle_on",          // 开关（开）
-            "ic_m_toggle_off",         // 开关（关）
         ),
     ),
     PLAYER(
@@ -297,7 +274,7 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "全应用唯一图标库：首页 / 发现页 / 我的页面 / 播放页面四组，统一线条勾勒、同一尺寸与线条粗细",
+                text = "本页管理：首页 6 个 / 发现页 8 个 / 播放页面 33 个；统一尺寸与描边线宽，支持填充或描边",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -380,15 +357,36 @@ private fun IconManagerScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Text(
-                    text = "绘制方式：保形单线（带状笔画取单条中心线、面状形体保留原外轮廓，统一粗细仅描边不填充）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("绘制方式", style = MaterialTheme.typography.bodyMedium)
+                    listOf(false to "描边 stroke", true to "填充 fill").forEach { (fillMode, label) ->
+                        val active = selected.isFill == fillMode
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                .clickable { updateCurrent { it.copy(isFill = fillMode) } }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = selected.path,
                     onValueChange = { value -> updateCurrent { it.copy(path = value) } },
-                    label = { Text("SVG path（viewBox: 0 0 24 24）") },
+                    label = { Text("SVG 代码或 path（viewBox: 0 0 24 24，支持完整 <svg> 与多段 path）") },
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -441,11 +439,11 @@ private fun IconManagerScreen(onBack: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "全应用按钮图标只保留一套标准：首页 / 发现页 / 我的页面 / 播放页面四组。所有图标保持原图标外形，按笔画类型转为保形单线（带状笔画取单条中心线、面状形体保留原始外轮廓，不做中空双线勾边），以发现页登录图标包围盒归一化为统一视觉尺寸，统一线条粗细。",
+                        "图标还原为「自定义组件」时期的原始外形，由每个图标自身的填充 / 描边方式决定显示效果。本页只管理三组：首页 6 个、发现页 8 个、播放页面 33 个。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3dp），全库所有按钮图标同步生效，且图标缩放时线宽保持恒定。顶部下拉切换四组，搜索框按中文名 / 英文名 / id 过滤；点击按钮名称栏切换图标，修改 path 后可点预览，点保存立即生效。",
+                        "「图标大小」控制全应用图标尺寸（12~48dp）；「线条粗细」默认 1.5dp（0.5~3dp），对描边图标同步生效，且图标缩放时线宽保持恒定。顶部下拉切换三组，搜索框按中文名 / 英文名 / id 过滤；点击按钮名称栏切换图标，可切换描边 / 填充，SVG 输入框放宽为支持完整 <svg> 代码、多段 path 或裸 path 字符串，修改后可点预览，点保存立即生效。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(

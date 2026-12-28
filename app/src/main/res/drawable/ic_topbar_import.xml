@@ -4,11 +4,19 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 左侧开口方框 + 向右箭头，24dp / 1.5 描边 -->
     <path
-        android:pathData="M12,2.9 L12,15.452 M7.398,10.849 L12,15.452 L16.602,10.849 M3.214,17.125 L3.214,21.1 L20.786,21.1 L20.786,17.125"
+        android:pathData="M2,9V2H21V22H13"
         android:fillColor="@android:color/transparent"
         android:strokeColor="#FF000000"
-        android:strokeWidth="1.5"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M2,17H11M7,13.5L11,17L7,20.5"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
 </vector>
