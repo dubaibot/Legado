@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 视频详情页选集（流式）：宽度随标题长度变化，一行按可用宽度自动排满；
+     最小宽度保证 1~3 位数字的集数等宽对齐，长标题自动加宽 -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/tvChapterName"
+    android:layout_width="wrap_content"
+    android:layout_height="36dp"
+    android:minWidth="64dp"
+    android:layout_marginStart="4dp"
+    android:layout_marginEnd="4dp"
+    android:layout_marginVertical="4dp"
+    android:background="@drawable/bg_video_chip"
+    android:elevation="2dp"
+    android:gravity="center"
+    android:maxLines="1"
+    android:ellipsize="end"
+    android:includeFontPadding="false"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:textColor="@color/video_chip_text"
+    android:textSize="@dimen/text_13sp"
+    android:textStyle="bold"
+    tools:text="第1集" />

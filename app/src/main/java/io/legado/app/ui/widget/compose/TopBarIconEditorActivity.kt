@@ -6,13 +6,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,22 +38,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.base.BaseComposeActivity
+import kotlin.math.roundToInt
 import io.legado.app.ui.widget.icons.AppIcons
 import io.legado.app.ui.widget.icons.SingleLineIcons
 import io.legado.app.ui.widget.icons.SvgIconRenderer
@@ -359,36 +351,31 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
                     }
                 }
 
-                // 3. 大小 + 拉伸条、线条 + 拉伸条（两个放一行）
-                Row(
+                // 3. 大小、线条：与阅读界面字号一致的步进滑条（两端 − / +，圆点拖动）
+                val sliderPalette = rememberAppManagementPalette().miuix
+                Text(
+                    text = "大小 ${iconSize.toInt()}dp",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                AppThemedStepperSlider(
+                    value = iconSize.toInt(),
+                    range = 12..48,
+                    onValueChange = { iconSize = it.toFloat() },
+                    palette = sliderPalette,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "大小 ${iconSize.toInt()}dp",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        CompactSlider(
-                            value = iconSize,
-                            onValueChange = { iconSize = it },
-                            valueRange = 12f..48f,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "线条 ${formatNum(strokeWidth)}dp",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        CompactSlider(
-                            value = strokeWidth,
-                            onValueChange = { strokeWidth = it },
-                            valueRange = AppIcons.MIN_STROKE_DP..AppIcons.MAX_STROKE_DP,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                )
+                Text(
+                    text = "线条 ${formatNum(strokeWidth)}dp",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                // 线条以 0.1dp 为步进，内部按 10 倍整数处理
+                AppThemedStepperSlider(
+                    value = (strokeWidth * 10f).roundToInt(),
+                    range = (AppIcons.MIN_STROKE_DP * 10).roundToInt()..(AppIcons.MAX_STROKE_DP * 10).roundToInt(),
+                    onValueChange = { strokeWidth = it / 10f },
+                    palette = sliderPalette,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 // 4. 恢复默认按钮
                 Row(
@@ -473,68 +460,5 @@ private fun IconManagerScreen(onBack: () -> Unit, initialGroup: IconGroup) {
             },
             confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } },
         )
-    }
-}
-
-/** 短手柄滑块：轨道 4dp、竖线手柄 14dp，拖动与点击定位均与标准 Slider 一致 */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CompactSlider(
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    valueRange: ClosedFloatingPointRange<Float>,
-    modifier: Modifier = Modifier,
-) {
-    val active = MaterialTheme.colorScheme.primary
-    val inactive = MaterialTheme.colorScheme.surfaceVariant
-    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
-    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-    Box(
-        modifier
-            .height(26.dp)
-            .pointerInput(valueRange) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    fun update(x: Float) {
-                        val width = size.width.toFloat()
-                        if (width <= 0f) return
-                        val f = (x / width).coerceIn(0f, 1f)
-                        onValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
-                    }
-                    update(down.position.x)
-                    drag(down.id) { change ->
-                        update(change.position.x)
-                        change.consume()
-                    }
-                }
-            },
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val cy = size.height / 2f
-            val trackH = 4.dp.toPx()
-            val thumbW = 4.dp.toPx()
-            val thumbH = 14.dp.toPx()
-            val end = w * fraction
-            drawRoundRect(
-                color = inactive,
-                topLeft = Offset(0f, cy - trackH / 2f),
-                size = Size(w, trackH),
-                cornerRadius = CornerRadius(trackH / 2f),
-            )
-            drawRoundRect(
-                color = active,
-                topLeft = Offset(0f, cy - trackH / 2f),
-                size = Size(end, trackH),
-                cornerRadius = CornerRadius(trackH / 2f),
-            )
-            val cx = end.coerceIn(thumbW / 2f, (w - thumbW / 2f).coerceAtLeast(thumbW / 2f))
-            drawRoundRect(
-                color = active,
-                topLeft = Offset(cx - thumbW / 2f, cy - thumbH / 2f),
-                size = Size(thumbW, thumbH),
-                cornerRadius = CornerRadius(thumbW / 2f),
-            )
-        }
     }
 }

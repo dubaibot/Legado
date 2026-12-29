@@ -1283,6 +1283,9 @@ class SourceManageActivity : BaseComposeActivity() {
                             }
                         }
                     }
+                    // 行内操作按钮跟随图标管理页的「大小」设置；图标上限 32dp 以适配行高
+                    val rowActionIcon = maxOf(24f, minOf(AppIcons.iconSize, 32f)).dp
+                    val rowActionContainer = maxOf(36f, rowActionIcon.value + 12f).dp
                     LaunchedEffect(reorderState.isAnyItemDragging) {
                         if (selectedTab != null && sortMode == "manual" && !groupByDomain &&
                             !reorderState.isAnyItemDragging &&
@@ -1390,7 +1393,7 @@ class SourceManageActivity : BaseComposeActivity() {
                                             modifier = Modifier.padding(end = 6.dp),
                                         )
                                         if (row.bookUrl != null || row.rssUrl != null) {
-                                            IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = {
+                                            IconButton(modifier = Modifier.size(rowActionContainer), enabled = !groupOperationBusy, onClick = {
                                                 if (row.bookUrl != null) startActivity<BookSourceEditActivity> {
                                                     putExtra("sourceUrl", row.bookUrl)
                                                 } else startActivity<RssSourceEditActivity> {
@@ -1401,19 +1404,26 @@ class SourceManageActivity : BaseComposeActivity() {
                                                     AppIcons.painter("ic_edit"),
                                                     "编辑 ${row.name}",
                                                     tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(rowActionIcon),
                                                 )
                                             }
                                         } else {
-                                            IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { deletion = listOf(row) }) {
-                                                Icon(AppIcons.Delete, "删除 ${row.name}", tint = MaterialTheme.colorScheme.error)
+                                            IconButton(modifier = Modifier.size(rowActionContainer), enabled = !groupOperationBusy, onClick = { deletion = listOf(row) }) {
+                                                Icon(
+                                                    AppIcons.Delete,
+                                                    "删除 ${row.name}",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(rowActionIcon),
+                                                )
                                             }
                                         }
                                         Box {
-                                            IconButton(modifier = Modifier.size(36.dp), enabled = !groupOperationBusy, onClick = { menuExpanded = true }) {
+                                            IconButton(modifier = Modifier.size(rowActionContainer), enabled = !groupOperationBusy, onClick = { menuExpanded = true }) {
                                                 Icon(
                                                     AppIcons.painter("ic_more_vert"),
                                                     stringResource(R.string.more_menu),
                                                     tint = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(rowActionIcon),
                                                 )
                                             }
                                             if (row.bookUrl != null && row.hasExploreUrl) {

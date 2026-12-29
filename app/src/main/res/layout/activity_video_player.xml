@@ -451,7 +451,7 @@
                                     android:visibility="gone" />
                             </LinearLayout>
 
-                            <!-- 四列选集网格 -->
+                            <!-- 选集：流式排布，列数由标题长度与屏宽决定（代码中设置 FlexboxLayoutManager） -->
                             <androidx.recyclerview.widget.RecyclerView
                                 android:id="@+id/chapters"
                                 android:layout_width="match_parent"

@@ -598,10 +598,6 @@ fun DiscoverScreen(
                                 showDiagnosisDialog = true
                             })
                         }
-                        DropdownMenuItem(text = { Text("弹幕 API 配置") }, onClick = {
-                            showSettingsMenu = false
-                            pyViewModel.showDanmakuApiDialog = true
-                        })
                         DropdownMenuItem(
                             text = { Text("图标管理") },
                             onClick = {
@@ -609,6 +605,10 @@ fun DiscoverScreen(
                                 TopBarIconEditorActivity.start(context, TopBarIconEditorActivity.GROUP_DISCOVER)
                             },
                         )
+                        DropdownMenuItem(text = { Text("弹幕 API 配置") }, onClick = {
+                            showSettingsMenu = false
+                            pyViewModel.showDanmakuApiDialog = true
+                        })
                     }
                 }
             }

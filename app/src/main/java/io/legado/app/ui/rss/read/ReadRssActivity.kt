@@ -68,6 +68,7 @@ import io.legado.app.utils.openUrl
 import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.setTintMutate
+import io.legado.app.ui.widget.icons.SingleLineIconDrawable
 import io.legado.app.utils.share
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.splitNotBlank
@@ -275,6 +276,11 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.rss_read, menu)
+        // 刷新图标与发现页顶栏共用同一图标定义（ic_topbar_refresh），跟随图标管理的大小 / 线条 / path 设置；
+        // 其绘制内容会按设置版本自动刷新，这里只需绑定一次
+        menu.findItem(R.id.menu_rss_refresh)?.icon = SingleLineIconDrawable("ic_topbar_refresh").apply {
+            setTint(binding.titleBar.topBarContentColor())
+        }
         return super.onCompatCreateOptionsMenu(menu)
     }
 

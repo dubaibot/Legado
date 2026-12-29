@@ -44,8 +44,9 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.titleTextColor
 
-private const val TOP_ACTION_CONTAINER_DP = 48f
-private const val TOP_ACTION_ICON_DP = 24f
+/** 顶栏动作按钮尺寸：跟随图标管理页的「大小」设置，保证与首页 / 发现页顶栏观感一致 */
+private val TOP_ACTION_ICON_DP: Float get() = maxOf(24f, AppIcons.iconSize)
+private val TOP_ACTION_CONTAINER_DP: Float get() = maxOf(48f, AppIcons.iconSize + 16f)
 
 data class AppManagementAction(
     val text: String,

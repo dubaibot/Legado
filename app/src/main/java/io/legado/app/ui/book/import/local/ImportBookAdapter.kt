@@ -2,12 +2,15 @@ package io.legado.app.ui.book.import.local
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.ViewGroup
 import io.legado.app.R
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.constant.AppConst
 import io.legado.app.databinding.ItemImportBookBinding
+import io.legado.app.lib.theme.accentColor
+import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.gone
@@ -37,7 +40,7 @@ class ImportBookAdapter(context: Context, val callBack: CallBack) :
         binding.run {
             if (payloads.isEmpty()) {
                 if (item.isDir) {
-                    ivIcon.setImageResource(R.drawable.ic_folder)
+                    bindFolderIcon(item)
                     ivIcon.visible()
                     cbSelect.visible()
                     llBrief.gone()
@@ -60,8 +63,17 @@ class ImportBookAdapter(context: Context, val callBack: CallBack) :
                 tvName.text = item.name
             } else {
                 cbSelect.isChecked = selected.contains(item)
+                // 文件夹被长按选中 / 取消时，同步切换图标颜色
+                if (item.isDir) bindFolderIcon(item)
             }
         }
+    }
+
+    /** 文件夹使用轮廓线图标；选中后显示为强调色，未选中为正文色 */
+    private fun ItemImportBookBinding.bindFolderIcon(item: ImportBook) {
+        ivIcon.setImageResource(R.drawable.ic_folder_outline)
+        val color = if (selected.contains(item)) context.accentColor else context.primaryTextColor
+        ivIcon.imageTintList = ColorStateList.valueOf(color)
     }
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemImportBookBinding) {

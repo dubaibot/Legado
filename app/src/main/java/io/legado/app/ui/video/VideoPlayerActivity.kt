@@ -37,8 +37,11 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
+import com.google.android.flexbox.AlignItems
+import com.google.android.flexbox.FlexDirection
 import com.google.android.flexbox.FlexboxLayoutManager
 import com.google.android.flexbox.FlexWrap
+import com.google.android.flexbox.JustifyContent
 import com.shuyu.gsyvideoplayer.listener.GSYSampleCallBack
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoView
@@ -2090,16 +2093,26 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         binding.ivCover.load(book, false)
     }
 
+    /**
+     * 选集流式布局：不再固定一行四个，每个选集按标题长度占宽，一行按可用宽度自动排满后换行。
+     * 短标题（如纯数字集数）靠最小宽度保持等宽对齐，长标题自动加宽，不再被省略。
+     */
+    private fun episodeFlowLayoutManager(): RecyclerView.LayoutManager =
+        FlexboxLayoutManager(this, FlexDirection.ROW, FlexWrap.WRAP).apply {
+            justifyContent = JustifyContent.FLEX_START
+            alignItems = AlignItems.FLEX_START
+        }
+
     private fun showToc(toc: List<BookChapter>) {
         binding.chaptersContainer.visible()
         binding.chapters.visible()
         binding.tvEpisodeLabel.visible()
         val recyclerView = binding.chapters
-        recyclerView.layoutManager = GridLayoutManager(this, 4)
+        recyclerView.layoutManager = episodeFlowLayoutManager()
         val displayed = if (episodesReversed) toc.reversed() else toc
         val selected = if (episodesReversed) toc.lastIndex - VideoPlay.chapterInVolumeIndex else VideoPlay.chapterInVolumeIndex
         val adapter = ChapterAdapter(displayed, selected, false,
-            R.layout.item_video_episode) { chapter, position ->
+            R.layout.item_video_episode_flow) { chapter, position ->
             val index = if (episodesReversed) toc.lastIndex - position else position
             if (index != VideoPlay.chapterInVolumeIndex) {
                 // add-dlna-cast REQ-08：投屏中选集先终止会话再放行
@@ -2195,10 +2208,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         binding.chapters.visible()
         binding.tvEpisodeLabel.visible()
         val recyclerView = binding.chapters
-        recyclerView.layoutManager = GridLayoutManager(this, 4)
+        recyclerView.layoutManager = episodeFlowLayoutManager()
         val adapter = RssEpisodeAdapter(
             if (episodesReversed) episodes.reversed() else episodes,
-            if (episodesReversed) episodes.lastIndex - VideoPlay.rssEpisodeIndex else VideoPlay.rssEpisodeIndex, true
+            if (episodesReversed) episodes.lastIndex - VideoPlay.rssEpisodeIndex else VideoPlay.rssEpisodeIndex, true,
+            episodeLayoutRes = R.layout.item_video_episode_flow,
         ) { episode, position ->
             val index = if (episodesReversed) episodes.lastIndex - position else position
             if (index != VideoPlay.rssEpisodeIndex) {

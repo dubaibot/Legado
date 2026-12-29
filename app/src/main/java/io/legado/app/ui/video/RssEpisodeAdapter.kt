@@ -23,13 +23,15 @@ class RssEpisodeAdapter(
     private var episodes: List<RssEpisode>,
     private var selectedPosition: Int = -1,
     private val verticalLayout: Boolean = false,
+    /** 传统模式下的条目布局；视频详情合页使用流式布局（按标题长度自适应换行） */
+    private val episodeLayoutRes: Int = R.layout.item_video_episode,
     private val onEpisodeClick: (RssEpisode, Int) -> Unit,
 ) : RecyclerView.Adapter<RssEpisodeAdapter.EpisodeViewHolder>() {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EpisodeViewHolder {
         // 传统模式集数列表使用 chips 样式，沉浸式模式使用 CardView 小格子
         val res = if (verticalLayout) {
-            R.layout.item_video_episode
+            episodeLayoutRes
         } else {
             R.layout.item_video_chapter
         }
