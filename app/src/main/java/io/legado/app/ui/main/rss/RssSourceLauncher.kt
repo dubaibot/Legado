@@ -75,6 +75,7 @@ object RssSourceLauncher {
                         launch(ReadRssActivity.buildIntent(
                             context, true, rssSource.sourceUrl, rssSource.sourceName, singleUrl,
                             fromDiscover = fromDiscover,
+                            launchPage = true,
                         ))
                     } else {
                         context.openUrl(singleUrl)
@@ -84,6 +85,7 @@ object RssSourceLauncher {
                     launch(ReadRssActivity.buildIntent(
                         context, true, rssSource.sourceUrl, rssSource.sourceName,
                         startHtml = startHtml, fromDiscover = fromDiscover,
+                        launchPage = true,
                     ))
                 }
                 else -> launch(Intent(context, RssSortActivity::class.java).apply {

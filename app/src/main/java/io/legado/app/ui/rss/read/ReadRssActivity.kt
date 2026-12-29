@@ -30,6 +30,11 @@ import android.webkit.WebViewClient
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.size
 import com.script.rhino.runScriptWithContext
@@ -85,6 +90,12 @@ import splitties.views.bottomPadding
 import java.io.ByteArrayInputStream
 import java.util.regex.PatternSyntaxException
 import io.legado.app.ui.about.AppLogDialog
+import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.SearchContentType
+import io.legado.app.ui.main.discovery.DiscoverSourceType
+import io.legado.app.ui.main.discovery.DiscoverViewModel
+import io.legado.app.ui.main.discovery.SourcePickerDialog
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.rss.article.ReadRecordDialog
 import io.legado.app.ui.rss.article.RssSortActivity
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
@@ -121,6 +132,12 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
 
     override val binding by viewBinding(ActivityRssReadBinding::inflate)
     override val viewModel by viewModels<ReadRssViewModel>()
+    private val discoverViewModel: DiscoverViewModel by viewModels()
+
+    /** 订阅源启动页顶栏（发现页样式）的状态 */
+    private var showSourcePicker by mutableStateOf(false)
+    private var topBarTitle by mutableStateOf("")
+    private var topBarRevision by mutableIntStateOf(0)
 
     private lateinit var pooledWebView: PooledWebView
     private lateinit var currentWebView: WebView
@@ -201,17 +218,25 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         binding.titleBar.applyTopBarConfig()
         binding.titleBar.applyTopBarWallpaper()
+        updateTopBarMode(intent)
+        setupDiscoverTopBar()
         pooledWebView = WebViewPool.acquire(this)
         currentWebView = pooledWebView.realWebView
         binding.webViewContainer.addView(currentWebView)
-        viewModel.upStarMenuData.observe(this) { upStarMenu() }
+        viewModel.upStarMenuData.observe(this) {
+            upStarMenu()
+            topBarRevision++
+        }
         viewModel.upTtsMenuData.observe(this) { upTtsMenu(it) }
-        viewModel.upTitleData.observe(this) { binding.titleBar.title = it }
+        viewModel.upTitleData.observe(this) {
+            binding.titleBar.title = it
+            topBarTitle = it.orEmpty()
+        }
         initView()
         initWebView()
         initLiveData()
         initSelectActionBar()
-        viewModel.initData(intent)
+        viewModel.initData(intent) { topBarRevision++ }
         currentWebView.clearHistory()
         onBackPressedDispatcher.addCallback(this) {
             // 模块⑥：选择模式下先退出选择模式
@@ -296,8 +321,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
         return super.onMenuOpened(featureId, menu)
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
+    private fun handleMenuItem(itemId: Int) {
+        when (itemId) {
             R.id.menu_rss_refresh -> refresh()
 
             R.id.menu_rss_star -> {
@@ -332,18 +357,92 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             R.id.menu_read_record -> showDialogFragment(ReadRecordDialog(viewModel.rssSource?.sourceUrl))
         }
+    }
+
+    /** 仅订阅源启动页（startHtml / singleUrl）使用发现页样式顶栏，文章正文页保持原顶栏 */
+    private fun updateTopBarMode(intent: Intent) {
+        // 由打开入口显式标记，避免把用 openUrl 直接打开的网页文章误判为启动页
+        val isLaunchPage = intent.getBooleanExtra("launchPage", false)
+        binding.titleBar.visibility = if (isLaunchPage) View.GONE else View.VISIBLE
+        binding.topBarCompose.visibility = if (isLaunchPage) View.VISIBLE else View.GONE
+    }
+
+    private fun setupDiscoverTopBar() {
+        binding.topBarCompose.setContent {
+            LegadoTheme {
+                @Suppress("UNUSED_VARIABLE")
+                val revision = topBarRevision
+                val source = viewModel.rssSource
+                val sources by discoverViewModel.sources.collectAsStateWithLifecycle()
+                val currentSource by discoverViewModel.currentSource.collectAsStateWithLifecycle()
+                val currentRss = sources.firstOrNull {
+                    it.type == DiscoverSourceType.RSS && it.url == source?.sourceUrl
+                } ?: currentSource
+                RssDiscoverTopBar(
+                    sourceName = topBarTitle.ifBlank { source?.sourceName ?: "订阅源" },
+                    loginVisible = !source?.loginUrl.isNullOrBlank(),
+                    favoriteActive = viewModel.rssStar != null,
+                    onBack = { onBackPressedDispatcher.onBackPressed() },
+                    onPickSource = { showSourcePicker = true },
+                    onRefresh = { refresh() },
+                    onFavorite = { handleMenuItem(R.id.menu_rss_star) },
+                    onLogin = { handleMenuItem(R.id.menu_login) },
+                    onMenuItem = ::handleMenuItem,
+                    menuItems = listOf(
+                        R.id.menu_share_it to getString(R.string.share),
+                        R.id.menu_browser_open to getString(R.string.open_in_browser),
+                        R.id.menu_read_record to getString(R.string.read_record),
+                        R.id.menu_edit_source to getString(R.string.edit_source),
+                        R.id.menu_log to getString(R.string.log),
+                    ),
+                    onSearch = if (!source?.searchUrl.isNullOrBlank()) {
+                        {
+                            SearchActivity.start(
+                                this@ReadRssActivity,
+                                viewModel.upTitleData.value.orEmpty().ifBlank { null },
+                                searchType = SearchContentType.RSS,
+                                sourceKey = source.sourceUrl,
+                                requestFocusOnStart = true,
+                            )
+                        }
+                    } else null,
+                )
+                SourcePickerDialog(
+                    visible = showSourcePicker,
+                    sources = sources,
+                    currentSource = currentRss,
+                    onDismiss = { showSourcePicker = false },
+                    onSelected = { selected ->
+                        showSourcePicker = false
+                        setResult(RESULT_OK, Intent().putExtra("switchSourceKey", selected.key))
+                        finish()
+                    },
+                    onRssSelected = { selected ->
+                        showSourcePicker = false
+                        setResult(RESULT_OK, Intent().putExtra("switchRssUrl", selected.url))
+                        finish()
+                    },
+                )
+            }
+        }
+    }
+
+    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
+        handleMenuItem(item.itemId)
         return super.onCompatOptionsItemSelected(item)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        updateTopBarMode(intent)
+        topBarRevision++
         currentWebView.clearHistory()
         refreshNameList.clear()
         interfaceInjected = null
         binding.progressBar.visible()
         binding.progressBar.setDurProgress(30)
-        viewModel.initData(intent)
+        viewModel.initData(intent) { topBarRevision++ }
     }
 
     @Suppress("DEPRECATION")
@@ -1086,6 +1185,8 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
             url: String? = null,
             startHtml: String? = null,
             fromDiscover: Boolean = false,
+            /** 是否为订阅源启动页（startHtml / singleUrl），仅由 RssSourceLauncher 打开时传入 */
+            launchPage: Boolean = false,
         ): Intent {
             return Intent(context, ReadRssActivity::class.java).apply {
                 putExtra("origin", origin)
@@ -1093,6 +1194,7 @@ class ReadRssActivity : VMBaseActivity<ActivityRssReadBinding, ReadRssViewModel>
                 putExtra("openUrl", url)
                 putExtra("startHtml", startHtml)
                 putExtra("fromDiscover", fromDiscover)
+                putExtra("launchPage", launchPage)
                 if (singleTop) {
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
