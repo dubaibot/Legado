@@ -40,7 +40,6 @@ import io.legado.app.constant.AppConst.appInfo
 import io.legado.app.constant.ClipboardImportMode
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
-import io.legado.app.data.appDb
 import io.legado.app.databinding.ActivityMainBinding
 import io.legado.app.databinding.DialogClipboardImportBinding
 import io.legado.app.databinding.DialogEditTextBinding
@@ -182,22 +181,6 @@ class MainActivity :
     fun switchToHomePage() {
         setMainBottomNavigationVisible(true)
         binding.viewPagerMain.setCurrentItem(bookshelfPosition(), false)
-    }
-
-    /** startHtml / singleUrl 订阅源统一切到发现页内嵌展示，沿用发现顶栏 */
-    fun openRssSourceInDiscover(sourceUrl: String) {
-        switchToDiscoverTab()
-        lifecycleScope.launch {
-            val source = withContext(IO) { appDb.rssSourceDao.getByKey(sourceUrl) }
-            if (source == null) {
-                toastOnUi("订阅源不存在，请刷新后重试")
-                return@launch
-            }
-            ViewModelProvider(this@MainActivity)[DiscoverViewModel::class.java].apply {
-                clearSourceHistory()
-                selectSource("RSS:${source.sourceUrl}")
-            }
-        }
     }
 
     /** 切到我的 Tab */

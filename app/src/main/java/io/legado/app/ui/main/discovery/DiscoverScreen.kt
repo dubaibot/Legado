@@ -328,12 +328,8 @@ fun DiscoverScreen(
     // 以稳定的源 key 驱动加载，避免 homeSources 或源对象重建引发重复 selectStartHtml，
     // 进而造成 WebView 重建与概率白屏。
     LaunchedEffect(selected?.key, suppressRssPreload) {
-        // suppressRssPreload 仅用于抑制传统订阅源的分类预加载；
-        // startHtml / singleUrl 由发现页内嵌承载，不能因此跳过加载，否则整页白板。
-        val suppressForTraditionalRss = suppressRssPreload &&
-            selected?.type == DiscoverSourceType.RSS &&
-            selected.startHtml.isNullOrBlank() && !selected.singleUrl
-        if (suppressForTraditionalRss) return@LaunchedEffect
+        // 从发现页点击订阅源后会打开独立正文页，此时抑制发现页内的订阅内容加载（含 startHtml）。
+        if (selected?.type == DiscoverSourceType.RSS && suppressRssPreload) return@LaunchedEffect
         onStartHtmlVisibilityChanged(selected?.type == DiscoverSourceType.RSS && !selected.startHtml.isNullOrBlank())
         selected?.let { source ->
             when (source.type) {
@@ -644,7 +640,7 @@ fun DiscoverScreen(
             when (selected?.type) {
                 DiscoverSourceType.BOOK -> BookContent(bookViewModel, bottomPaddingPx, scrollToTopRequest, scrollPositionCache, sourceScope, layout, filtersExpandedByDefault, onBookTapped)
                 DiscoverSourceType.RSS -> {
-                    if (suppressRssPreload && selected.startHtml.isNullOrBlank() && !selected.singleUrl) {
+                    if (suppressRssPreload) {
                         Box(Modifier.fillMaxSize())
                     } else {
                     val isSinglePage = selected.singleUrl && selected.startHtml.isNullOrBlank()

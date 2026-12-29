@@ -358,19 +358,16 @@ class DiscoverFragment() : Fragment(), MainFragmentInterface {
                         },
                         onRssSourceTapped = { item ->
                             discoverViewModel.selectSource(item.key)
-                            if (item.startHtml.isNullOrBlank() && !item.singleUrl) {
-                                // 传统订阅源仍打开分类页；startHtml / singleUrl 由发现页内嵌承载
-                                suppressRssPreload = true
-                                RssSourceLauncher.openByUrl(
-                                    requireContext(),
-                                    viewLifecycleOwner.lifecycleScope,
-                                    item.url,
-                                    rssLauncher,
-                                    fromDiscover = true,
-                                )
-                            } else {
-                                suppressRssPreload = false
-                            }
+                            // 订阅源一律打开独立正文页，不像书源/py源那样在发现页内切换；
+                            // startHtml 页面的弹窗依赖正文页的 WebView 承载，内嵌渲染会异常。
+                            suppressRssPreload = true
+                            RssSourceLauncher.openByUrl(
+                                requireContext(),
+                                viewLifecycleOwner.lifecycleScope,
+                                item.url,
+                                rssLauncher,
+                                fromDiscover = true,
+                            )
                         },
                         onBookTapped = { book ->
                             if (book.type and BookType.video > 0) {
